@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh Starnest local bridge authorization
+
+[Timer]
+OnBootSec=15
+OnUnitActiveSec=120
+AccuracySec=5
+Unit=starnest-bridge-auth.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,30 @@
+[Unit]
+Description=Starnest local camera recording and RTSP
+After=network.target homebridge.service
+Wants=homebridge.service
+
+[Service]
+Type=simple
+User=starnest-recorder
+Group=starnest-media
+ExecStart=/opt/homebridge/bin/node /opt/starnest/runtime/media-server.mjs
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=starnest-media
+RuntimeDirectoryMode=0750
+StateDirectory=starnest-media starnest-recordings
+StateDirectoryMode=0700
+UMask=0077
+Environment=STARNEST_MEDIA_BUFFER=/var/lib/starnest-media-buffer
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+MemoryHigh=160M
+MemoryMax=192M
+OOMScoreAdjust=500
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,25 @@
+[Unit]
+Description=Starnest short local bridge authorization
+After=homebridge.service
+Wants=homebridge.service
+ConditionPathExists=/var/lib/homebridge/.uix-secrets
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+Restart=on-failure
+RestartSec=5
+User=root
+Group=starnest-web
+ExecStart=/usr/bin/python3 /opt/starnest/scripts/refresh-bridge-auth.py
+RuntimeDirectory=starnest-bridge-auth
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0027
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+TimeoutStartSec=45

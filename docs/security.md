@@ -1,0 +1,41 @@
+# Local owner access
+
+Starnest has no hosted account service. Owner sign-in is checked on the hub. One verified owner session authorizes administration and recordings; opening the library does not ask for a second sign-in.
+
+If password-free dashboard access is enabled and no passkey is enabled, visitors can view the overview. Enabling a passkey requires sign-in for the whole portal. Visitors cannot retrieve HomeKit pairing codes or change device/account/access settings, open the recording library, retrieve thumbnails or previews, play/download/delete video, change recording settings, obtain RTSP credentials, or enroll/remove passkeys without an owner session.
+
+<p align="center"><img src="assets/connection.png" width="360" alt="Neutral checking-connection screen before access is resolved"></p>
+
+## Sign-in choices
+
+**iCloud Keychain**, **Google Password Manager**, and **Hardware security key** are off until the owner enrolls a credential in **Settings → Sign-in & recording security**. Enrollment requires recent owner verification. After selecting a new method, select **Create passkey** to open the browser’s device-verification prompt. The method turns on only after enrollment is verified. Setup errors appear beside the method; IP-address visits show a link to the required local hostname. Browser and operating-system choices determine which platform passkey provider is offered; Starnest does not force an Apple or Google provider. The provider labels are organizational labels, not hardware attestations. FIDO2 security keys must support a PIN or biometric verification.
+
+The hub stores public keys, credential counters and local labels. Biometric data and private passkeys are not sent to Starnest. A platform provider may sync your passkey through your existing iCloud or Google account; this is separate from Starnest. Hardware keys can operate without cloud synchronization.
+
+Open **https://starnest.local** and trust the hub's existing certificate before enrollment. WebAuthn needs a stable domain and secure origin; the numeric IP address can still be used for administrator-password sign-in. The local hostname installer announces IPv4 only, does not create an internet tunnel, and preserves the existing system hostname.
+
+## Sessions and fallback
+
+Owner sessions expire after 15 minutes and are locked on portal restart. They use random, server-side session identifiers in secure, HttpOnly, SameSite cookies. Challenges expire after three minutes and are single-use; origin, relying-party identity, signature, counter and user-verification checks are enforced. Security changes require an owner verification from the last five minutes. Disabling a method or removing a key revokes its active sessions.
+
+Existing installations can retain an explicit local administrator login as fallback. New passkey-first setups do not create a usable administrator password; use a second passkey or the trusted local recovery process instead. The dashboard's password-free mode cannot produce an owner session. If password fallback is enabled, its strength depends on the administrator password: a one-character password provides little protection against guessing.
+
+For stronger protection, enroll and test passkeys on the devices you intend to use, keep an independently accessible second passkey or hardware key for recovery, then turn **Allow administrator password fallback** off. The hub requires a successful passkey sign-in before allowing that change, and prevents removing the last active key while fallback is off. When password fallback is off, the portal requires a passkey for the dashboard as well as protected controls. Existing password sessions and password-free overview access cannot bypass this protection. The portal warns before disabling the password backup. If every key is lost, use a trusted administrator shell on the hub to run `sudo python3 /opt/starnest/scripts/create-recovery-code.py`. Enter the resulting one-time code on the sign-in page within ten minutes, then add a new passkey. Only a local root administrator can create the code; there is no unauthenticated network reset. The code unlocks the existing data and does not erase recordings or old passkeys. Do not disable the backup until you have tested another recovery method.
+
+## Local bridge delegation
+
+Homebridge's own login remains enabled and its administration API stays on loopback. A root-owned timer refreshes a four-minute local service token every two minutes, using the existing Homebridge signing key without copying it into the portal. The token lives in a protected memory-backed runtime directory and is never returned to the browser. The portal uses it only after owner verification. No administrator password is stored for passkey sign-in.
+
+## Encryption boundaries
+
+HTTPS protects portal traffic. Recording storage can be provisioned as a preallocated LUKS2 volume. When provisioned, saved clips, previews, thumbnails, pending segments, and per-clip metadata reside inside it. Recording is disabled if encrypted storage is unavailable. The RAM buffer is separate. The automatic unlock key is stored on the same microSD card: someone with the card can obtain both the key and the recordings. This protects neither against card theft nor compromise of an unlocked hub. Device inventory and service settings outside the recording volume are not encrypted by this feature.
+
+The volume reserves 220 GB on the card even when empty, and filesystem overhead and the 5 GB operating reserve reduce space available for clips. Keep the independent recovery key and LUKS header backup somewhere secure and separate from the hub. To restore automatic unlocking after loss of the local key, a trusted administrator can securely transfer the independently saved recovery key to the hub and install it as `/etc/starnest/recordings.key` with root ownership and mode 0600, then start the recording service. Verify the recovery key before replacing a working key. The separate LUKS header backup is for header damage; restoring an old header can change key-slot state and needs careful review. Losing both unlock methods can make recordings unrecoverable.
+
+External streaming is separately enabled and uses password-protected RTSPS over TCP 8322. Plain RTSP is bound only to loopback for the internal publisher, even when export is enabled. Recorders must support RTSPS and validate the separate streaming certificate; download it from the owner-protected camera connection details. The recorder service can read only its streaming identity, not the portal TLS private key. Keep export off when unused. Root access and appliance credentials remain sensitive. Never forward the portal, SSH or RTSP ports to the internet.
+
+## Availability and release integrity
+
+The portal permits up to 64 TCP connections overall and 16 per address, with 48 simultaneous requests overall and 12 per address. Each address has a burst allowance of 90 requests replenished at 180 requests per minute. Idle connections time out. Password attempts remain limited to 12 per ten minutes per address; address records and saved sessions are bounded. These limits reduce resource exhaustion but do not prevent a hostile network from denying service.
+
+Releases are signed with Ed25519. Verify against the public key already trusted on the hub, not a replacement supplied with an untrusted update. First installation of the public key requires a trusted administrator channel. The private signing key stays off the hub and repository. Signatures do not provide automatic updates, version rollback prevention, secure boot, or protection after root compromise.

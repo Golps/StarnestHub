@@ -1,0 +1,182 @@
+![Starnest — Nest devices in Apple Home](docs/assets/banner.svg)
+
+# Starnest Community Edition
+
+Bring supported Google Nest cameras, doorbells and thermostats into Apple Home using a dedicated, Ethernet-connected hub. Starnest packages Homebridge, a local administration portal, and appliance services for an Orange Pi Zero H3. Each household owns its Google connection and Apple Home pairing.
+
+[Install on a hub](docs/installation.md) · [Connect Google](docs/installation.md#connect-google-device-access) · [Device support](#supported-devices) · [Verify a download](docs/installation.md#verify-updates)
+
+## Why Starnest exists
+
+Starling Home Hub showed how well a dedicated bridge could fit into a home: pair it once, then use the devices in Apple Home. That experience is the design goal for Starnest. This independent implementation uses Homebridge and published integrations. Starling's firmware, account service, and support are separate. [Starling Home Hub](https://www.starlinghome.io/)
+
+Starnest gives a self-hoster control over the software on the card. You can inspect the recovery rules after an outage, verify the signature before an upgrade, and administer the hub locally with a passkey. The trade-off is setup and maintenance: you install Linux, configure Google's project and permissions, and keep your own recovery credentials. End-to-end reliability and camera response time have not been benchmarked against Starling.
+
+**Community release 0.6.2.** This edition includes the guided Google Device Access setup and original illustrations for each accessory category. Isolated tests exercise account setup, device discovery, Pub/Sub events, and WebRTC with synthetic devices. Physical camera playback and motion-triggered HomeKit Secure Video still require validation on a household installation. [Download the signed appliance bundle](release/starnest.tar.gz) · [Verify it before installing](docs/installation.md#verify-updates)
+
+## Choose your starting point
+
+| Your situation | Where to start |
+|---|---|
+| New household, supported board | Follow the [first installation](docs/installation.md#install-the-current-bundle), link Google Device Access, then pair the bridge in Apple Home. |
+| Existing Starnest hub with a working Nest connection | Use the [update instructions](docs/installation.md#verify-updates). Keep the original account and pairing state. |
+| Looking for local recording or an NVR feed | Check the integration table below before buying hardware or registering with Google. |
+| Different board, 64-bit Linux, or a development computer | You can run the source tests on a development machine. The appliance installer targets ARMv7 Orange Pi Zero hardware. |
+| Want to contribute | Start with [development and verification](#develop-and-verify). Use synthetic devices and scrub diagnostics before sharing them. |
+
+| Capability | New Google Device Access setup | Existing Accfactory connection |
+|---|---|---|
+| Authorize devices | Select supported devices in Google's permission screen | Keep the existing connection and use per-device dashboard switches |
+| Apple Home pairing | Local QR or numeric code | Local QR or numeric code |
+| Camera live view and Secure Video | Model, event delivery and Apple Home configuration determine availability | Uses the existing camera integration and Apple Home configuration |
+| Local recordings and RTSPS feeds | Unavailable on this integration | Optional encrypted storage, activity filters, playback and recorder feeds |
+| Local administration | Owner passkeys, recovery and bridge status | Same |
+
+<p align="center"><img src="docs/assets/dashboard.png" width="390" alt="Demo dashboard showing a camera and its Apple Home options"></p>
+
+## Supported devices
+
+Google Device Access covers supported Nest thermostats, doorbells, cameras (including the floodlight camera) and the Nest Hub Max camera. Google lists the available streams, images and event types [by model](https://developers.google.com/nest/device-access/supported-devices). Select the devices you authorize in Google’s permission screen.
+
+Existing Accfactory installations also have their own device catalog:
+
+**Cameras · Doorbells · Nest Hub Max camera · Thermostats · Temperature sensors · Protect alarms · Heat Links · Nest × Yale locks**
+
+Virtual Home/Away and weather accessories are also represented. Coverage is determined by the integration and Google’s services; Starnest does not import every device in Google Home. An image in the catalog is not a guarantee that a discontinued device can still connect. The [device catalog](portal/device-catalog.json) lists model aliases and their category illustrations.
+
+### HomeKit Secure Video
+
+The Device Access plugin uses Google motion events to trigger Apple Home recording. An event can end before Apple’s home hub receives the stream. Transcoding is demanding on a 512 MB board. Its Apple Home thumbnails depend on event images and may show a placeholder between events. Existing Accfactory connections retain their original snapshot and motion handling. [SDM plugin camera behavior](https://github.com/potmat/homebridge-google-nest-sdm#homekit-secure-video)
+
+**Live video and event recording still require end-to-end validation on the target installation.** Enable **Stream & Allow Recording** in Apple Home and verify an actual motion-triggered recording. A compatible Apple home hub and an appropriate iCloud+ plan are required.
+
+## Get started
+
+1. Boot an appropriate Linux image on the supported board and configure local SSH access.
+2. Install the pinned Homebridge runtime and the Starnest portal.
+3. Open the hub’s local HTTPS address and set up an owner passkey.
+4. Choose **Connect account** and follow the Google Device Access steps below.
+5. Pair in Apple Home using the QR code or setup code.
+6. Manage the devices shared with your hub in [Google Partner Connections](https://nestservices.google.com/partnerconnections). Restart the bridge after changing the device selection.
+
+Read the [installation guide](docs/installation.md) before running installers. The current hardware target is an Orange Pi Zero-class Allwinner H3 board with 512 MB RAM, Ethernet, and an ARMv7 operating system. This is a software project, not a universal flashable firmware image.
+
+### Google account connection
+
+1. Register your personal Google account for Device Access. Google charges **US$5 once per registering account**. One person does this for a household. The fee is non-refundable and the project stays associated with that account.
+2. Create your Google Cloud OAuth client, Device Access project and Pub/Sub pull subscription. The [installation walkthrough](docs/installation.md#connect-google-device-access) lists the exact settings. Google Cloud event usage is billed separately under its Pub/Sub pricing.
+3. Enter those project details in your local portal. Open Google authorization, select your home and devices, then paste Google’s return address into the portal. The hub exchanges the single-use code with Google and checks device discovery and the subscription before saving. Restart the bridge and pair it with Apple Home.
+4. To reconnect the same SDM hub, use **Manage connection**. To revoke access, unlink the project in Google Partner Connections. Project secrets belong on the installing household’s hub. Keep Homebridge configuration backups private.
+
+<details><summary>Preview the local Device Access setup</summary>
+
+<img src="docs/assets/device-access.png" width="350" alt="Device Access setup with empty project fields">
+
+</details>
+
+Existing Nest connections continue to use their saved configuration. The portal protects them from replacement by the new setup flow.
+
+## Owner sign-in and recording privacy
+
+One owner sign-in unlocks both administration and recordings. iCloud, Google, and hardware-key enrollment start off; no hosted Starnest account is needed. Enabling a passkey requires sign-in for the whole dashboard. Before a passkey is enabled, an optional open dashboard does not grant video or management access. After testing enrolled keys, password fallback can be disabled for passkey-only owner access. See [security and encryption boundaries](docs/security.md).
+
+<p align="center"><img src="docs/assets/video-settings.png" width="360" alt="Compact camera recording settings with visible options links"> <img src="docs/assets/owner-security.png" width="360" alt="Local owner sign-in methods and passkey security controls"></p>
+
+*All screenshots use demonstration devices and synthetic sign-in settings. They contain no real account information or passkeys.*
+
+## Camera performance
+
+The Accfactory camera policy uses shared requests for simultaneous snapshots, up to 500 ms of reuse, a 4 MiB image-cache limit, and cancellation at the existing seven-second deadline. Failed snapshots can retry immediately; late results cannot replace newer images. Nothing is written to disk or sent to a separate image service.
+
+Live-view H.264 input inspection is bounded to 128 KiB and one second. On the target board, a synthetic video-only startup test produced its first output in 1.2 seconds versus 3.3 seconds with the previous defaults. This is a pipeline measurement, not an end-to-end Apple Home guarantee. HKSV recording, audio encoding, pre-roll and reconnect logic remain unchanged. Apple controls when its Home app requests thumbnails; Google and camera wake-up still affect freshness.
+
+Both camera policies validate the pinned source and preserve originals on the appliance. Reinstallers reapply them together. See [performance verification](docs/performance.md).
+
+## Local recording and RTSP
+
+Open **Settings → Recording & RTSP settings**. Both feature masters are off initially. Choose cameras, recording mode, and activity categories, then save. **Automatically overwrite oldest clips** starts on; turning it off preserves existing clips and pauses recording when space runs low. The default video budget is 220 GB. A preallocated vault reserves 220 GB on the card; filesystem overhead and a 5 GB free-space buffer inside the vault reduce usable clip capacity.
+
+Video remains H.264 without another video encoding pass; supported audio becomes AAC. Selected activity uses a short memory buffer before saving an event clip. Up-to-eight-second silent MP4 previews make events easy to scan without changing the original recording. Only visible previews play, at most two at once; reduced-motion preferences are respected.
+
+Recording uses the existing Nest camera connection and still needs internet access. Category availability varies by camera and Google service; classification delays can shorten pre-roll. The small ARMv7 hub has memory guards and cannot promise simultaneous recording from every camera. Keep local recording selective, or use an external RTSP recorder for larger installations. Read [recording and RTSP operation](docs/recording.md).
+
+<p align="center"><img src="docs/assets/recordings.png" width="390" alt="Starnest recording library with demonstration clips and activity categories"></p>
+
+*The recording library is shown with an empty demonstration collection.*
+
+## Current build
+
+| Component | Version |
+|---|---|
+| Starnest source and bundle | **0.6.2** |
+| Google Nest SDM for Homebridge | **1.1.25-starnest.1** |
+| Appliance Node.js | **22** |
+| Nest Accfactory | **0.4.4** |
+| FFmpeg for Homebridge | **2.2.2** |
+| MediaMTX | **1.21.3** |
+| Passkey verifier | **14.0.3** |
+| QR encoder | **1.4.4** |
+
+The [latest bundle](release/starnest.tar.gz), [checksum](release/starnest.sha256), [detached signature](release/starnest.sig), and [file manifest](release/release.json) are kept at stable paths. Verify the Ed25519 signature using a previously trusted release public key before extraction; a checksum alone does not establish who approved a build. See [release verification](docs/installation.md#verify-updates). Each build replaces those files rather than creating dated copies. The bundle contains the application, assets, installers, service definition, and documentation; it contains no operating-system image or account data.
+
+## Develop and verify
+
+Requires Node.js 22 or newer, Python 3, and OpenSSL. The portal uses Node’s built-in server APIs and vendored QR and passkey verifiers; there is no application dependency-install step.
+
+```sh
+npm test
+npm run test:policy
+npm run test:runtime
+python3 tests/connectivity.py
+python3 tests/recovery-cli.py
+python3 tests/release-inputs.py
+npm run build
+```
+
+- **Tests** cover authentication, remembered sessions, local password-free mode, status handling, category selection, recording retention, byte-range playback, model-image mapping, QR generation, and per-device inclusion and options.
+- **Policy tests** check both pinned plugins against published source, including the camera patches and removal of a diagnostic that could log Google credentials. They do not read a live account or require private snapshots.
+- **Builds** select explicit production inputs and normalize archive timestamps and ownership for reproducible output.
+- **Release verification** checks the detached signature. Compare two clean build checksums to verify reproducibility. Rebuilding removes the old signature; only a holder of the release signing key can sign new bytes.
+
+## Project layout
+
+```text
+portal/       Server, dashboard, device catalog, and accessory illustrations
+scripts/      Runtime/portal installation, reviewed policies, and release build
+runtime/      Shared camera media, event recording, retention, and snapshots
+systemd/      Hardened portal and recording services
+tests/        Current regression and policy tests
+docs/         Installation, operation, and portal screenshots
+security/     Public release verification identity only
+release/      One current bundle, signature, checksum, and manifest
+```
+
+Credentials, private access material, temporary previews, and superseded builds are excluded from the release.
+
+## Running a household hub
+
+The hub runs the installed services from its local storage, including after a reboot. GitHub hosts source and installation downloads. Normal operation has no dependency on a Starnest GitHub repository. Nest device communication requires Google’s services.
+
+The portal and Apple Home pairing details are local. Nest camera streams and events still depend on Google and internet connectivity. A passkey protects owner actions even when guests can see the overview. Recording storage can unlock unattended after a reboot. Anyone who takes both the microSD card and its on-card unlock key can recover the recordings. [Security and recovery](docs/security.md)
+
+Removing and re-adding a camera may require choosing its room and recording settings again in Apple Home. Keep a private backup of pairing data before changing the installation. [Installation and upgrades](docs/installation.md#verify-updates)
+
+## Automatic connection recovery
+
+The hub samples Ethernet, its IPv4 route, DNS, Google HTTPS, Homebridge status, and new Nest sign-in errors about once a minute. It waits for four checks spanning at least three minutes before attempting a repair.
+
+| What the hub sees | What it does |
+|---|---|
+| Ethernet cable disconnected | Waits for carrier and checks again when the link returns. |
+| Missing route or failed router neighbour discovery | Asks the network manager to reconfigure Ethernet and renew DHCP. |
+| Router reachable but Google name resolution fails | Clears the resolver cache and resets its learned server capabilities. |
+| Google HTTPS unavailable | Keeps checking while the Nest integration retries. |
+| Homebridge stopped, unresponsive, or repeatedly failing Google refresh on a working network | Starts or restarts the enabled bridge. An explicit Google sign-in rejection is recorded separately. |
+
+Network repair attempts have a 15-minute cooldown and a six-per-day limit per repair type. Bridge recovery has a one-hour cooldown and a two-per-day limit. Limits apply within the current boot. A bridge restart briefly interrupts accessories. A revoked Google session may need owner sign-in. The monitor runs on the hub and requires a functioning operating system.
+
+The installer enables the timer. For an existing signed installation, run `sudo bash /opt/starnest/scripts/install-connectivity.sh` after installing the updated files. Inspect recent changes and recovery actions with `journalctl -u starnest-connectivity.service`. The monitor logs condition names and actions without account, camera or network identifiers.
+
+## License and artwork
+
+Starnest’s original code and interface illustrations are covered by the [MIT License](LICENSE). Upstream components keep their own licenses and attribution. [Third-party notices](THIRD_PARTY_NOTICES.md)

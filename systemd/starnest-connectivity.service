@@ -1,0 +1,16 @@
+[Unit]
+Description=Check Starnest connectivity and recover sustained failures
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /opt/starnest/scripts/check-connectivity.py
+RuntimeDirectory=starnest-connectivity
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+TimeoutStartSec=50

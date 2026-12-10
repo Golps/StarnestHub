@@ -1,0 +1,202 @@
+import https from 'node:https';
+import {requestGuard,limitConnections} from './request-limits.mjs';
+import {readBridgeToken} from './bridge-auth.mjs';
+import {createVideoSecurity} from './video-security.mjs';
+import {mediaRoute} from './media.mjs';
+import {deviceInventory} from './devices.mjs';
+import {deviceAccessSetup,hasExistingAccount,sdmPlugin} from './device-access.mjs';
+import {pairingDetails} from './pairing.mjs';
+import {bridgeState,accessorySummary,deviceImages} from './accessories.mjs';
+import {readFile,writeFile,rename,mkdir} from 'node:fs/promises';
+import {networkInterfaces} from 'node:os';
+import {join} from 'node:path';
+import {randomBytes,createHash} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+const root=fileURLToPath(new URL('./public/',import.meta.url));
+const upstream='http://127.0.0.1:8581/api';
+const sessions=new Map(),attempts=new Map();
+const guard=requestGuard();
+function pruneSessions(){for(const [key,value] of sessions)if(value.expires<=Date.now())sessions.delete(key);while(sessions.size>=256)sessions.delete(sessions.keys().next().value);}
+const rememberedAge=30*24*60*60;
+const stateDir=process.env.STARNEST_STATE_DIR||'/var/lib/starnest-portal';
+const statePath=join(stateDir,'sessions.json');
+await mkdir(stateDir,{recursive:true,mode:0o700});
+try{
+ const stored=JSON.parse(await readFile(statePath,'utf8'));
+ for(const [key,value]of stored){if(/^[a-f0-9]{64}$/.test(key)&&value.remember&&typeof value.token==='string'&&Number.isFinite(value.expires)&&value.expires>Date.now()){pruneSessions();sessions.set(key,value);}}
+}catch(e){if(e.code!=='ENOENT')throw e;}
+let saveChain=Promise.resolve();
+function saveSessions(){
+ saveChain=saveChain.catch(()=>{}).then(async()=>{
+  const data=JSON.stringify([...sessions].filter(([,v])=>v.remember&&v.expires>Date.now()));
+  await writeFile(statePath+'.tmp',data,{mode:0o600});await rename(statePath+'.tmp',statePath);
+ });return saveChain;
+}
+const sessionKey=id=>createHash('sha256').update(id).digest('hex');
+function isLocalPeer(req){
+ const peer=(req.socket.remoteAddress||'').replace(/^::ffff:/,'');
+ if(peer==='127.0.0.1'||peer==='::1')return true;
+ const ipNumber=ip=>ip.split('.').reduce((n,v)=>(n*256+Number(v))>>>0,0);
+ if(!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(peer)||peer.split('.').some(n=>Number(n)>255))return false;
+ const p=ipNumber(peer);
+ return Object.values(networkInterfaces()).flat().some(i=>i.family==='IPv4'&&!i.internal&&((p&ipNumber(i.netmask))===(ipNumber(i.address)&ipNumber(i.netmask))));
+}
+async function passwordFreeToken(){
+ try{return (await api('/auth/noauth','POST',{})).access_token;}catch(e){if(e.status===401||e.status===403)return null;throw e;}
+}
+const videoSecurity=await createVideoSecurity({stateDir,api});
+const inventory=await deviceInventory({stateDir,api,fail});
+const allowed=new Set((process.env.STARNEST_HOSTS||'starnest.local,localhost').split(','));
+const plugin='homebridge-nest-accfactory';
+const deviceAccess=deviceAccessSetup({api});
+function fail(status,message){throw Object.assign(new Error(message),{status});}
+async function api(path,method='GET',body,token){
+ const headers={};if(body!==undefined)headers['Content-Type']='application/json';
+ if(token)headers.Authorization=`Bearer ${token}`;
+ const response=await fetch(upstream+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+ let data;try{data=await response.json();}catch{data={};}
+ if(!response.ok)fail(response.status,response.status===401?'Please sign in again.':'The bridge could not complete this request.');
+ return data;
+}
+async function body(req){
+ if(!(req.headers['content-type']||'').startsWith('application/json'))fail(415,'JSON required.');
+ let text='';for await(const chunk of req){text+=chunk;if(text.length>65536)fail(413,'Request too large.');}
+ try{return JSON.parse(text);}catch{fail(400,'Invalid request.');}
+}
+async function session(req){
+ if(!isLocalPeer(req))fail(403,'This portal is available only on the home network.');
+ const id=/\bsn-session=([a-f0-9]{64})\b/.exec(req.headers.cookie||'')?.[1];
+ const key=id?sessionKey(id):null;const s=key?sessions.get(key):null;
+ const ownerStatus=videoSecurity.status(req);
+ if(!ownerStatus.locked){try{return {token:await readBridgeToken(),owner:true,...(s?{id:key}:{})};}catch{if(!(s&&s.expires>Date.now()))fail(503,'The local bridge authorization is starting. Try again shortly.');}}
+ if(!ownerStatus.passwordFallback)fail(401,'Sign in with an approved passkey.');
+ if(s&&s.expires>Date.now())return {...s,id:key};
+ if(key&&sessions.delete(key))await saveSessions();
+ if(Object.values(ownerStatus.providers).some(Boolean))fail(401,'Please sign in.');
+ const token=await passwordFreeToken();
+ if(token)return {token,anonymous:true};
+ fail(401,'Please sign in.');
+}
+function cookie(id,remember=false,clear=false){return `sn-session=${id}; Path=/; HttpOnly; Secure; SameSite=Strict${clear?'; Max-Age=0':remember?`; Max-Age=${rememberedAge}`:''}`;}
+function rate(req){
+ const key=req.socket.remoteAddress;const now=Date.now();let a=attempts.get(key);
+ if(!a||now-a.start>600000){for(const [k,v] of attempts)if(now-v.start>600000)attempts.delete(k);if(!attempts.has(key)&&attempts.size>=1024)fail(429,'Too many sign-in requests. Try again shortly.');a={start:now,count:0};attempts.set(key,a);}
+ if(++a.count>12)fail(429,'Too many attempts. Try again in ten minutes.');
+}
+async function handler(req,res){
+ res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
+ res.setHeader('Referrer-Policy','no-referrer');
+ res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+ const json=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data));};
+ try{
+  guard(req,res);
+  if(!isLocalPeer(req))fail(403,'This portal is available only on the home network.');
+  const host=req.headers.host||'';const hostname=host.replace(/:\d+$/,'');
+  if(!allowed.has(hostname))fail(403,'Unrecognized portal address.');
+  const path=new URL(req.url,`https://${host}`).pathname;
+  if(req.method!=='GET'&&req.method!=='HEAD'&&req.headers.origin!==`https://${host}`)fail(403,'Open this request from the portal.');
+  if(path.startsWith('/api/video-security/')){const result=await videoSecurity.route(req,res,path,req.method==='POST'?await body(req):undefined);return json(result);}
+  if(path.startsWith('/api/media/')){videoSecurity.requireOwner(req);if(await mediaRoute(req,res,path))return;fail(404,'Not found.');}
+  if(path==='/api/bootstrap'&&req.method==='GET'){
+   let setup=false;try{await api('/setup-wizard/get-setup-wizard-token');setup=true;}catch(e){if(e.status!==403)throw e;}
+   const security=videoSecurity.status(req);return json({setup,passwordRequired:setup||!security.passwordFallback||Object.values(security.providers).some(Boolean)||!(await passwordFreeToken())});
+  }
+  if(path==='/api/setup-passkey'&&req.method==='POST'){
+   rate(req);await body(req);const peer=(req.socket.remoteAddress||'').replace(/^::ffff:/,'');
+   if(!process.env.STARNEST_SETUP_IP||peer!==process.env.STARNEST_SETUP_IP)fail(403,'Initial setup is restricted to the administrator computer.');
+   if(hostname!==(process.env.STARNEST_PASSKEY_RPID||'starnest.local'))fail(400,'Open the trusted local hostname for passkey setup.');
+   try{await api('/setup-wizard/get-setup-wizard-token');}catch{fail(403,'Initial setup is no longer available.');}
+   const hiddenPassword=randomBytes(32).toString('base64url');
+   await api('/setup-wizard/create-first-user','POST',{name:'Starnest administrator',username:'starnest-owner',password:hiddenPassword,admin:true});
+   return json(await videoSecurity.startPasskeySetup(req,res));
+  }
+  if((path==='/api/login'||path==='/api/setup')&&req.method==='POST'){
+   rate(req);if(path==='/api/login'&&!videoSecurity.status(req).passwordFallback)fail(403,'Sign in with an approved passkey.');const b=await body(req);
+   if(typeof b.username!=='string'||typeof b.password!=='string'||!b.username.length||!b.password.length||b.username.length>64||b.password.length>512)fail(400,'Enter a username and password.');
+   if(path==='/api/setup'){
+    const peer=(req.socket.remoteAddress||'').replace(/^::ffff:/,'');
+    if(!process.env.STARNEST_SETUP_IP||peer!==process.env.STARNEST_SETUP_IP)fail(403,'Initial setup is restricted to the administrator computer.');
+    if(b.password.length<1)fail(400,'Choose a password with at least one character.');
+    await api('/setup-wizard/create-first-user','POST',{name:'Starnest administrator',username:b.username,password:b.password,admin:true});
+   }
+   const data=await api('/auth/login','POST',{username:b.username,password:b.password});
+   if(typeof data.access_token!=='string')fail(502,'Bridge login did not return a session.');
+   const id=randomBytes(32).toString('hex');
+   const remember=b.remember===true;
+   let expires=Date.now()+(remember?rememberedAge*1000:1800000);
+   try{const payload=JSON.parse(Buffer.from(data.access_token.split('.')[1],'base64url'));if(Number.isFinite(payload.exp))expires=Math.min(expires,payload.exp*1000);}catch{}
+   pruneSessions();sessions.set(sessionKey(id),{token:data.access_token,expires,remember});await saveSessions();res.setHeader('Set-Cookie',cookie(id,remember));await videoSecurity.grantLogin(req,res,data.access_token);return json({ok:true});
+  }
+  if(path==='/api/logout'&&req.method==='POST'){
+   const s=await session(req);
+   if(s.id){sessions.delete(s.id);await saveSessions();}res.setHeader('Set-Cookie',cookie('',false,true));videoSecurity.lock(req,res);return json({ok:true});
+  }
+  if(path.startsWith('/api/')){
+   const s=await session(req);
+   if(path==='/api/settings'&&req.method==='GET'){const security=videoSecurity.status(req);const hasPasskeys=Object.values(security.providers).some(Boolean);return json({passwordRequired:hasPasskeys||!(await passwordFreeToken()),hasPasskeys,rememberDays:30,ownerAuthenticated:!security.locked});}
+   if(!['GET','HEAD'].includes(req.method))videoSecurity.requireOwner(req);
+   if(path==='/api/settings'&&req.method==='POST'){
+    const b=await body(req);if(typeof b.passwordRequired!=='boolean')fail(400,'Choose an access setting.');if(!b.passwordRequired&&Object.values(videoSecurity.status(req).providers).some(Boolean))fail(400,'The dashboard requires sign-in while passkeys are enabled.');
+    await api('/config-editor/ui','PUT',{key:'auth',value:b.passwordRequired?'form':'none'},s.token);
+    const activeFree=!!(await passwordFreeToken());
+    if(activeFree===b.passwordRequired)fail(503,'The bridge has not applied the access setting yet.');
+    if(b.passwordRequired){sessions.clear();await saveSessions();res.setHeader('Set-Cookie',cookie('',false,true));}
+    return json({ok:true,passwordRequired:b.passwordRequired});
+   }
+   if(path==='/api/status'&&req.method==='GET'){
+    const [status,blocks,accessories]=await Promise.all([api('/status/homebridge','GET',undefined,s.token),api(`/config-editor/plugin/${plugin}`,'GET',undefined,s.token),api('/server/cached-accessories','GET',undefined,s.token)]);
+    const configs=Array.isArray(blocks)?blocks:[];
+    const legacy=hasExistingAccount(configs);
+    const sdm=legacy?[]:await api('/config-editor/plugin/'+sdmPlugin,'GET',undefined,s.token);
+    const provider=legacy?'existing':sdm.some(c=>c.refreshToken)?'sdm':null;
+    const cached=Array.isArray(accessories)?accessories:[];
+    const devices=provider==='sdm'?cached.filter(a=>a.plugin===sdmPlugin || a.platform===sdmPlugin).map(a=>({...accessorySummary(a),managedByGoogle:true})):await inventory.list(cached,configs);
+    return json({bridge:bridgeState(status.status),provider,accountSaved:!!provider,accessories:devices});
+   }
+   if(path==='/api/devices'&&req.method==='POST'){const b=await body(req);return json(await inventory.apply(b.selections,s.token));}
+   if(path==='/api/pairing'&&req.method==='GET'){videoSecurity.requireOwner(req);return json(pairingDetails(await api('/server/pairing','GET',undefined,s.token)));}
+   // Allow installed clients to renew an existing Google session during the transition.
+   if(path==='/api/google'&&req.method==='POST'){
+    const input=await body(req);
+    const path='/config-editor/plugin/'+plugin;
+    const configs=await api(path,'GET',undefined,s.token);
+    const accounts=configs.flatMap(config=>config.accounts||[]).filter(account=>account.type==='google');
+    if(accounts.length!==1)fail(409,'Use Device Access for a new connection.');
+    let url;
+    try{url=new URL(input.issueToken);}catch{fail(400,'Invalid Google request address.');}
+    if(url.origin!=='https://accounts.google.com'||url.username||url.password||typeof input.cookie!=='string'||!/(?:^|;\s*)SIDCC=/.test(input.cookie))fail(400,'Invalid Google session details.');
+    Object.assign(accounts[0],{issueToken:input.issueToken,cookie:input.cookie});
+    await api(path,'POST',configs,s.token);
+    return json({ok:true,message:'Connection saved. Restart the bridge to apply it.'});
+   }
+   if(path.startsWith('/api/device-access/')&&req.method==='POST'){
+    const key=/\b__Host-sn-google=([a-f0-9]{64})\b/.exec(req.headers.cookie||'')?.[1];
+    const input=await body(req);
+    if(!input||typeof input!=='object')fail(400,'Enter the project details.');
+    if(path==='/api/device-access/start'){
+     const flow=await deviceAccess.start(input,s.token,key);
+     res.setHeader('Set-Cookie',`__Host-sn-google=${flow.key}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=900`);
+     return json({url:flow.url});
+    }
+    if(path==='/api/device-access/finish'){
+     const result=await deviceAccess.finish(input,key,s.token);
+     res.setHeader('Set-Cookie','__Host-sn-google=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
+     return json(result);
+    }
+   }
+   if(path==='/api/restart'&&req.method==='POST'){await body(req);await api('/server/restart','PUT',{},s.token);return json({ok:true});}
+   fail(404,'Not found.');
+  }
+  if(req.method!=='GET'&&req.method!=='HEAD')fail(405,'Method not allowed.');
+  const files={'/':['index.html','text/html'],'/favicon.svg':['favicon.svg','image/svg+xml'],'/favicon.ico':['favicon.ico','image/x-icon'],'/apple-touch-icon.png':['apple-touch-icon.png','image/png'],'/app.js':['app.js','text/javascript'],'/device-controls.js':['device-controls.js','text/javascript'],'/recordings.js':['recordings.js','text/javascript'],'/video-security.js':['video-security.js','text/javascript'],'/picker.js':['picker.js','text/javascript'],'/style.css':['style.css','text/css'],'/symbols/account.svg':['symbols/account.svg','image/svg+xml'],'/symbols/home.svg':['symbols/home.svg','image/svg+xml']};
+  const device=path.startsWith('/devices/')?path.slice(9):'';
+  if(deviceImages.has(device))files[path]=['devices/'+device,device.endsWith('.svg')?'image/svg+xml':device.endsWith('.jpg')?'image/jpeg':'image/png'];
+  const entry=files[path];if(!entry)fail(404,'Not found.');
+  const data=await readFile(root+entry[0]);res.writeHead(200,{'Content-Type':entry[1]});res.end(req.method==='HEAD'?undefined:data);
+ }catch(e){if(!res.headersSent)json({error:e.status?e.message:'The bridge is temporarily unavailable. Try again shortly.'},e.status||503);else res.end();}
+}
+setInterval(()=>{const now=Date.now();let changed=false;for(const [k,s]of sessions)if(s.expires<now){sessions.delete(k);changed=true;}if(changed)saveSessions().catch(()=>{});for(const[k,a]of attempts)if(now-a.start>600000)attempts.delete(k);},60000).unref();
+const server=https.createServer({key:await readFile(process.env.STARNEST_TLS_KEY||'/etc/starnest/tls/key.pem'),cert:await readFile(process.env.STARNEST_TLS_CERT||'/etc/starnest/tls/cert.pem'),minVersion:'TLSv1.2'},handler);
+limitConnections(server);
+server.requestTimeout=30000;server.headersTimeout=10000;server.keepAliveTimeout=5000;server.maxRequestsPerSocket=100;server.setTimeout(20000,socket=>socket.destroy());
+server.listen(Number(process.env.PORT||443),'0.0.0.0',()=>console.log('Starnest local portal started.'));

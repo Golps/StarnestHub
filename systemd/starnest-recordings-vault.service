@@ -1,0 +1,12 @@
+[Unit]
+Description=Open encrypted Starnest recording storage
+Before=starnest-media.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/starnest/scripts/recordings-vault.sh open
+ExecStop=/opt/starnest/scripts/recordings-vault.sh close
+TimeoutStartSec=60
+TimeoutStopSec=30

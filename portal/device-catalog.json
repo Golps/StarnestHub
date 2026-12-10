@@ -1,0 +1,233 @@
+[
+  {
+    "key": "camera-battery",
+    "image": "camera.svg",
+    "models": [
+      "Cam (2nd gen, battery)"
+    ]
+  },
+  {
+    "key": "camera-floodlight",
+    "image": "floodlight.svg",
+    "models": [
+      "Cam with Floodlight (1st gen, wired)"
+    ]
+  },
+  {
+    "key": "doorbell-wired-2",
+    "image": "doorbell.svg",
+    "models": [
+      "Doorbell (2nd gen, wired)"
+    ]
+  },
+  {
+    "key": "cam-indoor-1",
+    "image": "camera.svg",
+    "models": [
+      "Cam Indoor (1st gen)",
+      "Cam Indoor"
+    ]
+  },
+  {
+    "key": "cam-indoor-2",
+    "image": "camera.svg",
+    "models": [
+      "Cam (2nd gen, wired)",
+      "Cam Indoor (2nd gen, wired)"
+    ]
+  },
+  {
+    "key": "cam-indoor-3",
+    "image": "camera.svg",
+    "models": [
+      "Cam Indoor (3rd gen, wired)"
+    ]
+  },
+  {
+    "key": "cam-outdoor-1",
+    "image": "camera.svg",
+    "models": [
+      "Cam Outdoor (1st gen, wired)",
+      "Cam Outdoor"
+    ]
+  },
+  {
+    "key": "cam-outdoor-2",
+    "image": "camera.svg",
+    "models": [
+      "Cam Outdoor (2nd gen, wired)"
+    ]
+  },
+  {
+    "key": "cam-iq-indoor",
+    "image": "camera.svg",
+    "models": [
+      "Cam IQ Indoor (1st gen)",
+      "Cam IQ Indoor"
+    ]
+  },
+  {
+    "key": "cam-iq-outdoor",
+    "image": "camera.svg",
+    "models": [
+      "Cam IQ Outdoor (1st gen, wired)",
+      "Cam IQ Outdoor"
+    ]
+  },
+  {
+    "key": "doorbell-battery",
+    "image": "doorbell.svg",
+    "models": [
+      "Doorbell (2nd gen, battery)",
+      "Doorbell (battery)"
+    ]
+  },
+  {
+    "key": "doorbell-hello",
+    "image": "doorbell.svg",
+    "models": [
+      "Doorbell (1st gen, wired)",
+      "Hello",
+      "Doorbell (wired)"
+    ]
+  },
+  {
+    "key": "doorbell-wired-3",
+    "image": "doorbell.svg",
+    "models": [
+      "Doorbell (3rd gen, wired)"
+    ]
+  },
+  {
+    "key": "hub-max",
+    "image": "display.svg",
+    "models": [
+      "Max Hub (1st gen, wired)",
+      "Hub Max"
+    ]
+  },
+  {
+    "key": "thermostat-learning-1",
+    "image": "thermostat.svg",
+    "models": [
+      "Learning Thermostat (1st gen)",
+      "Learning Thermostat (1st gen, EU)"
+    ]
+  },
+  {
+    "key": "thermostat-learning-2",
+    "image": "thermostat.svg",
+    "models": [
+      "Learning Thermostat (2nd gen)",
+      "Learning Thermostat (2nd gen, EU)"
+    ]
+  },
+  {
+    "key": "thermostat-learning-3",
+    "image": "thermostat.svg",
+    "models": [
+      "Learning Thermostat (3rd gen)",
+      "Learning Thermostat (3rd gen, EU)"
+    ]
+  },
+  {
+    "key": "thermostat-learning-4",
+    "image": "thermostat.svg",
+    "models": [
+      "Learning Thermostat (4th gen)",
+      "Learning Thermostat (4th gen, EU)"
+    ]
+  },
+  {
+    "key": "thermostat-e",
+    "image": "thermostat.svg",
+    "models": [
+      "Thermostat E (1st gen)",
+      "Thermostat E (1st gen, EU)",
+      "Thermostat E"
+    ]
+  },
+  {
+    "key": "thermostat-2020",
+    "image": "thermostat.svg",
+    "models": [
+      "Thermostat (2020)"
+    ]
+  },
+  {
+    "key": "protect-1",
+    "image": "alarm.svg",
+    "models": [
+      "Protect (1st gen)",
+      "Protect (1st gen, wired)",
+      "Protect (1st gen, battery)"
+    ]
+  },
+  {
+    "key": "temperature-sensor-1",
+    "image": "temperature.svg",
+    "models": [
+      "Temperature Sensor (1st gen)"
+    ]
+  },
+  {
+    "key": "protect-2",
+    "image": "alarm.svg",
+    "models": [
+      "Protect (2nd gen)",
+      "Protect (2nd gen, wired)",
+      "Protect (2nd gen, battery)"
+    ]
+  },
+  {
+    "key": "temperature-sensor-2",
+    "image": "temperature.svg",
+    "models": [
+      "Temperature Sensor (2nd gen)"
+    ]
+  },
+  {
+    "key": "heatlink-2",
+    "image": "heat-link.svg",
+    "models": [
+      "Heat Link for Learning Thermostat (2nd gen, EU)"
+    ]
+  },
+  {
+    "key": "heatlink-3",
+    "image": "heat-link.svg",
+    "models": [
+      "Heat Link for Learning Thermostat (3rd gen, EU)"
+    ]
+  },
+  {
+    "key": "heatlink-e",
+    "image": "heat-link.svg",
+    "models": [
+      "Heat Link for Thermostat E (1st gen, EU)"
+    ]
+  },
+  {
+    "key": "yale-lock",
+    "image": "lock.svg",
+    "models": [
+      "x Yale Lock",
+      "× Yale Lock",
+      "Yale Lock"
+    ]
+  },
+  {
+    "key": "home-away",
+    "image": "presence.svg",
+    "models": [
+      "Home/Away"
+    ]
+  },
+  {
+    "key": "weather",
+    "image": "weather.svg",
+    "models": [
+      "Weather"
+    ]
+  }
+]

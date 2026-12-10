@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {pairingDetails} from '../portal/pairing.mjs';
+const fixture={displayName:'Example bridge',pincode:'123-45-678',setupCode:'X-HM://0023ISYWYABCD',isPaired:false,privateField:'NOT-FOR-BROWSER'};
+const result=pairingDetails(fixture);
+assert(result.qrDataUrl.startsWith('data:image/svg+xml;base64,'));
+const svg=Buffer.from(result.qrDataUrl.split(',')[1],'base64').toString();
+assert(svg.includes('<svg'));assert(svg.includes('<path'));assert(!svg.includes(fixture.setupCode));assert(!JSON.stringify(result).includes('NOT-FOR-BROWSER'));
+assert.equal(result.pincode,fixture.pincode);
+assert.equal(pairingDetails({...fixture,setupCode:'https://untrusted.invalid'}).qrDataUrl,null);
+assert.equal(pairingDetails({...fixture,setupCode:'X-HM://<script>'}).qrDataUrl,null);
+assert.equal(pairingDetails(undefined).qrDataUrl,null);
+assert.equal(pairingDetails([{...fixture,_main:true}]).pincode,fixture.pincode);
+console.log('Pairing QR tests passed: local SVG, validated HomeKit payload, numeric code preserved, no private extra fields, invalid payload rejected.');

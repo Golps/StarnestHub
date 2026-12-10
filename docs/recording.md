@@ -1,0 +1,51 @@
+# Local recordings and RTSP
+
+## Choose what gets saved
+
+After installing the optional media service, open **Settings → Recording & RTSP settings**. The **Recording**, **RTSP**, and **Storage** tabs keep these tasks separate. Camera rows show model artwork and a switch; select one camera to edit its options in a focused panel. Enable local recording and choose **Selected activity** or **Continuous** for each camera. Changes take effect after **Save changes**.
+
+Selected activity saves a clip when any chosen category arrives from the Nest integration. People, animals, vehicles, packages, doorbell rings, general motion, and supported sound labels have distinct icons and colors. The available labels are a catalog, not a promise that every model returns every label. “All motion” includes general movement. Classification uses Google's existing event metadata; there is no extra on-device AI detector and no download of existing Google or Apple recording history.
+
+An approximately 30-second rolling memory buffer provides up to eight seconds before and after the event. Actual segment boundaries follow camera keyframes. Late classification, camera startup, offline periods, or resource pressure can shorten pre-roll; affected clips are labelled. Overlapping event triggers merge, up to two minutes per clip. Continuous recording creates approximately one-minute clips.
+
+Cameras must remain included in Apple Home so the native integration keeps their shared connection available. Recording does not add a second Google login or change HomeKit pairing. Nest service access still needs internet connectivity.
+
+<p align="center"><img src="assets/video-settings.png" width="390" alt="Separate recording, RTSP and storage tabs with a compact demonstration camera list"></p>
+
+*Settings preview uses demonstration devices.*
+
+## Storage behavior
+
+Recording requires a provisioned encrypted volume. Its automatic unlock key is stored on the same microSD card, so it does not protect against theft of that card. The volume is preallocated and reserves its capacity even when empty. [Setup and recovery](security.md).
+
+- Both recording and RTSP masters start **off**. Per-camera feeds and recording also start off.
+- **Automatically overwrite oldest clips** starts **on**. The oldest clips are removed first when approaching the configured budget or system reserve.
+- With overwrite **off**, automatic age deletion is also off. Recording pauses as storage approaches its limit; existing clips are preserved. Delete or download clips and free space to resume.
+- The initial budget is **220 GB**, adjustable from 1 to 220 GB. At least **5 GB** stays free inside the recording volume; pending recordings, filesystem overhead and finalization also need space, so usable clip storage is below the selected budget. The provisioner separately requires 10 GB of free system space after reserving the volume.
+- **Maximum clip age: 0** means retain until the storage limit. A positive age is enforced only while overwrite is enabled.
+
+Video is copied as H.264 into MP4 without lowering source video quality; supported audio is encoded as mono AAC at 32 kbit/s. Camera bitrate, activity level, and selected cameras determine storage use. Event-only recording saves space and reduces microSD wear without another video compression pass. Continuous recording keeps camera connections active and writes much more data.
+
+## Browse and export
+
+Owner sign-in protects the library, thumbnails, previews, playback and downloads even when dashboard password-free access is enabled. A passkey sign-in unlocks the dashboard and recordings together. See [security](security.md).
+
+The dashboard's **Recordings** link opens the clip library. Filter by camera and any combination of activities (for example, People + Animals), play clips with seeking, download the original MP4, or explicitly delete a clip.
+
+New event clips keep the event offset, so a detection eight seconds into a recording starts its preview at second eight. The still image is also taken near the event. Existing clips without event-offset metadata retain their original previews.
+
+Each saved clip has a still image and, when generation succeeds, an up-to-eight-second silent MP4 preview starting at the detected event. Previews are 320 pixels wide at six frames per second; original clips retain their source quality. At most two visible previews play at once. They pause when the page is hidden, while the full player is open, or when reduced motion is preferred. Preview generation failure leaves the still image available.
+
+## Use an external recorder
+
+In the **RTSP** tab, enable the master and the feed for a selected camera, then save. Open that camera’s details and choose **Show connection details** to reveal or copy its password-bearing address. Local recording does not require the RTSP export switch; activity filters appear only in recording settings. Treat that address as a credential. The feed opens on demand when an authenticated recorder connects using RTSPS over TCP port 8322. Plain RTSP port 8554 is always loopback-only for internal publishing.
+
+RTSP reads require a generated password and are restricted to directly connected IPv4 networks. External video transport is encrypted. Your recorder must support RTSPS over TCP and trust the separate certificate downloaded from connection details. Use the stable hostname shown in the address and never disable certificate verification. Replace any older plain-RTSP address; recorders without RTSPS support cannot use export. Never forward the port to the internet. Only the local publisher can write streams. MediaMTX administration and unrelated protocols are disabled. Starnest's portal retains its existing HTTPS, network, session, and origin checks for clip access.
+
+## Hardware limits and recovery
+
+The H3/512 MB target is small. Recording uses a separate 48 MiB memory mount, pauses at its buffer guard, staggers new sources, and defers connections when available memory is low. The recorder has its own memory limit; Homebridge's existing CPU and memory configuration is unchanged. Preview encoding is short and clip finalization is serialized.
+
+These guards protect service availability; they do not establish capacity for nine simultaneous continuous camera recordings. Start with the cameras that matter most. An external recorder is better suited to a larger continuous archive.
+
+Recordings, credentials, metadata, and sessions remain in protected appliance state directories and are excluded from source and release bundles. Preserve those directories during updates. No automatic cloud backup or automatic firmware updater is included.

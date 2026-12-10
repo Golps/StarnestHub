@@ -1,0 +1,10 @@
+{
+  "name":"MediaMTX",
+  "version":"1.21.3",
+  "license":"MIT",
+  "source":"https://github.com/bluenviron/mediamtx",
+  "assets":{
+    "linux_armv7":{"file":"mediamtx_v1.21.3_linux_armv7.tar.gz","sha256":"134b53bfdb26583d02e1c27fc256d587cf3482e80c9e3b49083595e19a096284"},
+    "darwin_arm64":{"file":"mediamtx_v1.21.3_darwin_arm64.tar.gz","sha256":"bc1a0762fd18ffb413bcd81dcb9a072ac159fbd1f27e79ac6f14598aaac5ed3f"}
+  }
+}

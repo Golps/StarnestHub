@@ -1,0 +1,19 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Public release manifest SHA-256 values; build audit independently recomputes every digest"
+condition = "AND"
+paths = ['''(^|/)release/release\.json$''']
+regexTarget = "line"
+regexes = ['''^\s+"[A-Za-z0-9_./-]+": "[a-f0-9]{64}",?$''']
+
+[[rules.allowlists]]
+description = "Reviewed upstream ASN.1 export alias assignments, not literal keys; verifier reproducible from pinned dependencies"
+condition = "AND"
+paths = ['''(^|/)portal/vendor/webauthn\.mjs$''']
+regexTarget = "secret"
+regexes = ["^cs\\.RecipientIdentifier=void$", "^fe\\.id_pbeWithSHAAnd40BitRC4=fe\\.id_pbeWithSHAAnd128BitRC4=fe\\.id_pkcs_12PbeIds=fe\\.id_pkcs_12=fe\\.id_pkcs=fe\\.id_rsadsi=void$", "^Nt\\.id_CRLBag=Nt\\.id_certBag=Nt\\.id_pkcs8ShroudedKeyBag=Nt\\.id_keyBag=void$"]

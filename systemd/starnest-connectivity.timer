@@ -1,0 +1,10 @@
+[Unit]
+Description=Monitor Starnest Ethernet, Google and Homebridge
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
