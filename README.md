@@ -2,7 +2,7 @@
 
 Bring supported Google Nest cameras, doorbells and thermostats into Apple Home on a Raspberry Pi, Orange Pi, or compatible Debian-based Linux computer. Starnest runs Homebridge and a local administration portal on your home network. Each household owns its Google connection and Apple Home pairing.
 
-[Check your hardware](#hardware-and-operating-system) · [Install on a hub](docs/installation.md) · [Connect Google](docs/installation.md#connect-google-device-access) · [Device support](#supported-devices) · [Verify a download](docs/installation.md#verify-updates)
+[Check your hardware](#hardware-and-operating-system) · [Install on a hub](docs/installation.md) · [Connect Google](docs/installation.md#connect-google-device-access) · [Device support](#supported-devices) · [Download and verify](#download-and-verify)
 
 ![Starnest dashboard showing a wired Nest Doorbell, Nest Cam with floodlight, and fourth-generation Nest Learning Thermostat beside their Apple Home switches](https://raw.githubusercontent.com/Golps/StarnestHub/main/docs/assets/dashboard.png)
 
@@ -12,7 +12,30 @@ Starling Home Hub showed how well a dedicated bridge could fit into a home: pair
 
 Starnest gives a self-hoster control over the software on the card. You can inspect the recovery rules after an outage, verify the signature before an upgrade, and administer the hub locally with a passkey. The trade-off is setup and maintenance: you install Linux, configure Google's project and permissions, and keep your own recovery credentials. End-to-end reliability and camera response time have not been benchmarked against Starling.
 
-**Community release 0.7.1** isolates Homebridge during initial setup, checks each required service individually, and lets the watchdog restart a stopped bridge when Google is unreachable. [Download the signed bundle](release/starnest.tar.gz) · [Verify the download](docs/installation.md#verify-updates) · [Read the audit results](#release-audit)
+**Community release 0.7.1** isolates Homebridge during initial setup, checks each required service individually, and lets the watchdog restart a stopped bridge when Google is unreachable. [Read the audit results](#release-audit)
+
+## Download and verify
+
+Download all three files from the latest GitHub release into the same folder. Keep their original filenames and leave the archive compressed.
+
+[Signed bundle (.tar.gz)](https://github.com/Golps/StarnestHub/releases/latest/download/starnest.tar.gz) · [SHA-256 checksum](https://github.com/Golps/StarnestHub/releases/latest/download/starnest.sha256) · [Ed25519 signature](https://github.com/Golps/StarnestHub/releases/latest/download/starnest.sig)
+
+**1. Check the download.** Open a terminal in that folder and run the command for your system.
+
+| System | Command |
+|---|---|
+| macOS | `shasum -a 256 -c starnest.sha256` |
+| Linux | `sha256sum -c starnest.sha256` |
+
+A match prints `starnest.tar.gz: OK`.
+
+**2. Verify who signed it.** Use Node.js 22 or newer. For a first installation, obtain a trusted copy of the [verifier](scripts/verify-release.mjs) and confirm the [release public key](security/release-signing.pub) through an independent trusted channel. Place them in the download folder as `verify-release.mjs` and `trusted-release-signing.pub`. For an upgrade, use the [verifier and key already installed on the hub](docs/installation.md#verify-updates).
+
+```sh
+node verify-release.mjs starnest.tar.gz starnest.sig trusted-release-signing.pub
+```
+
+A valid signature prints `Release signature verified against the trusted key.` Continue with [installation](docs/installation.md#install-the-current-bundle) only after both checks pass.
 
 ## Choose your starting point
 
@@ -137,7 +160,7 @@ Recording uses the existing Nest camera connection and still needs internet acce
 | Passkey verifier | **14.0.3** |
 | QR encoder | **1.4.4** |
 
-The [latest bundle](release/starnest.tar.gz), [checksum](release/starnest.sha256), [detached signature](release/starnest.sig), and [file manifest](release/release.json) are kept at stable paths. Verify the Ed25519 signature using a previously trusted release public key before extraction; a checksum alone does not establish who approved a build. See [release verification](docs/installation.md#verify-updates). Each build replaces those files rather than creating dated copies. The bundle contains the application, assets, installers, service definition, and documentation; it contains no operating-system image or account data.
+The bundle contains the Starnest application, assets, installers, service definitions, and documentation for an existing Linux system. The [file manifest](release/release.json) lists each packaged file and its SHA-256 digest.
 
 ## Release audit
 
