@@ -172,7 +172,9 @@ def decide(state, condition, events, now):
         'no-route': 'renew-network', 'gateway-unreachable': 'renew-network',
         'dns-unavailable': 'reset-resolver',
         'bridge-inactive': 'start-bridge', 'bridge-unresponsive': 'restart-bridge',
-        'google-refresh-failing': 'restart-bridge', 'google-signin-needed': 'restart-bridge'
+        # Explicit sign-in rejection needs the owner. It cannot be repaired
+        # by periodically restarting an otherwise healthy bridge.
+        'google-refresh-failing': 'restart-bridge'
     }
     action = actions.get(condition)
     if not action or state['samples'] < 4 or now - state['since'] < 180:

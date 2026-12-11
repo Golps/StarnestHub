@@ -30,7 +30,7 @@ Video is copied as H.264 into MP4 without lowering source video quality; support
 
 Owner sign-in protects the library, thumbnails, previews, playback and downloads even when dashboard password-free access is enabled. A passkey sign-in unlocks the dashboard and recordings together. See [security](security.md).
 
-The dashboard's **Recordings** link opens the clip library. Filter by camera and any combination of activities (for example, People + Animals), play clips with seeking, download the original MP4, or explicitly delete a clip.
+The dashboard's **Recordings** link opens the clip library. Loading older clips pauses automatic refresh until you select **Refresh** or change a filter. Filter by camera and any combination of activities (for example, People + Animals), play clips with seeking, download the original MP4, or explicitly delete a clip.
 
 New event clips keep the event offset, so a detection eight seconds into a recording starts its preview at second eight. The still image is also taken near the event. Existing clips without event-offset metadata retain their original previews.
 

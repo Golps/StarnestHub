@@ -1,6 +1,6 @@
 import {categoryIcon,categoryStyle,makePicker,makeActivityPicker} from './picker.js';
 export function createRecordings({request,notice,showDashboard}) {
- const $=id=>document.getElementById(id);let snapshot,draft,credentials,clips=[],cursor=null,loading=false,librarySignature='',generation=0,clipRequest=0,modePickers=[];
+ const $=id=>document.getElementById(id);let browsingOlder=false,snapshot,draft,credentials,clips=[],cursor=null,loading=false,librarySignature='',generation=0,clipRequest=0,modePickers=[];
  const cameraPicker=makePicker($('clipCamera'),{label:'Filter camera'}),activityPicker=makeActivityPicker($('clipCategory'),{label:'Filter activity'});
  $('activityInfo').onclick=event=>{event.preventDefault();event.stopPropagation();const open=$('activityHelp').hidden;$('activityHelp').hidden=!open;$('activityInfo').setAttribute('aria-expanded',String(open));};document.addEventListener('pointerdown',event=>{if(!$('activityInfo').contains(event.target)&&!$('activityHelp').contains(event.target)){$('activityHelp').hidden=true;$('activityInfo').setAttribute('aria-expanded','false');}});$('activityInfo').onkeydown=event=>{if(event.key==='Escape'){$('activityHelp').hidden=true;$('activityInfo').setAttribute('aria-expanded','false');}};
  const previews=new Map();const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -80,6 +80,7 @@ export function createRecordings({request,notice,showDashboard}) {
   if(more&&loading)return;loading=true;const epoch=generation,ticket=++clipRequest;const button=$('loadMoreClips');button.disabled=true;
   try{const query=new URLSearchParams();if($('clipCamera').value)query.set('camera',$('clipCamera').value);for(const option of $('clipCategory').selectedOptions)if(option.value)query.append('category',option.value);if(more&&cursor)query.set('cursor',cursor);
    const result=await request('media/clips?'+query);if(epoch!==generation||ticket!==clipRequest)return;
+   browsingOlder=more;
    clips=more?[...clips,...result.clips.filter(c=>!clips.some(old=>old.id===c.id))]:result.clips;cursor=result.nextCursor;renderClips();button.hidden=!cursor;
   }catch(e){if(ticket===clipRequest&&epoch===generation)notice(e.message);}finally{if(ticket===clipRequest){loading=false;button.disabled=false;}}
  }
@@ -95,6 +96,6 @@ export function createRecordings({request,notice,showDashboard}) {
  $('clipViewer').addEventListener('close',closeVideo);$('closeClipViewer').onclick=()=>$('clipViewer').close();
  $('recordingsButton').onclick=()=>openLibrary().catch(e=>notice(e.message));$('closeRecordingLibrary').onclick=()=>{closeVideo();clearPreviews();librarySignature='';cameraPicker.close();activityPicker.close();showDashboard();};$('openRecordingSettings').onclick=()=>openSettings().catch(e=>notice(e.message));
  for(const id of ['clipCamera','clipCategory'])$(id).onchange=()=>loadClips(false);$('refreshClips').onclick=()=>openLibrary().catch(e=>notice(e.message));$('loadMoreClips').onclick=()=>loadClips(true);
- const timer=setInterval(()=>{if(!$('recordingLibrary').hidden&&!document.hidden)void loadClips(false);},15000);
- return {reset(){generation++;clipRequest++;loading=false;clearPreviews();clearSecret();for(const picker of modePickers)picker.destroy();modePickers=[];$('recordingCameras').replaceChildren();$('rtspCameras').replaceChildren();if($('cameraMediaEditor').open)$('cameraMediaEditor').close();snapshot=undefined;draft=undefined;clips=[];cursor=null;librarySignature='';$('clipGrid').replaceChildren();closeVideo();if($('clipViewer').open)$('clipViewer').close();$('recordingLibrary').hidden=true;$('recordingSettings').hidden=true;},openSettings};
+ const timer=setInterval(()=>{if(!loading&&!browsingOlder&&!$('recordingLibrary').hidden&&!document.hidden)void loadClips(false);},15000);
+ return {reset(){generation++;clipRequest++;loading=false;browsingOlder=false;clearPreviews();clearSecret();for(const picker of modePickers)picker.destroy();modePickers=[];$('recordingCameras').replaceChildren();$('rtspCameras').replaceChildren();if($('cameraMediaEditor').open)$('cameraMediaEditor').close();snapshot=undefined;draft=undefined;clips=[];cursor=null;librarySignature='';$('clipGrid').replaceChildren();closeVideo();if($('clipViewer').open)$('clipViewer').close();$('recordingLibrary').hidden=true;$('recordingSettings').hidden=true;},openSettings};
 }

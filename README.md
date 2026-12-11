@@ -12,6 +12,8 @@ Starling Home Hub showed how well a dedicated bridge could fit into a home: pair
 
 Starnest gives a self-hoster control over the software on the card. You can inspect the recovery rules after an outage, verify the signature before an upgrade, and administer the hub locally with a passkey. The trade-off is setup and maintenance: you install Linux, configure Google's project and permissions, and keep your own recovery credentials. End-to-end reliability and camera response time have not been benchmarked against Starling.
 
+**Source version 0.7.2** limits external feeds to the cameras you select, protects the last working sign-in method, and improves recording recovery, library browsing and bridge stability. Install only a verified, signed bundle from [GitHub Releases](https://github.com/Golps/StarnestHub/releases/latest).
+
 **Community release 0.7.1** isolates Homebridge during initial setup, checks each required service individually, and lets the watchdog restart a stopped bridge when Google is unreachable. [Read the audit results](#release-audit)
 
 ## Install on a fresh Pi
@@ -163,7 +165,7 @@ Recording uses the existing Nest camera connection and still needs internet acce
 
 | Component | Version |
 |---|---|
-| Starnest source and bundle | **0.7.1** |
+| Starnest source | **0.7.2** |
 | Google Nest SDM for Homebridge | **1.1.25-starnest.1** |
 | Homebridge’s bundled Node.js | **22** on ARMv7; **22, 24 or 26** on ARM64 and amd64 |
 | Nest Accfactory | **0.4.4** |
@@ -197,6 +199,7 @@ Requires Node.js 22 or newer, Python 3, and OpenSSL. The portal uses Node’s bu
 npm test
 npm run test:policy
 npm run test:runtime
+python3 tests/fresh-install.py
 python3 tests/platform-compatibility.py
 python3 tests/connectivity.py
 python3 tests/recovery-cli.py
@@ -242,7 +245,7 @@ The hub samples Ethernet, its IPv4 route, DNS, Google HTTPS, Homebridge status, 
 | Missing route or failed router neighbour discovery | Asks the network manager to reconfigure Ethernet and renew DHCP. |
 | Router reachable but Google name resolution fails | Clears the resolver cache and resets its learned server capabilities. |
 | Google HTTPS unavailable | Keeps checking while the Nest integration retries. |
-| Homebridge stopped, unresponsive, or repeatedly failing Google refresh on a working network | Starts or restarts the enabled bridge. An explicit Google sign-in rejection is recorded separately. |
+| Homebridge stopped, unresponsive, or repeatedly failing Google refresh on a working network | Starts or restarts the enabled bridge. An explicit sign-in rejection is logged as google-signin-needed and waits for the owner to reconnect. |
 
 Network repair attempts have a 15-minute cooldown and a six-per-day limit per repair type. Bridge recovery has a one-hour cooldown and a two-per-day limit. Limits apply within the current boot. A bridge restart briefly interrupts accessories. A revoked Google session may need owner sign-in. The monitor runs on the hub and requires a functioning operating system.
 
