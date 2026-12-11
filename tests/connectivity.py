@@ -32,6 +32,16 @@ class Recovery(unittest.TestCase):
             monitor.decide(state, 'online', ['refresh'], t)
         self.assertEqual(len(state['bridge_actions']), 2)
 
+    def test_signin_rejection_waits_for_owner(self):
+        state = {}
+        for t in range(0, 90000, 60):
+            events = ['signin'] if t == 0 else []
+            self.assertIsNone(monitor.decide(state, 'online', events, t))
+        self.assertEqual(state['condition'], 'google-signin-needed')
+        self.assertNotIn('bridge_actions', state)
+        self.assertIsNone(monitor.decide(state, 'online', ['success'], 90000))
+        self.assertEqual(state['condition'], 'online')
+
     def test_upstream_outage_does_not_restart_bridge(self):
         state = {}
         for t in range(0, 1800, 60):
