@@ -19,10 +19,10 @@ On your setup computer, open a terminal and replace `YOUR_USER` with the usernam
 **Run this command in the Pi’s home directory.**
 
 ```sh
-curl -fLO https://github.com/Golps/StarnestHub/raw/main/install && sh install
+curl -fLO https://starnesthub.pages.dev/pi && sh pi
 ```
 
-This installs the signed 0.7.1 release. It needs internet access, Python 3, curl, OpenSSL 3 and sudo privileges on the Pi. The short command trusts the launcher served by the project’s GitHub repository over HTTPS. It saves that file as `install` in the current folder and runs it after the download succeeds. The launcher fetches an immutable revision of the Python installer and checks its SHA-256 before it can request sudo. The installer verifies the pinned bundle digest and the Ed25519 signature before extraction. You can also [inspect the installer](../scripts/install.py) or [verify the release with an independently trusted key](../README.md#download-and-verify).
+This installs the signed 0.7.1 release. It needs internet access, Python 3, curl, OpenSSL 3 and sudo privileges on the Pi. The project controls the short link. It redirects over HTTPS to a specific version of the launcher in the public GitHub repository. The command saves it as `pi` in the current folder and runs it after the download succeeds. To install directly from GitHub, use the pinned command below. The launcher fetches an immutable revision of the Python installer and checks its SHA-256 before it can request sudo. The installer verifies the pinned bundle digest and the Ed25519 signature before extraction. You can also [inspect the installer](../scripts/install.py) or [verify the release with an independently trusted key](../README.md#download-and-verify).
 
 Over direct IPv4 SSH, the installer uses the setup computer’s address for first enrollment. From a keyboard attached to the Pi it asks for the IPv4 address of the computer that will open the portal. Find that address in the computer’s network settings or the router’s device list. If you’ll open the browser on the Pi itself, enter the Pi’s LAN IPv4 address.
 

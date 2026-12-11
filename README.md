@@ -19,10 +19,10 @@ Starnest gives a self-hoster control over the software on the card. You can insp
 Boot a supported Raspberry Pi with Raspberry Pi OS Lite. From the computer you’ll use for portal setup, connect directly to the Pi with IPv4 SSH (`ssh -4 YOUR_USER@PI_IPV4`). **Run this command in the Pi’s home directory.** If you’re at the Pi’s own keyboard, run it there and enter the setup computer’s LAN IPv4 address when asked.
 
 ```sh
-curl -fLO https://github.com/Golps/StarnestHub/raw/main/install && sh install
+curl -fLO https://starnesthub.pages.dev/pi && sh pi
 ```
 
-This downloads the project’s launcher over HTTPS into the current folder as `install`. It checks the pinned installer’s SHA-256 before the installer requests sudo. The installer checks the 0.7.1 bundle’s SHA-256 and Ed25519 signature before installing it, then confirms the HTTPS portal responds. To resume an interrupted install, run `sh install` again from that folder.
+The project’s short link downloads the launcher from GitHub over HTTPS and saves it as `pi`. It checks the pinned installer’s SHA-256 before the installer requests sudo. The installer checks the 0.7.1 bundle’s SHA-256 and Ed25519 signature before installing it, then confirms the HTTPS portal responds. To resume an interrupted install, run `sh pi` again from that folder.
 
 Open **https://starnest.local** on the setup computer. Match the portal certificate to the fingerprint printed in the terminal and trust it for HTTPS. Choose **Set up with a passkey**, then **Connect account**. [Certificate trust, Google setup and Apple Home pairing](docs/installation.md#first-connection)
 
