@@ -1,0 +1,51 @@
+name: Starnest visual checks
+on:
+  push:
+    branches: [qa/starnest-1-preview]
+permissions:
+  contents: write
+jobs:
+  portal:
+    if: github.repository == 'Golps/StarnestHub'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check product images and Allo
+        run: |
+          node -v
+          google-chrome --version
+          mkdir -p portal/public/fonts
+          file=portal/public/fonts/AlloVariable.woff2
+          if [[ ! -f "$file" ]]; then
+            curl --retry 3 -fsSL https://raw.githubusercontent.com/joshpuckett/allo/0a42757c6cfa40a59d55f09f85ec342d9fb77877/fonts/webfonts/AlloVariable.woff2 -o "$file"
+          fi
+          echo '6f873691c49c329152b4d146b5b1e12ca0f7b4e5cf6a1a1e91bb45a4cb25794e  portal/public/fonts/AlloVariable.woff2' | sha256sum -c -
+          node --input-type=module <<'NODE'
+          import {productPhotos} from './portal/product-photos.mjs';
+          import fs from 'node:fs';
+          const fetchPhoto=productPhotos('/tmp/starnest-photos')
+          const photos=JSON.parse(fs.readFileSync('portal/device-catalog.json')).filter(e=>['doorbell-wired-2','camera-floodlight','thermostat-learning-4'].includes(e.key));
+          await Promise.all(photos.map(async e=>{try{console.log(e.key,(await fetchPhoto(e.photo)).length)}catch(err){console.log(e.key,err.message)}}))
+          NODE
+      - name: Check layouts and capture real screens
+        if: hashFiles('tests/browser/capture.py') != ''
+        env:
+          STARNEST_PHOTOS: /tmp/starnest-photos
+        run: |
+          python3 -m venv /tmp/starnest-qa
+          /tmp/starnest-qa/bin/pip -q install playwright==1.56.0
+          /tmp/starnest-qa/bin/python -B tests/browser/capture.py docs/assets
+          npm test
+          npm run build
+      - name: Save verified design assets on the preview branch only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -- portal/public/fonts/AlloVariable.woff2 docs/assets/*.png
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Capture Starnest interface assets"
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin HEAD:refs/heads/qa/starnest-1-preview
+          fi
