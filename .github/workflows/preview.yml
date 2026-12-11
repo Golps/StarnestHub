@@ -23,13 +23,7 @@ jobs:
             curl --retry 3 -fsSL https://raw.githubusercontent.com/joshpuckett/allo/0a42757c6cfa40a59d55f09f85ec342d9fb77877/fonts/webfonts/AlloVariable.woff2 -o "$file"
           fi
           echo '6f873691c49c329152b4d146b5b1e12ca0f7b4e5cf6a1a1e91bb45a4cb25794e  portal/public/fonts/AlloVariable.woff2' | sha256sum -c -
-          node --input-type=module <<'NODE'
-          import {productPhotos} from './portal/product-photos.mjs';
-          import fs from 'node:fs';
-          const fetchPhoto=productPhotos('/tmp/starnest-photos')
-          const photos=JSON.parse(fs.readFileSync('portal/device-catalog.json')).filter(e=>['doorbell-wired-2','camera-floodlight','thermostat-learning-4'].includes(e.key));
-          await Promise.all(photos.map(async e=>{try{console.log(e.key,(await fetchPhoto(e.photo)).length)}catch(err){console.log(e.key,err.message)}}))
-          NODE
+          node scripts/check-product-photos.mjs
       - name: Check layouts and capture real screens
         if: hashFiles('tests/browser/capture.py') != ''
         env:
