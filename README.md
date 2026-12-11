@@ -16,13 +16,13 @@ Starnest gives a self-hoster control over the software on the card. You can insp
 
 ## Install on a fresh Pi
 
-Boot a supported Raspberry Pi with Raspberry Pi OS Lite. From the computer you’ll use for portal setup, connect directly to the Pi with IPv4 SSH (`ssh -4 YOUR_USER@PI_IPV4`). **Paste this single command into the Pi’s shell.** If you’re at the Pi’s own keyboard, run it there and enter the setup computer’s LAN IPv4 address when asked.
+Boot a supported Raspberry Pi with Raspberry Pi OS Lite. From the computer you’ll use for portal setup, connect directly to the Pi with IPv4 SSH (`ssh -4 YOUR_USER@PI_IPV4`). **Run this command in the Pi’s home directory.** If you’re at the Pi’s own keyboard, run it there and enter the setup computer’s LAN IPv4 address when asked.
 
 ```sh
-(cd "$HOME" && curl -fsSLo starnest-install.py https://raw.githubusercontent.com/Golps/StarnestHub/9320e5523c0d37cbdc3b9171ab1e6924d54f1954/scripts/install.py && echo '7833749960ada0482130fcb9c81c13db9cddbf88d799659f1e7695f8312fc12a  starnest-install.py' | sha256sum -c - && python3 -I starnest-install.py)
+curl -fLO https://github.com/Golps/StarnestHub/raw/main/install && sh install
 ```
 
-The command saves the installer in your home directory and checks its SHA-256 before running it. The installer requests sudo, verifies the 0.7.1 bundle and its Ed25519 signature, installs the services, and checks that the HTTPS portal responds. A repeat run resumes an interrupted installation on the same Pi.
+This downloads the project’s launcher over HTTPS into the current folder as `install`. It checks the pinned installer’s SHA-256 before the installer requests sudo. The installer checks the 0.7.1 bundle’s SHA-256 and Ed25519 signature before installing it, then confirms the HTTPS portal responds. To resume an interrupted install, run `sh install` again from that folder.
 
 Open **https://starnest.local** on the setup computer. Match the portal certificate to the fingerprint printed in the terminal and trust it for HTTPS. Choose **Set up with a passkey**, then **Connect account**. [Certificate trust, Google setup and Apple Home pairing](docs/installation.md#first-connection)
 

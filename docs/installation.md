@@ -16,17 +16,28 @@ For an Orange Pi, choose a Debian-based image built for that specific board. For
 
 On your setup computer, open a terminal and replace `YOUR_USER` with the username from Imager and `PI_IPV4` with the Pi’s address from your router. Run `ssh -4 YOUR_USER@PI_IPV4`. Confirm that the host key belongs to the new Pi. From the Pi’s own keyboard you can check an ED25519 fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
 
-**In the Pi’s shell**, paste the whole command:
+**Run this command in the Pi’s home directory.**
+
+```sh
+curl -fLO https://github.com/Golps/StarnestHub/raw/main/install && sh install
+```
+
+This installs the signed 0.7.1 release. It needs internet access, Python 3, curl, OpenSSL 3 and sudo privileges on the Pi. The short command trusts the launcher served by the project’s GitHub repository over HTTPS. It saves that file as `install` in the current folder and runs it after the download succeeds. The launcher fetches an immutable revision of the Python installer and checks its SHA-256 before it can request sudo. The installer verifies the pinned bundle digest and the Ed25519 signature before extraction. You can also [inspect the installer](../scripts/install.py) or [verify the release with an independently trusted key](../README.md#download-and-verify).
+
+Over direct IPv4 SSH, the installer uses the setup computer’s address for first enrollment. From a keyboard attached to the Pi it asks for the IPv4 address of the computer that will open the portal. Find that address in the computer’s network settings or the router’s device list. If you’ll open the browser on the Pi itself, enter the Pi’s LAN IPv4 address.
+
+Expect a sudo prompt if required, a verified-bundle message, then the portal address and certificate fingerprint. Keep that terminal output visible and continue to [First connection](#first-connection). The first install can take several minutes. If a step fails, resolve the reported error and rerun the same command from the same setup computer. Existing Homebridge or Starnest systems use the [update guide](#verify-updates).
+
+<details>
+<summary>Use the pinned command to verify the first download locally</summary>
+
+Run this on the Pi to check the Python installer directly against the digest in these instructions:
 
 ```sh
 (cd "$HOME" && curl -fsSLo starnest-install.py https://raw.githubusercontent.com/Golps/StarnestHub/9320e5523c0d37cbdc3b9171ab1e6924d54f1954/scripts/install.py && echo '7833749960ada0482130fcb9c81c13db9cddbf88d799659f1e7695f8312fc12a  starnest-install.py' | sha256sum -c - && python3 -I starnest-install.py)
 ```
 
-This installs the signed 0.7.1 release. It needs internet access, Python 3, curl, OpenSSL 3 and sudo privileges on the Pi. The launcher is pinned to the Git revision in the URL. The checksum in the command verifies that launcher before sudo, and its embedded public key verifies the bundle before any installer runs. You can also [inspect the installer](../scripts/install.py) or [verify the release with an independently trusted key](../README.md#download-and-verify).
-
-Over direct IPv4 SSH, the installer uses the setup computer’s address for first enrollment. From a keyboard attached to the Pi it asks for the IPv4 address of the computer that will open the portal. Find that address in the computer’s network settings or the router’s device list. If you’ll open the browser on the Pi itself, enter the Pi’s LAN IPv4 address.
-
-Expect `starnest-install.py: OK`, a verified-bundle message, then the portal address and certificate fingerprint. Keep that terminal output visible and continue to [First connection](#first-connection). The first install can take several minutes. If a step fails, resolve the reported error and rerun the same command from the same setup computer. Existing Homebridge or Starnest systems use the [update guide](#verify-updates).
+</details>
 
 ### Manual installation
 
