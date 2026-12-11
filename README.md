@@ -22,7 +22,7 @@ Boot a supported Raspberry Pi with Raspberry Pi OS Lite. From the computer you�
 curl -fLO https://starnesthub.pages.dev/pi && sh pi
 ```
 
-The project’s short link downloads the launcher from GitHub over HTTPS and saves it as `pi`. It checks the pinned installer’s SHA-256 before the installer requests sudo. The installer checks the 0.7.1 bundle’s SHA-256 and Ed25519 signature before installing it, then confirms the HTTPS portal responds. To resume an interrupted install, run `sh pi` again from that folder.
+The command saves a launcher for the newest verified stable release as `pi`. Starnest checks GitHub every five minutes. A release must pass its SHA-256 checksum and Ed25519 signature checks, and its signed version must match the tag. If verification fails, the link keeps serving the last verified release. The Pi checks the bundle again before installation. To resume an interrupted install at the same version, run `sh pi` from that folder.
 
 Open **https://starnest.local** on the setup computer. Match the portal certificate to the fingerprint printed in the terminal and trust it for HTTPS. Choose **Set up with a passkey**, then **Connect account**. [Certificate trust, Google setup and Apple Home pairing](docs/installation.md#first-connection)
 
