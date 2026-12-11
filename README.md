@@ -12,7 +12,7 @@ Starling Home Hub showed how well a dedicated bridge could fit into a home: pair
 
 Starnest gives a self-hoster control over the software on the card. You can inspect the recovery rules after an outage, verify the signature before an upgrade, and administer the hub locally with a passkey. The trade-off is setup and maintenance: you install Linux, configure Google's project and permissions, and keep your own recovery credentials. End-to-end reliability and camera response time have not been benchmarked against Starling.
 
-**Source version 0.7.2** limits external feeds to the cameras you select, protects the last working sign-in method, and improves recording recovery, library browsing and bridge stability. Install only a verified, signed bundle from [GitHub Releases](https://github.com/Golps/StarnestHub/releases/latest).
+**Community release 0.7.2** limits external feeds to the cameras you select, protects the last working sign-in method, and improves recording recovery, library browsing and bridge stability. The release signing key changed with 0.7.2. Existing hubs can keep running. Read the [one-time signing key transition](docs/installation.md#signing-key-transition-for-072) before updating.
 
 **Community release 0.7.1** isolates Homebridge during initial setup, checks each required service individually, and lets the watchdog restart a stopped bridge when Google is unreachable. [Read the audit results](#release-audit)
 
@@ -21,18 +21,18 @@ Starnest gives a self-hoster control over the software on the card. You can insp
 Boot a supported Raspberry Pi with Raspberry Pi OS Lite. From the computer you’ll use for portal setup, connect directly to the Pi with IPv4 SSH (`ssh -4 YOUR_USER@PI_IPV4`). **Run this command in the Pi’s home directory.** If you’re at the Pi’s own keyboard, run it there and enter the setup computer’s LAN IPv4 address when asked.
 
 ```sh
-curl -fLO https://starnesthub.pages.dev/pi && sh pi
+curl -fsSLo pi https://raw.githubusercontent.com/Golps/StarnestHub/main/install && sh pi
 ```
 
-The project’s short link downloads the launcher from GitHub over HTTPS and saves it as `pi`. It checks the pinned installer’s SHA-256 before the installer requests sudo. The installer checks the 0.7.1 bundle’s SHA-256 and Ed25519 signature before installing it, then confirms the HTTPS portal responds. To resume an interrupted install, run `sh pi` again from that folder.
+The command downloads the launcher from GitHub over HTTPS and saves it as `pi`. It checks the pinned installer’s SHA-256 before the installer requests sudo. The installer checks the 0.7.2 bundle’s SHA-256 and Ed25519 signature before installing it, then confirms the HTTPS portal responds. To resume an interrupted install, run `sh pi` again from that folder.
 
 Open **https://starnest.local** on the setup computer. Match the portal certificate to the fingerprint printed in the terminal and trust it for HTTPS. Choose **Set up with a passkey**, then **Connect account**. [Certificate trust, Google setup and Apple Home pairing](docs/installation.md#first-connection)
 
 ## Download and verify
 
-For manual installation or verification on another computer, download all three files from the latest GitHub release into the same folder. Keep their original filenames and leave the archive compressed.
+For a manual install, download all three files from the same 0.7.2 release folder. Save them together under the original filenames. Leave the archive compressed. The signed files also appear in the [repository release directory](release/).
 
-[Signed bundle (.tar.gz)](https://github.com/Golps/StarnestHub/releases/latest/download/starnest.tar.gz) · [SHA-256 checksum](https://github.com/Golps/StarnestHub/releases/latest/download/starnest.sha256) · [Ed25519 signature](https://github.com/Golps/StarnestHub/releases/latest/download/starnest.sig)
+[Signed bundle (.tar.gz)](https://raw.githubusercontent.com/Golps/StarnestHub/main/release/starnest.tar.gz) · [SHA-256 checksum](https://raw.githubusercontent.com/Golps/StarnestHub/main/release/starnest.sha256) · [Ed25519 signature](https://raw.githubusercontent.com/Golps/StarnestHub/main/release/starnest.sig)
 
 **1. Check the download.** Open a terminal in that folder and run the command for your system.
 
@@ -43,7 +43,7 @@ For manual installation or verification on another computer, download all three 
 
 A match prints `starnest.tar.gz: OK`.
 
-**2. Verify the release signature.** Run `node --version` on the setup computer. If it is missing or older than version 22, install [Node.js LTS](https://nodejs.org/en/download) there. For a first installation, obtain a trusted copy of the [verifier](scripts/verify-release.mjs) and confirm the [release public key](security/release-signing.pub) through an independent trusted channel. On each GitHub file page, use **Download raw file** to save the file. Place the verified copies in the download folder as `verify-release.mjs` and `trusted-release-signing.pub`. For an upgrade, use the [verifier and key already installed on the hub](docs/installation.md#verify-updates).
+**2. Verify the release signature.** Run `node --version` on the setup computer. If it is missing or older than version 22, install [Node.js LTS](https://nodejs.org/en/download) there. For a first installation, obtain a trusted copy of the [verifier](scripts/verify-release.mjs) and confirm the [release public key](security/release-signing.pub) through an independent trusted channel. On each GitHub file page, use **Download raw file** to save the file. Place the verified copies in the download folder as `verify-release.mjs` and `trusted-release-signing.pub`. Before upgrading from 0.7.1 or earlier, follow the [one-time key transition](docs/installation.md#signing-key-transition-for-072). Later updates use the [installed verifier and trusted key](docs/installation.md#verify-updates).
 
 ```sh
 node verify-release.mjs starnest.tar.gz starnest.sig trusted-release-signing.pub
@@ -165,7 +165,7 @@ Recording uses the existing Nest camera connection and still needs internet acce
 
 | Component | Version |
 |---|---|
-| Starnest source | **0.7.2** |
+| Starnest source and bundle | **0.7.2** |
 | Google Nest SDM for Homebridge | **1.1.25-starnest.1** |
 | Homebridge’s bundled Node.js | **22** on ARMv7; **22, 24 or 26** on ARM64 and amd64 |
 | Nest Accfactory | **0.4.4** |
