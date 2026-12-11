@@ -22,7 +22,9 @@ On your setup computer, open a terminal and replace `YOUR_USER` with the usernam
 curl -fsSLo pi https://raw.githubusercontent.com/Golps/StarnestHub/main/install && sh pi
 ```
 
-This installs the signed 0.7.2 release. It needs internet access, Python 3, curl, OpenSSL 3 and sudo privileges on the Pi. The command downloads the launcher over HTTPS and runs it after the download succeeds. The launcher fetches an immutable revision of the Python installer and checks its SHA-256 before it can request sudo. The installer verifies the pinned bundle digest and the Ed25519 signature before extraction. You can also [inspect the installer](../scripts/install.py) or [verify the release with an independently trusted key](../README.md#download-and-verify).
+The installer includes the 0.7.2 public key and checks the release automatically. You don’t need to create or import a signing key.
+
+Installation requires internet access, Python 3, curl, OpenSSL 3 and sudo privileges on the Pi. The command downloads the launcher over HTTPS and runs it after the download succeeds. The launcher fetches an immutable revision of the Python installer and checks its SHA-256 before it can request sudo. The installer verifies the pinned bundle digest and the Ed25519 signature before extraction. To resume an interrupted installation, run `sh pi` again from the same directory. You can also [inspect the installer](../scripts/install.py) or [verify the release with an independently trusted key](../README.md#download-and-verify).
 
 Over direct IPv4 SSH, the installer uses the setup computer’s address for first enrollment. From a keyboard attached to the Pi it asks for the IPv4 address of the computer that will open the portal. Find that address in the computer’s network settings or the router’s device list. If you’ll open the browser on the Pi itself, enter the Pi’s LAN IPv4 address.
 
@@ -200,27 +202,9 @@ npm run build
 
 The build writes one current bundle, SHA-256 checksum, and manifest under `release/`. Rebuilding identical inputs produces identical archive bytes. The source-hash-checked camera policy must be reviewed before upgrading its pinned plugin version.
 
-## Signing key transition for 0.7.2
-
-The release signing identity changed for 0.7.2. The earlier private signing key was unavailable, so the old identity cannot certify the replacement. There is no automatic trust transfer. This change has no effect on a running hub. Your owner passkeys, Google authorization, Apple Home pairing, portal certificate and recording keys are separate.
-
-**If you already have a working hub**, keep it running until you have a backup and can verify the replacement fingerprint through an independent trusted channel. Do not run the fresh installer on it. Keep a copy of the old trusted public key and the matching signed release for rollback. A signature error against the old key is expected. Do not bypass the verifier.
-
-The SHA-256 fingerprints below cover the exact public PEM file bytes. For reference, the 0.7.1 key is `e31f8c4a38a03e4d2f851f375511c04382905aa58361046a433bd4185597a4d4` and the 0.7.2 key is `fb1dc220d2063628d0cc1f8d4cc2edd25baf91ab2c4cf02463b5b63479298fee`. A fingerprint read only from the same location as the download cannot establish independent trust.
-
-1. Obtain the replacement [public key](../security/release-signing.pub) separately and save it as `starnest-0.7.2.pub`. Put it in a private staging folder on the hub with the three release files.
-2. On the hub run `sha256sum starnest-0.7.2.pub`. Compare the entire digest to the independently confirmed fingerprint. Stop on any mismatch.
-3. Run `sha256sum -c starnest.sha256`, then use your existing verifier with the explicit, verified key as shown below. Stop on any error.
-
-```sh
-/opt/homebridge/bin/node /opt/starnest/scripts/verify-release.mjs starnest.tar.gz starnest.sig starnest-0.7.2.pub
-```
-
-4. Follow the maintenance and backup steps below using the bundle you just verified. Only after checking the upgraded hub, install the verified public key for future updates with `sudo install -o root -g root -m 0644 starnest-0.7.2.pub /etc/starnest/release-signing.pub`. If rolling back, restore the old key with the old application and state. Never install a key from inside an unverified archive.
-
 ## Verify updates
 
-For a first upgrade from the old signing identity, use the [transition procedure](#signing-key-transition-for-072) above in place of the normal signature check below.
+If your hub still uses the 0.7.1 or earlier signing key, follow the [one-time verification steps](#signing-key-transition-for-072) before installing 0.7.2. For all other updates, use the installed key as described below.
 
 Keep the previously trusted public key at `/etc/starnest/release-signing.pub`, root-owned and mode 0644. Never replace it automatically from a downloaded bundle. Use the installed verifier before extracting an update:
 
@@ -231,3 +215,26 @@ Keep the previously trusted public key at `/etc/starnest/release-signing.pub`, r
 A changed archive, malformed signature, or signature from another key is rejected. This manual verification does not install an automatic updater or prevent deliberate installation of an older signed version. Before updating, make a private, recoverable backup of the installed application and the state paths listed above, including pairing data and vault recovery material. After verification, extract the signed archive into a clean staging directory. During a maintenance window, replace only the application tree in /opt/starnest and rerun the runtime, portal and video-security installers. On media-enabled hubs, stop the recorder during maintenance, rerun the media installer and restart starnest-media. Preserve the vault, its independent recovery material and the streaming identity in /etc/starnest-media. Never reprovision an existing vault. Check service health, portal sign-in and one real accessory before retiring the old application tree. If an update fails, restore the previous application and its matching configuration from the backup. Signing a local build requires a separately protected Ed25519 private key via `STARNEST_RELEASE_SIGNING_KEY` and `npm run sign`; `npm run build` alone creates an unsigned archive.
 
 Existing media installations upgrading to 0.5.6 must run `bash /opt/starnest/scripts/install-streaming-tls.sh` as root and restart `starnest-media`. It creates a separate streaming certificate without changing portal trust. External recorders must switch to the RTSPS address and trust that certificate. It is valid for ten years; renewal changes recorder trust and must be planned before expiry. No existing camera selections, recording settings or HomeKit pairing data need resetting.
+
+### Signing key transition for 0.7.2
+
+<details>
+<summary>Expand if your hub still trusts the 0.7.1 or earlier release key</summary>
+
+The release signing identity changed for 0.7.2. The earlier private signing key was unavailable, so the old identity cannot certify the replacement. There is no automatic trust transfer. This change has no effect on a running hub. Your owner passkeys, Google authorization, Apple Home pairing, portal certificate and recording keys are separate.
+
+**If you already have a working hub**, keep it running until you have a backup and can verify the replacement fingerprint through an independent trusted channel. Do not run the fresh installer on it. Keep a copy of the old trusted public key and the matching signed release for rollback. A signature error against the old key is expected. Do not bypass the verifier.
+
+The SHA-256 fingerprints below cover the exact public PEM file bytes. For reference, the 0.7.1 key is `e31f8c4a38a03e4d2f851f375511c04382905aa58361046a433bd4185597a4d4` and the 0.7.2 key is `fb1dc220d2063628d0cc1f8d4cc2edd25baf91ab2c4cf02463b5b63479298fee`. A fingerprint read only from the same location as the download cannot establish independent trust.
+
+1. Obtain the replacement [0.7.2 public key](https://github.com/Golps/StarnestHub/blob/0.7.2/security/release-signing.pub) separately and save it as `starnest-0.7.2.pub`. Put it in a private staging folder on the hub with the three release files.
+2. On the hub run `sha256sum starnest-0.7.2.pub`. Compare the entire digest to the independently confirmed fingerprint. Stop on any mismatch.
+3. Run `sha256sum -c starnest.sha256`, then use your existing verifier with the explicit, verified key as shown below. Stop on any error.
+
+```sh
+/opt/homebridge/bin/node /opt/starnest/scripts/verify-release.mjs starnest.tar.gz starnest.sig starnest-0.7.2.pub
+```
+
+4. Follow the [maintenance and backup steps above](#verify-updates) using the bundle you just verified. Only after checking the upgraded hub, install the verified public key for future updates with `sudo install -o root -g root -m 0644 starnest-0.7.2.pub /etc/starnest/release-signing.pub`. If rolling back, restore the old key with the old application and state. Never install a key from inside an unverified archive.
+
+</details>
