@@ -36,7 +36,9 @@ systemctl enable --now starnest-bridge-auth.timer
 systemctl start starnest-bridge-auth.service
 systemctl enable --now avahi-daemon
 systemctl restart avahi-daemon starnest-portal
-systemctl is-active avahi-daemon starnest-portal
+for unit in avahi-daemon starnest-portal; do
+  systemctl is-active --quiet "$unit" || { echo "Required service is inactive: $unit" >&2; exit 1; }
+done
 printf '%s\n' 'Local hostname enabled. Open https://starnest.local and trust the existing hub certificate before enrolling a passkey.'
 
 bash /opt/starnest/scripts/install-connectivity.sh

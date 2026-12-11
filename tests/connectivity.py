@@ -50,6 +50,14 @@ class Recovery(unittest.TestCase):
         with patch.object(Path, 'read_text', return_value='1'), patch.object(monitor, 'run', side_effect=lambda *args: (0,'') if args[0]=='ping' else probe(*args)):
             self.assertEqual(monitor.network('enp2s0'), 'dns-unavailable')
 
+    def test_stopped_service_during_outage(self):
+        with patch.object(monitor, 'run', side_effect=[(0, ''), (3, '')]):
+            self.assertEqual(monitor.appliance_condition('google-unreachable'), 'bridge-inactive')
+        with patch.object(monitor, 'run', return_value=(0, '')):
+            self.assertEqual(monitor.appliance_condition('google-unreachable'), 'google-unreachable')
+        with patch.object(monitor, 'run', return_value=(1, '')):
+            self.assertEqual(monitor.appliance_condition('no-route'), 'no-route')
+
     def test_dispatch(self):
         with patch.object(monitor, 'run', return_value=(0, '')) as runner:
             for action in ('renew-network','reset-resolver','start-bridge','restart-bridge'):

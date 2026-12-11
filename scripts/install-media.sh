@@ -30,4 +30,6 @@ printf '[Service]\nTemporaryFileSystem=/var/lib/starnest-media-buffer:rw,size=48
 systemctl daemon-reload
 systemctl enable --now starnest-media
 systemctl restart homebridge starnest-portal
-systemctl is-active starnest-media homebridge starnest-portal
+for unit in starnest-media homebridge starnest-portal; do
+  systemctl is-active --quiet "$unit" || { echo "Required service is inactive: $unit" >&2; exit 1; }
+done

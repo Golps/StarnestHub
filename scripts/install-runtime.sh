@@ -14,6 +14,14 @@ curl --fail --location --proto '=https' --proto-redir '=https' https://repo.home
 gpg --batch --yes --dearmor --output /usr/share/keyrings/homebridge.gpg "$key_tmp"
 printf '%s\n' 'deb [signed-by=/usr/share/keyrings/homebridge.gpg] https://repo.homebridge.io stable main' > /etc/apt/sources.list.d/homebridge.list
 apt-get update
+# The upstream package starts its setup UI during installation. On a fresh
+# machine, keep that process in a loopback-only namespace until the portal
+# installer has persisted the private administration listener.
+if [[ $(dpkg-query -W -f='${db:Status-Status}' homebridge 2>/dev/null || true) != installed ]]; then
+  install -d -m 755 /etc/systemd/system/homebridge.service.d
+  printf '[Service]\nPrivateNetwork=yes\n' > /etc/systemd/system/homebridge.service.d/starnest-first-install.conf
+  systemctl daemon-reload
+fi
 apt-get install -y homebridge
 node=/opt/homebridge/bin/node
 runtime=$("$node" -p 'process.arch + ":" + process.versions.node.split(".")[0]')

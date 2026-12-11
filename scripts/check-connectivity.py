@@ -122,11 +122,16 @@ def network(interface):
     return 'google-unreachable' if dns_ok else 'dns-unavailable'
 
 
-def bridge():
+def appliance_condition(network_condition):
+    # A stopped local service can recover even during a separate upstream outage.
+    if network_condition not in ('online', 'google-unreachable'):
+        return network_condition
     if run('systemctl', 'is-enabled', '--quiet', 'homebridge')[0]:
-        return 'bridge-disabled'
+        return 'bridge-disabled' if network_condition == 'online' else network_condition
     if run('systemctl', 'is-active', '--quiet', 'homebridge')[0]:
         return 'bridge-inactive'
+    if network_condition != 'online':
+        return network_condition
     try:
         token = json.loads(Path('/run/starnest-bridge-auth/token.json').read_text())['token']
         request = urllib.request.Request('http://127.0.0.1:8581/api/status/homebridge',
@@ -217,9 +222,7 @@ def main():
         pass
     interface = monitored_interface(state.get('interface'))
     state['interface'] = interface
-    condition = network(interface)
-    if condition == 'online':
-        condition = bridge()
+    condition = appliance_condition(network(interface))
     action = decide(state, condition, events, int(time.monotonic()))
     save(state)  # Record the attempt before starting a repair, including failed attempts.
     if previous != state['condition']:

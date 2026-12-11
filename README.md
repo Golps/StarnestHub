@@ -4,7 +4,7 @@ Bring supported Google Nest cameras, doorbells and thermostats into Apple Home o
 
 [Check your hardware](#hardware-and-operating-system) · [Install on a hub](docs/installation.md) · [Connect Google](docs/installation.md#connect-google-device-access) · [Device support](#supported-devices) · [Verify a download](docs/installation.md#verify-updates)
 
-![Starnest dashboard showing a wired Nest Doorbell, Nest Cam with floodlight, and fourth-generation Nest Learning Thermostat beside their Apple Home switches](https://raw.githubusercontent.com/Golps/Starnest-Community/main/docs/assets/dashboard.png)
+![Starnest dashboard showing a wired Nest Doorbell, Nest Cam with floodlight, and fourth-generation Nest Learning Thermostat beside their Apple Home switches](https://raw.githubusercontent.com/Golps/StarnestHub/main/docs/assets/dashboard.png)
 
 ## Why Starnest exists
 
@@ -12,7 +12,7 @@ Starling Home Hub showed how well a dedicated bridge could fit into a home: pair
 
 Starnest gives a self-hoster control over the software on the card. You can inspect the recovery rules after an outage, verify the signature before an upgrade, and administer the hub locally with a passkey. The trade-off is setup and maintenance: you install Linux, configure Google's project and permissions, and keep your own recovery credentials. End-to-end reliability and camera response time have not been benchmarked against Starling.
 
-**Community release 0.7.0.** This release selects native runtime and recorder packages for ARMv7, ARM64 and x86-64 Linux and discovers the LAN interface during setup. Isolated tests exercise account setup, device discovery, Pub/Sub events, and WebRTC with synthetic devices. Physical camera playback and motion-triggered HomeKit Secure Video still require validation on a household installation. [Download the signed appliance bundle](release/starnest.tar.gz) · [Verify it before installing](docs/installation.md#verify-updates)
+**Community release 0.7.1** isolates Homebridge during initial setup, checks each required service individually, and lets the watchdog restart a stopped bridge when Google is unreachable. [Download the signed bundle](release/starnest.tar.gz) · [Verify the download](docs/installation.md#verify-updates) · [Read the audit results](#release-audit)
 
 ## Choose your starting point
 
@@ -44,7 +44,7 @@ For a new Raspberry Pi installation, choose **Raspberry Pi OS Lite (64-bit)** wh
 | 64-bit Intel or AMD mini PC | Debian or Ubuntu Server with amd64 userspace and systemd. |
 | Pi 1, original Pi Zero/Zero W/WH, original Compute Module | ARMv6, which the required Homebridge and camera binaries do not support. Pico boards are microcontrollers and cannot run this Linux appliance. |
 
-Starnest installs onto the running OS. Use microSD, USB storage, eMMC or NVMe as supported by your board and its boot firmware. Only optional local recording needs a recording vault. Package selection and recording binaries were checked for all three targets. Physical Raspberry Pi installs and Apple Home pairing on those models still need field verification. [Raspberry Pi OS and Imager](https://www.raspberrypi.com/documentation/computers/os.html) · [Homebridge package architectures](https://github.com/homebridge/homebridge-apt-pkg)
+Starnest installs onto the running OS. Use microSD, USB storage, eMMC or NVMe as supported by your board and its boot firmware. Only optional local recording needs a recording vault. The [release audit](#release-audit) describes the checks for each architecture. [Raspberry Pi OS and Imager](https://www.raspberrypi.com/documentation/computers/os.html) · [Homebridge package architectures](https://github.com/homebridge/homebridge-apt-pkg)
 
 From a source checkout on the target machine, run `python3 scripts/check-platform.py` to check the installer target. It requires no administrator privileges and makes no changes.
 
@@ -128,7 +128,7 @@ Recording uses the existing Nest camera connection and still needs internet acce
 
 | Component | Version |
 |---|---|
-| Starnest source and bundle | **0.7.0** |
+| Starnest source and bundle | **0.7.1** |
 | Google Nest SDM for Homebridge | **1.1.25-starnest.1** |
 | Homebridge’s bundled Node.js | **22** on ARMv7; **22, 24 or 26** on ARM64 and amd64 |
 | Nest Accfactory | **0.4.4** |
@@ -138,6 +138,21 @@ Recording uses the existing Nest camera connection and still needs internet acce
 | QR encoder | **1.4.4** |
 
 The [latest bundle](release/starnest.tar.gz), [checksum](release/starnest.sha256), [detached signature](release/starnest.sig), and [file manifest](release/release.json) are kept at stable paths. Verify the Ed25519 signature using a previously trusted release public key before extraction; a checksum alone does not establish who approved a build. See [release verification](docs/installation.md#verify-updates). Each build replaces those files rather than creating dated copies. The bundle contains the application, assets, installers, service definition, and documentation; it contains no operating-system image or account data.
+
+## Release audit
+
+Version 0.7.1 was audited using two disposable Debian 13 ARM64 virtual machines and synthetic camera data.
+
+| Area | Verified result |
+|---|---|
+| Installation and access | During fresh setup, Homebridge could listen only inside its private network namespace. After setup, its administration interface listened on loopback. The HTTPS portal accepted first-owner setup and authenticated dashboard access. A signed-out request for recordings returned HTTP 423 (Locked). |
+| Bridge recovery | After Homebridge was deliberately stopped, the watchdog started it again in about three minutes. The portal returned to healthy status. A separate automated test covered a stopped bridge during a Google outage. |
+| Recording storage | A 10 GB LUKS2 recording vault unlocked automatically after a guest shutdown and restart. Its test file survived, and the HTTPS portal responded again. |
+| Camera and event handling | On ARM64, FFmpeg encoded H.264 video. The installed Google client refreshed a test credential, discovered a synthetic camera, and processed a Pub/Sub event. A loopback WebRTC test negotiated H.264 and Opus and delivered a video packet. |
+| ARMv7 and x86-64 | Under QEMU emulation, FFmpeg encoded H.264 on each architecture and MediaMTX reported the expected version. Full installation was exercised on ARM64. |
+| Tests and packaging | All 18 Node tests and all Python test scripts passed. All 87 installed production files matched the audited manifest. Rebuilding produced identical archive bytes, and the signature verified against a separately trusted public key. |
+
+Field verification is still needed for physical Raspberry Pi installations, abrupt power loss on microSD, real Nest cameras and Apple Home pairing, motion-triggered HomeKit Secure Video, and multi-day reliability.
 
 ## Develop and verify
 

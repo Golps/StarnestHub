@@ -54,6 +54,11 @@ with tempfile.NamedTemporaryFile(mode='w', dir=p.parent, delete=False) as out:
     finally:
         Path(name).unlink(missing_ok=True)
 PYCONFIG
+# Restore HomeKit and Google networking only after the UI binds to loopback.
+if [[ -f /etc/systemd/system/homebridge.service.d/starnest-first-install.conf ]]; then
+  rm -f /etc/systemd/system/homebridge.service.d/starnest-first-install.conf
+  systemctl daemon-reload
+fi
 systemctl restart homebridge
 systemctl daemon-reload
 systemctl enable starnest-portal
