@@ -1,10 +1,10 @@
-![Starnest — Nest devices in Apple Home](docs/assets/banner.svg)
-
 # Starnest Community Edition
 
 Bring supported Google Nest cameras, doorbells and thermostats into Apple Home using a dedicated, Ethernet-connected hub. Starnest packages Homebridge, a local administration portal, and appliance services for an Orange Pi Zero H3. Each household owns its Google connection and Apple Home pairing.
 
 [Install on a hub](docs/installation.md) · [Connect Google](docs/installation.md#connect-google-device-access) · [Device support](#supported-devices) · [Verify a download](docs/installation.md#verify-updates)
+
+![Starnest dashboard showing a demo doorbell, floodlight camera and thermostat with individual Apple Home switches](docs/assets/dashboard.png)
 
 ## Why Starnest exists
 
@@ -12,7 +12,7 @@ Starling Home Hub showed how well a dedicated bridge could fit into a home: pair
 
 Starnest gives a self-hoster control over the software on the card. You can inspect the recovery rules after an outage, verify the signature before an upgrade, and administer the hub locally with a passkey. The trade-off is setup and maintenance: you install Linux, configure Google's project and permissions, and keep your own recovery credentials. End-to-end reliability and camera response time have not been benchmarked against Starling.
 
-**Community release 0.6.2.** This edition includes the guided Google Device Access setup and original illustrations for each accessory category. Isolated tests exercise account setup, device discovery, Pub/Sub events, and WebRTC with synthetic devices. Physical camera playback and motion-triggered HomeKit Secure Video still require validation on a household installation. [Download the signed appliance bundle](release/starnest.tar.gz) · [Verify it before installing](docs/installation.md#verify-updates)
+**Community release 0.6.3.** This edition includes the guided Google Device Access setup and original illustrations for each accessory category. Isolated tests exercise account setup, device discovery, Pub/Sub events, and WebRTC with synthetic devices. Physical camera playback and motion-triggered HomeKit Secure Video still require validation on a household installation. [Download the signed appliance bundle](release/starnest.tar.gz) · [Verify it before installing](docs/installation.md#verify-updates)
 
 ## Choose your starting point
 
@@ -31,8 +31,6 @@ Starnest gives a self-hoster control over the software on the card. You can insp
 | Camera live view and Secure Video | Model, event delivery and Apple Home configuration determine availability | Uses the existing camera integration and Apple Home configuration |
 | Local recordings and RTSPS feeds | Unavailable on this integration | Optional encrypted storage, activity filters, playback and recorder feeds |
 | Local administration | Owner passkeys, recovery and bridge status | Same |
-
-<p align="center"><img src="docs/assets/dashboard.png" width="390" alt="Demo dashboard showing a camera and its Apple Home options"></p>
 
 ## Supported devices
 
@@ -108,7 +106,7 @@ Recording uses the existing Nest camera connection and still needs internet acce
 
 | Component | Version |
 |---|---|
-| Starnest source and bundle | **0.6.2** |
+| Starnest source and bundle | **0.6.3** |
 | Google Nest SDM for Homebridge | **1.1.25-starnest.1** |
 | Appliance Node.js | **22** |
 | Nest Accfactory | **0.4.4** |

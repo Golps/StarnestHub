@@ -3,7 +3,6 @@ README.md
 SECURITY.md
 THIRD_PARTY_NOTICES.md
 docs/MediaMTX-LICENSE.txt
-docs/assets/banner.svg
 docs/assets/connection.png
 docs/assets/dashboard.png
 docs/assets/device-access.png
