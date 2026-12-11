@@ -21,9 +21,9 @@ jobs:
           set -euo pipefail
           test "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" = "$TARGET"
           for name in starnest.tar.gz starnest.sha256 starnest.sig; do
-            gh api "repos/$GH_REPO/contents/release/$name?ref=$TARGET" -H 'Accept: application/vnd.github.raw+json' > "$name"
+            gh api "repos/$GH_REPO/contents/release/$name?ref=$TARGET" --jq '.content' | base64 --decode > "$name"
           done
-          gh api "repos/$GH_REPO/contents/security/release-signing.pub?ref=$TARGET" -H 'Accept: application/vnd.github.raw+json' > signing.pub
+          gh api "repos/$GH_REPO/contents/security/release-signing.pub?ref=$TARGET" --jq '.content' | base64 --decode > signing.pub
           echo 'fb1dc220d2063628d0cc1f8d4cc2edd25baf91ab2c4cf02463b5b63479298fee  signing.pub' | sha256sum -c -
           echo 'fced8024542c74d3eaa6c559c4a23416a361344f957743e37a7655b7907c1f33  starnest.tar.gz' | sha256sum -c -
           echo '064501765ee9c5ad4a20f3b7cba62a2942919349ce1a327a7031f010a0cc39f6  starnest.sha256' | sha256sum -c -
