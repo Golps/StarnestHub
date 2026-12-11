@@ -1,231 +1,675 @@
 [
   {
     "key": "camera-battery",
-    "image": "camera.svg",
+    "image": "camera-battery.svg",
     "models": [
-      "Cam (2nd gen, battery)"
-    ]
+      "Cam (2nd gen, battery)",
+      "Cam (battery)"
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/6X6dUvIDhylccMAw_SoHOI0HpLn4yMzvNEH2MDOGh1jgiKwjJsoAMl8sMpZ07LHX0A=w700",
+      "sha256": "c0767552e3ac611faf2de638faeef2a7382a6b6380e5857e581d58d5d023cd4a",
+      "format": "png",
+      "size": [
+        700,
+        438
+      ],
+      "view": [
+        211,
+        108,
+        260,
+        217
+      ]
+    }
   },
   {
     "key": "camera-floodlight",
-    "image": "floodlight.svg",
+    "image": "camera-floodlight.svg",
     "models": [
-      "Cam with Floodlight (1st gen, wired)"
-    ]
+      "Cam with Floodlight (1st gen, wired)",
+      "Cam with floodlight"
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/YlphQfQxmCcCOC_cFALDCqcXt7IEaoXF0uptWb50-va8qyANE_YKDt8ns84hQbMcFe9Z=w700",
+      "sha256": "faf58c7ab2d600b43696c08ae54b3ad50d6bf64ebd8875105590b05f94ab338c",
+      "format": "png",
+      "size": [
+        514,
+        279
+      ],
+      "view": [
+        0,
+        11,
+        509,
+        262
+      ],
+      "outline": "M1 19 Q8 7 17 10 Q26 12 30 27 L33 29 Q40 20 46 24 L51 26 L59 24 Q65 12 76 7 Q86 3 92 14 Q100 29 96 53 Q94 61 91 61 Q89 86 79 95 Q72 100 65 94 L61 89 Q54 92 51 83 L49 80 Q47 88 42 89 Q32 91 25 76 Q20 68 20 62 L18 63 Q18 65 16 64 Q10 65 6 54 Q1 40 1 19Z"
+    }
   },
   {
     "key": "doorbell-wired-2",
-    "image": "doorbell.svg",
+    "image": "doorbell-wired-2.svg",
     "models": [
-      "Doorbell (2nd gen, wired)"
-    ]
+      "Doorbell (2nd gen, wired)",
+      "Doorbell (wired, 2nd gen)"
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/Kng_FtP2lrCj7VRjQU7hnyd5-lGi2pWWNQNZBkmFMduPhwq3BEex7pXaCgsYc9Hrg0s=w400",
+      "sha256": "ac5099130ec676396aeb753b2b8c4a77e6d44db4e847ebd359ad31d38b8c0fd9",
+      "format": "jpeg",
+      "size": [
+        400,
+        900
+      ],
+      "view": [
+        72,
+        81,
+        252,
+        765
+      ],
+      "outline": "M20 25 C20 7 79 4 79 25 L79 80 C79 97 20 98 20 80Z"
+    }
   },
   {
     "key": "cam-indoor-1",
-    "image": "camera.svg",
+    "image": "cam-indoor-1.svg",
     "models": [
       "Cam Indoor (1st gen)",
       "Cam Indoor"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/jcbusKgaZNZSZMdliUArmBN36t-RgktfaQuqMx54p1SXURBBaYK0Jo1UsquPjGjJdBE=w700",
+      "sha256": "493e722a6f15f257c1ad57364c913cded92d64ba362efc997b68d465f22b9e3c",
+      "format": "png",
+      "size": [
+        315,
+        480
+      ],
+      "view": [
+        13,
+        10,
+        296,
+        460
+      ],
+      "outline": "M15 28 C14 14 29 3 49 3 C70 2 87 12 87 27 C87 37 78 42 68 49 Q60 55 60 63 L60 83 Q60 88 73 89 L93 91 Q99 93 91 95 Q54 99 14 95 Q1 94 13 92 L31 89 Q43 87 44 80 L44 62 Q44 54 35 48 Q16 40 15 28Z"
+    }
   },
   {
     "key": "cam-indoor-2",
-    "image": "camera.svg",
+    "image": "cam-indoor-2.svg",
     "models": [
       "Cam (2nd gen, wired)",
-      "Cam Indoor (2nd gen, wired)"
-    ]
+      "Cam Indoor (2nd gen, wired)",
+      "Cam (indoor, wired)"
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/f6NQtQxUR-dFyn0HX9iGbXjORHMysOXcLCSHYaVW6zRoZ_HPYZ-BwSDJoK3jdFw5Fw=w700",
+      "sha256": "97c4fd429ee151b4ca9d82402f2a5be7856ca52e20a004f2d2148b4e68878b07",
+      "format": "png",
+      "size": [
+        700,
+        862
+      ],
+      "view": [
+        70,
+        85,
+        535,
+        738
+      ]
+    }
   },
   {
     "key": "cam-indoor-3",
-    "image": "camera.svg",
+    "image": "cam-indoor-3.svg",
     "models": [
-      "Cam Indoor (3rd gen, wired)"
-    ]
+      "Cam Indoor (3rd gen, wired)",
+      "Cam Indoor (wired, 3rd gen)"
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/bSsivJLko-iXFTRAFYhBe04BygJ9DkTRxYwwxzJmj3GFaSRStFyicG3oqT0lbDw1VpM=w700",
+      "sha256": "b4896257c52f874a4e1645a4f149b1530fcaf221a1878390d375aa499bf326b3",
+      "format": "png",
+      "size": [
+        700,
+        525
+      ],
+      "view": [
+        270,
+        194,
+        160,
+        204
+      ]
+    }
   },
   {
     "key": "cam-outdoor-1",
-    "image": "camera.svg",
+    "image": "cam-outdoor-1.svg",
     "models": [
       "Cam Outdoor (1st gen, wired)",
       "Cam Outdoor"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/7Qtwp9Pe9hnVmGVADSMEIvmBQ6WrQEdJBcZD_aOpO6P3WOLvVySqGHcSgazfVB1oNw=w700",
+      "sha256": "a8c420b9a507abe7d2f390a970cfbfa06315b1bc2ed7c91f6d2ae2d84cc9f62a",
+      "format": "png",
+      "size": [
+        315,
+        315
+      ],
+      "view": [
+        50,
+        25,
+        221,
+        221
+      ],
+      "outline": "M18 27 Q18 22 26 20 Q47 10 58 10 Q68 11 74 20 Q85 18 84 32 Q84 42 78 44 L72 43 Q65 52 59 55 L69 76 L57 57 Q51 62 43 63 C31 62 17 39 18 27Z"
+    }
   },
   {
     "key": "cam-outdoor-2",
-    "image": "camera.svg",
+    "image": "cam-outdoor-2.svg",
     "models": [
-      "Cam Outdoor (2nd gen, wired)"
-    ]
+      "Cam Outdoor (2nd gen, wired)",
+      "Cam Outdoor (wired, 2nd gen)"
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/WtBqJom1cnEWDPq2VUjcOXHnB9E4Aa2nIa73tKpBhYQzC5LYA5EkaEqs_JqAR6feHw=w700",
+      "sha256": "f87293dc927e39c098372311519dc3b29927b2d7e021d082851902801208c7d2",
+      "format": "png",
+      "size": [
+        700,
+        700
+      ],
+      "view": [
+        157,
+        112,
+        403,
+        313
+      ]
+    }
   },
   {
     "key": "cam-iq-indoor",
-    "image": "camera.svg",
+    "image": "cam-iq-indoor.svg",
     "models": [
       "Cam IQ Indoor (1st gen)",
       "Cam IQ Indoor"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/My7jZ4xPJTvEheo5JFrb_qv-9PRVfwIiY7CjNVVOspYE6Gd1kS0DYuKDcj30BQrYS84=w700",
+      "sha256": "8a247c350f244d3b619ef7c5ffcf4b13dc2b7a4bf80dddd5dafe4dde2d146a33",
+      "format": "png",
+      "size": [
+        315,
+        453
+      ],
+      "view": [
+        0,
+        0,
+        302,
+        453
+      ],
+      "outline": "M5 29 Q7 13 27 7 Q48 -1 66 2 C84 1 94 13 94 28 C94 44 79 55 64 55 Q56 56 49 55 L48 87 Q60 87 81 88 L78 96 Q53 100 9 98 L2 96 L0 89 Q14 87 40 87 L40 60 Q40 55 36 55 Q10 49 5 32Z"
+    }
   },
   {
     "key": "cam-iq-outdoor",
-    "image": "camera.svg",
+    "image": "cam-iq-outdoor.svg",
     "models": [
       "Cam IQ Outdoor (1st gen, wired)",
-      "Cam IQ Outdoor"
-    ]
+      "Cam IQ Outdoor",
+      "Cam IQ Outdoor (1st gen)"
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/5mkP_8tPxSl1kSx1gyjTak2cLqflqWmVktnRlqB_Ks2DElbDnr2RMNqQqdOpTTub6AMi=w700",
+      "sha256": "6e0ab548db08f214bb1d8151090285421a36c92504414f3fca6953acc0190579",
+      "format": "png",
+      "size": [
+        315,
+        312
+      ],
+      "view": [
+        0,
+        3,
+        309,
+        284
+      ],
+      "outline": "M2 43 Q5 33 16 32 Q26 21 41 14 Q53 9 61 13 Q66 4 74 3 C84 1 94 11 96 26 Q98 41 85 48 Q82 53 77 52 Q73 65 57 83 Q52 93 38 88 C17 82 0 60 2 43Z"
+    }
   },
   {
     "key": "doorbell-battery",
-    "image": "doorbell.svg",
+    "image": "doorbell-battery.svg",
     "models": [
       "Doorbell (2nd gen, battery)",
       "Doorbell (battery)"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/RBkWT3qCHJTomvwzszt2S-sIdpxltki43CwrW_Jybsfgzg9PjWl73Mh_YH4EqmCPYfo=w360",
+      "sha256": "832432f31e3a7a0cf32257c89ac7461ea2c2c3523e5c1c37dc392bac34ea7b5b",
+      "format": "png",
+      "size": [
+        360,
+        685
+      ],
+      "view": [
+        95,
+        30,
+        209,
+        641
+      ]
+    }
   },
   {
     "key": "doorbell-hello",
-    "image": "doorbell.svg",
+    "image": "doorbell-hello.svg",
     "models": [
       "Doorbell (1st gen, wired)",
       "Hello",
       "Doorbell (wired)"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/felH_YfcyQ1urrenVIb7wpn1z_fhcjh4Mx_eIH41T4MThxgVdSqORN4sfrxQoKDMy-Y=w700",
+      "sha256": "d492e57ad6d411b1e3e2ff335ebdf49698ce2930eb44c46aade6b16119a30c2b",
+      "format": "png",
+      "size": [
+        200,
+        332
+      ],
+      "view": [
+        46,
+        13,
+        140,
+        314
+      ]
+    }
   },
   {
     "key": "doorbell-wired-3",
-    "image": "doorbell.svg",
+    "image": "doorbell-wired-3.svg",
     "models": [
-      "Doorbell (3rd gen, wired)"
-    ]
+      "Doorbell (3rd gen, wired)",
+      "Doorbell (wired, 3rd gen)"
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/85Zp1uYBmYZEl1olCPNzBiiam8HlMpiSd6V_7SgfoT003xPs0WZYcnxvbEYYO_9GB_4=w700",
+      "sha256": "1e13f4f2037b78d9be1ef2ed32facc266272aaf3143f1bfcbdf5ecd3e63add1c",
+      "format": "png",
+      "size": [
+        700,
+        933
+      ],
+      "view": [
+        275,
+        240,
+        163,
+        480
+      ]
+    }
   },
   {
     "key": "hub-max",
-    "image": "display.svg",
+    "image": "hub-max.svg",
     "models": [
       "Max Hub (1st gen, wired)",
       "Hub Max"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/VeewtIjVzJcSDOvg_snG4UHbZ8tK0J8FC0oXfNA6Z9o2jfuXZ8uzHcvc2YlgURsGCA=h70",
+      "sha256": "21a92fbdc5bf97ab99b20d265e1b0e1fbf59e16c78b38605b26699af64d94d02",
+      "format": "png",
+      "size": [
+        100,
+        70
+      ],
+      "view": [
+        5,
+        0,
+        90,
+        70
+      ],
+      "outline": "M9 2 L90 2 Q91 2 92 5 L93 75 L89 79 L88 97 L12 97 L12 80 L7 78Z"
+    }
   },
   {
     "key": "thermostat-learning-1",
-    "image": "thermostat.svg",
+    "image": "thermostat-learning-1.svg",
     "models": [
       "Learning Thermostat (1st gen)",
       "Learning Thermostat (1st gen, EU)"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/2kycayU2XgBgHCJCxXISAU8yB4_WUei8V4wSpjp6MYrdnRm84OEz73Owye7NWjw3C-Y=w200",
+      "sha256": "464dec7116fdbabc7dcfe5ebf94dbbc85fd1518141dd8e8fbcebb8367c0b7eed",
+      "format": "png",
+      "size": [
+        200,
+        200
+      ],
+      "view": [
+        30,
+        30,
+        128,
+        150
+      ],
+      "outline": "M17 53 C17 34 24 22 33 21 L48 18 Q57 15 64 21 C74 24 77 39 77 54 C77 72 72 84 61 87 Q54 90 47 86 L34 84 C23 83 17 70 17 53Z"
+    }
   },
   {
     "key": "thermostat-learning-2",
-    "image": "thermostat.svg",
+    "image": "thermostat-learning-2.svg",
     "models": [
       "Learning Thermostat (2nd gen)",
       "Learning Thermostat (2nd gen, EU)"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/7y3myAMAZ1bwD4U_iok1dyZDdXQ2rza7-JaRxn-lkFkTvLVmKUNqdR-75lZFn3G6JP9Z=w200",
+      "sha256": "8d3d497d10da622bad2895625827f41a855108c95df2c16f17d9ff3fe6cfcf99",
+      "format": "png",
+      "size": [
+        200,
+        200
+      ],
+      "view": [
+        38,
+        28,
+        124,
+        152
+      ],
+      "outline": "M21 51 C21 33 29 21 41 19 L54 16 C69 15 79 29 79 51 C79 70 73 85 59 87 Q53 89 45 87 L39 86 C27 85 21 70 21 51Z"
+    }
   },
   {
     "key": "thermostat-learning-3",
-    "image": "thermostat.svg",
+    "image": "thermostat-learning-3.svg",
     "models": [
       "Learning Thermostat (3rd gen)",
       "Learning Thermostat (3rd gen, EU)"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/htvsNddQvAvAAeieYfQV4xvXBGr6m2D-BzqDufd_McllpJatiEJ3BSINkq1kg0AHM30=w895",
+      "sha256": "8583439f7e042b2577e5b2903a80b7f5ada6957129b2c1d94ac44346ea8fd0f7",
+      "format": "png",
+      "size": [
+        200,
+        200
+      ],
+      "view": [
+        30,
+        8,
+        132,
+        164
+      ],
+      "outline": "M17 46 C17 27 25 13 37 9 Q49 3 56 7 C69 9 79 22 79 45 C79 65 72 79 59 82 Q50 86 37 82 C24 80 17 67 17 46Z"
+    }
   },
   {
     "key": "thermostat-learning-4",
-    "image": "thermostat.svg",
+    "image": "thermostat-learning-4.svg",
     "models": [
       "Learning Thermostat (4th gen)",
       "Learning Thermostat (4th gen, EU)"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/fxnP0GmLM5Nk24D_PCl2uyiyQx970G-z5eRGTIBcfzu9oPlMg_3PB977Ce5jA6YjL-90=w700",
+      "sha256": "b2d3d78fef9bc80e8c1f09f7e08aec20532e21816e94d30f2cd87d142c625dff",
+      "format": "png",
+      "size": [
+        700,
+        728
+      ],
+      "view": [
+        99,
+        65,
+        484,
+        617
+      ]
+    }
   },
   {
     "key": "thermostat-e",
-    "image": "thermostat.svg",
+    "image": "thermostat-e.svg",
     "models": [
       "Thermostat E (1st gen)",
       "Thermostat E (1st gen, EU)",
       "Thermostat E"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/WpNby4tqfLOT21sdwsxKDWhY3L35DPa7xShCboJxsLt9MPhbbnjD9tPk6OZiIBkMzd0=w480",
+      "sha256": "b459970cc44f2fb526efb99da7fac4f0856eff5e70676f2b98c2db4efb02f398",
+      "format": "png",
+      "size": [
+        480,
+        480
+      ],
+      "view": [
+        53,
+        5,
+        365,
+        465
+      ],
+      "outline": "M13 50 C13 25 25 5 43 3 Q49 2 58 6 C75 8 85 25 85 49 C85 74 75 91 60 92 Q51 98 42 96 C24 94 13 75 13 50Z"
+    }
   },
   {
     "key": "thermostat-2020",
-    "image": "thermostat.svg",
+    "image": "thermostat-2020.svg",
     "models": [
       "Thermostat (2020)"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/7muMVejCvEbS1D7AqUxZkc0ca1YztqkMavZuqlxTnYOg74YZk6l9n2o9ouTeM5jGfeg=w450",
+      "sha256": "6f77a1fc4a8819291f886eb7f4f15d5958bc356d814ed12f85168a9de2927f78",
+      "format": "png",
+      "size": [
+        250,
+        250
+      ],
+      "view": [
+        18,
+        12,
+        197,
+        238
+      ]
+    }
   },
   {
     "key": "protect-1",
-    "image": "alarm.svg",
+    "image": "protect-1.svg",
     "models": [
       "Protect (1st gen)",
       "Protect (1st gen, wired)",
       "Protect (1st gen, battery)"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/vqzXe_5-DdTx5up-GJIxMaZq2Y_GrmxotAyruCXOI6I28HOzWxgu-R7ToM8SWmHx9A=w260",
+      "sha256": "fa724b498d8a7a97ca42e0f03bcf2a8e1cb3432bcbcc210b546dfc5abddb8615",
+      "format": "jpeg",
+      "size": [
+        260,
+        260
+      ],
+      "view": [
+        8,
+        0,
+        226,
+        229
+      ],
+      "outline": "M19 3 Q42 0 70 3 Q88 5 88 22 L88 67 Q88 84 72 86 L22 86 Q5 84 5 68 L5 22 Q6 6 19 3Z"
+    }
   },
   {
     "key": "temperature-sensor-1",
-    "image": "temperature.svg",
+    "image": "temperature-sensor-1.svg",
     "models": [
       "Temperature Sensor (1st gen)"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/hkoYkt5KGRu-PsyxD3pa7eFXfkyvDdPi481As6NpjLBLTTXjGUMG_72WiirFh7W5xWQ=w500",
+      "sha256": "35731666f1085391b9428d62bb30eb9c197f995ee85a7003306242dbf47edf5a",
+      "format": "jpeg",
+      "size": [
+        500,
+        429
+      ],
+      "view": [
+        120,
+        103,
+        250,
+        223
+      ],
+      "outline": "M26 49 C26 35 36 26 49 26 C64 26 72 37 72 50 C72 65 63 73 50 74 C35 74 26 65 26 49Z"
+    }
   },
   {
     "key": "protect-2",
-    "image": "alarm.svg",
+    "image": "protect-2.svg",
     "models": [
       "Protect (2nd gen)",
       "Protect (2nd gen, wired)",
       "Protect (2nd gen, battery)"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/zOLfrH4_-sVBy1_FsTzzGcdjrLIDuOJv_SFxk-CroSN-FE1MoLWZ2Bw1UNyIJH5eNQ0=w400",
+      "sha256": "d37c75841702727df7df26cb5e58770b33df3aa3cda17d8722c48675d1f45d12",
+      "format": "png",
+      "size": [
+        400,
+        291
+      ],
+      "view": [
+        3,
+        4,
+        284,
+        284
+      ]
+    }
   },
   {
     "key": "temperature-sensor-2",
-    "image": "temperature.svg",
+    "image": "temperature-sensor-2.svg",
     "models": [
       "Temperature Sensor (2nd gen)"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/hsUncA-2M5n91QnksdAwg3rpndehelvxhgDlKBx8bzuO9xPKp4HiRs3mMR5MGHtoU0M=w500",
+      "sha256": "08ef9431e25da6588c1dd0179ffa45b72c3afd43ad3e2bee2e8e516b765254f2",
+      "format": "png",
+      "size": [
+        500,
+        500
+      ],
+      "view": [
+        169,
+        151,
+        181,
+        227
+      ]
+    }
   },
   {
     "key": "heatlink-2",
-    "image": "heat-link.svg",
+    "image": "heatlink-2.svg",
     "models": [
       "Heat Link for Learning Thermostat (2nd gen, EU)"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/Lk8vY02P3CgvCbVWCJXMRJQRp9lafq4uRA9xLESrp6hCZ353MSITk1ANP22nQmBgnA=w250",
+      "sha256": "6308f39bbe3c23f6392f3b8672411973f6263bec71bb0881bd5f300824060aaf",
+      "format": "png",
+      "size": [
+        250,
+        248
+      ],
+      "view": [
+        10,
+        2,
+        230,
+        236
+      ],
+      "outline": "M22 3 L78 3 Q94 4 94 21 L94 77 Q94 94 78 94 L21 94 Q6 93 6 77 L6 22 Q6 5 22 3Z"
+    }
   },
   {
     "key": "heatlink-3",
-    "image": "heat-link.svg",
+    "image": "heatlink-3.svg",
     "models": [
       "Heat Link for Learning Thermostat (3rd gen, EU)"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/FCPX2GKTCeh0Xf-2FhFFIr9hga6Rr7HOatLjqhaXLPZWVT7GIL2M4HS3H1ckojb-6i0=w250",
+      "sha256": "9fa129f62ec1845cfadc5f1725592252f7ba13b2baf0ab218cc06aedb2e1c0c9",
+      "format": "png",
+      "size": [
+        250,
+        250
+      ],
+      "view": [
+        10,
+        8,
+        230,
+        232
+      ],
+      "outline": "M27 5 L74 5 Q94 5 94 28 L94 72 Q94 94 72 94 L28 94 Q6 94 6 73 L6 27 Q7 7 27 5Z"
+    }
   },
   {
     "key": "heatlink-e",
-    "image": "heat-link.svg",
+    "image": "heatlink-e.svg",
     "models": [
       "Heat Link for Thermostat E (1st gen, EU)"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/5n8qP09meHCOLnnPbRvRN12uhPfOJ4r_BVWApijaUE9e0s3fjmIpUzihCS518e93Pwc=w250",
+      "sha256": "ccc7370174aa516e2d996aba12f72e3a2fdec7cc65a4253931b454ddb1cb761f",
+      "format": "png",
+      "size": [
+        250,
+        247
+      ],
+      "view": [
+        0,
+        0,
+        243,
+        244
+      ]
+    }
   },
   {
     "key": "yale-lock",
-    "image": "lock.svg",
+    "image": "yale-lock.svg",
     "models": [
       "x Yale Lock",
       "× Yale Lock",
       "Yale Lock"
-    ]
+    ],
+    "photo": {
+      "url": "https://lh3.googleusercontent.com/RO_knWSkKnzSwc3Ygr-1ytURFZeMdSRvNha8IkvexsPf9paREOxeFTtQLLe-kHyfe5A=w700",
+      "sha256": "12d452b41041358af46dff38c897ae752fe41745ccaf6b9329aa47d5903a3289",
+      "format": "png",
+      "size": [
+        250,
+        336
+      ],
+      "view": [
+        28,
+        27,
+        150,
+        262
+      ],
+      "outline": "M13 31 C13 19 25 10 41 10 C57 10 69 19 69 32 L69 64 C69 77 57 84 41 84 C25 84 13 76 13 64Z"
+    }
   },
   {
     "key": "home-away",
-    "image": "presence.svg",
+    "image": "home-away.png",
     "models": [
       "Home/Away"
     ]
   },
   {
     "key": "weather",
-    "image": "weather.svg",
+    "image": "weather.png",
     "models": [
       "Weather"
     ]

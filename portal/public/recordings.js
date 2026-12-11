@@ -30,7 +30,7 @@ export function createRecordings({request,notice,showDashboard}) {
  }
  let currentTab='recording',editingCamera;
  function cameraKind(camera){return /doorbell/i.test(camera.model)?'Doorbell':/floodlight/i.test(camera.model)?'Floodlight camera':'Camera';}
- function cameraPicture(camera){const image=document.createElement('img');image.src=camera.image||(/doorbell/i.test(camera.model)?'/devices/doorbell.svg':/floodlight/i.test(camera.model)?'/devices/floodlight.svg':'/devices/camera.svg');image.alt='';image.className='mediadeviceimage';image.onerror=()=>{image.onerror=null;image.src='/devices/accessory.svg';};return image;}
+ function cameraPicture(camera){const image=document.createElement('img');image.src=camera.image||'/devices/accessory.svg';image.alt='';image.className='mediadeviceimage';image.onerror=()=>{image.onerror=null;image.src='/devices/accessory.svg';};return image;}
  function chosen(camera){let row=draft.cameras.find(r=>r.id===camera.id);if(!row){row={id:camera.id,rtsp:false,record:false,mode:'events',categories:['person']};draft.cameras.push(row);}return row;}
  function rowSummary(row,type){return type==='rtsp'?(row.rtsp?'Feed enabled':'Feed off'):!row.record?'Recording off':row.mode==='continuous'?'Continuous recording':row.categories.map(k=>snapshot.categories[k]).join(' · ')||'Choose activity';}
  function setTab(tab){currentTab=tab;clearSecret();if($('cameraMediaEditor').open)$('cameraMediaEditor').close();for(const button of $('mediaTabs').querySelectorAll('[role=tab]')){const selected=button.dataset.tab===tab;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;}for(const id of ['recording','rtsp','storage'])$(id+'Panel').hidden=id!==tab;}

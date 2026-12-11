@@ -1,4 +1,5 @@
 import https from 'node:https';
+import {productPhotos} from './product-photos.mjs';
 import {requestGuard,limitConnections} from './request-limits.mjs';
 import {readBridgeToken} from './bridge-auth.mjs';
 import {createVideoSecurity} from './video-security.mjs';
@@ -6,7 +7,7 @@ import {mediaRoute} from './media.mjs';
 import {deviceInventory} from './devices.mjs';
 import {deviceAccessSetup,hasExistingAccount,sdmPlugin} from './device-access.mjs';
 import {pairingDetails} from './pairing.mjs';
-import {bridgeState,accessorySummary,deviceImages} from './accessories.mjs';
+import {bridgeState,accessorySummary,deviceImages,devicePhotos} from './accessories.mjs';
 import {readFile,writeFile,rename,mkdir} from 'node:fs/promises';
 import {networkInterfaces} from 'node:os';
 import {join} from 'node:path';
@@ -19,6 +20,7 @@ const guard=requestGuard();
 function pruneSessions(){for(const [key,value] of sessions)if(value.expires<=Date.now())sessions.delete(key);while(sessions.size>=256)sessions.delete(sessions.keys().next().value);}
 const rememberedAge=30*24*60*60;
 const stateDir=process.env.STARNEST_STATE_DIR||'/var/lib/starnest-portal';
+const getProductPhoto=productPhotos(join(stateDir,'product-photos'));
 const statePath=join(stateDir,'sessions.json');
 await mkdir(stateDir,{recursive:true,mode:0o700});
 try{
@@ -190,6 +192,16 @@ async function handler(req,res){
   if(req.method!=='GET'&&req.method!=='HEAD')fail(405,'Method not allowed.');
   const files={'/':['index.html','text/html'],'/favicon.svg':['favicon.svg','image/svg+xml'],'/favicon.ico':['favicon.ico','image/x-icon'],'/apple-touch-icon.png':['apple-touch-icon.png','image/png'],'/app.js':['app.js','text/javascript'],'/device-controls.js':['device-controls.js','text/javascript'],'/recordings.js':['recordings.js','text/javascript'],'/video-security.js':['video-security.js','text/javascript'],'/picker.js':['picker.js','text/javascript'],'/style.css':['style.css','text/css'],'/symbols/account.svg':['symbols/account.svg','image/svg+xml'],'/symbols/home.svg':['symbols/home.svg','image/svg+xml']};
   const device=path.startsWith('/devices/')?path.slice(9):'';
+  if(devicePhotos.has(device)){
+   let image;
+   try{
+    image=await getProductPhoto(devicePhotos.get(device));
+    res.setHeader('Cache-Control','private, max-age=86400');
+   }catch{
+    image=await readFile(root+'devices/accessory.svg');
+   }
+   res.writeHead(200,{'Content-Type':'image/svg+xml'});res.end(req.method==='HEAD'?undefined:image);return;
+  }
   if(deviceImages.has(device))files[path]=['devices/'+device,device.endsWith('.svg')?'image/svg+xml':device.endsWith('.jpg')?'image/jpeg':'image/png'];
   const entry=files[path];if(!entry)fail(404,'Not found.');
   const data=await readFile(root+entry[0]);res.writeHead(200,{'Content-Type':entry[1]});res.end(req.method==='HEAD'?undefined:data);

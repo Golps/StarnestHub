@@ -4,7 +4,7 @@ Bring supported Google Nest cameras, doorbells and thermostats into Apple Home u
 
 [Install on a hub](docs/installation.md) · [Connect Google](docs/installation.md#connect-google-device-access) · [Device support](#supported-devices) · [Verify a download](docs/installation.md#verify-updates)
 
-![Starnest dashboard showing a demo doorbell, floodlight camera and thermostat with individual Apple Home switches](docs/assets/dashboard.png)
+![Starnest dashboard showing demo Home presence and Weather accessories with individual Apple Home switches](docs/assets/dashboard.png)
 
 ## Why Starnest exists
 
@@ -12,7 +12,7 @@ Starling Home Hub showed how well a dedicated bridge could fit into a home: pair
 
 Starnest gives a self-hoster control over the software on the card. You can inspect the recovery rules after an outage, verify the signature before an upgrade, and administer the hub locally with a passkey. The trade-off is setup and maintenance: you install Linux, configure Google's project and permissions, and keep your own recovery credentials. End-to-end reliability and camera response time have not been benchmarked against Starling.
 
-**Community release 0.6.3.** This edition includes the guided Google Device Access setup and original illustrations for each accessory category. Isolated tests exercise account setup, device discovery, Pub/Sub events, and WebRTC with synthetic devices. Physical camera playback and motion-triggered HomeKit Secure Video still require validation on a household installation. [Download the signed appliance bundle](release/starnest.tar.gz) · [Verify it before installing](docs/installation.md#verify-updates)
+**Community release 0.6.4.** This edition includes the guided Google Device Access setup and model-specific product thumbnails. Isolated tests exercise account setup, device discovery, Pub/Sub events, and WebRTC with synthetic devices. Physical camera playback and motion-triggered HomeKit Secure Video still require validation on a household installation. [Download the signed appliance bundle](release/starnest.tar.gz) · [Verify it before installing](docs/installation.md#verify-updates)
 
 ## Choose your starting point
 
@@ -40,7 +40,13 @@ Existing Accfactory installations also have their own device catalog:
 
 **Cameras · Doorbells · Nest Hub Max camera · Thermostats · Temperature sensors · Protect alarms · Heat Links · Nest × Yale locks**
 
-Virtual Home/Away and weather accessories are also represented. Coverage is determined by the integration and Google’s services; Starnest does not import every device in Google Home. An image in the catalog is not a guarantee that a discontinued device can still connect. The [device catalog](portal/device-catalog.json) lists model aliases and their category illustrations.
+Virtual Home/Away and weather accessories are also represented. Coverage is determined by the integration and Google’s services; Starnest does not import every device in Google Home. An image in the catalog is not a guarantee that a discontinued device can still connect. The [device catalog](portal/device-catalog.json) lists model aliases and their product images.
+
+### Device thumbnails
+
+Each of the 28 physical models in the catalog has a fixed Google photo. The first time a model appears, the hub downloads its photo over HTTPS, checks its SHA-256 fingerprint and saves it locally. A model-specific crop and transparent outline show just the product. The browser contacts only the hub. This also works after a reboot or an internet outage once the photo is cached.
+
+If a new model is unrecognized or Google changes a source before its first download, the portal shows a neutral placeholder beside the model name. Device controls stay available. Home presence and Weather use artwork included with Starnest.
 
 ### HomeKit Secure Video
 
@@ -78,7 +84,7 @@ Existing Nest connections continue to use their saved configuration. The portal 
 
 One owner sign-in unlocks both administration and recordings. iCloud, Google, and hardware-key enrollment start off; no hosted Starnest account is needed. Enabling a passkey requires sign-in for the whole dashboard. Before a passkey is enabled, an optional open dashboard does not grant video or management access. After testing enrolled keys, password fallback can be disabled for passkey-only owner access. See [security and encryption boundaries](docs/security.md).
 
-<p align="center"><img src="docs/assets/video-settings.png" width="360" alt="Compact camera recording settings with visible options links"> <img src="docs/assets/owner-security.png" width="360" alt="Local owner sign-in methods and passkey security controls"></p>
+<p align="center"><img src="docs/assets/video-settings.png" width="360" alt="Local recording storage and retention settings"> <img src="docs/assets/owner-security.png" width="360" alt="Local owner sign-in methods and passkey security controls"></p>
 
 *All screenshots use demonstration devices and synthetic sign-in settings. They contain no real account information or passkeys.*
 
@@ -106,7 +112,7 @@ Recording uses the existing Nest camera connection and still needs internet acce
 
 | Component | Version |
 |---|---|
-| Starnest source and bundle | **0.6.3** |
+| Starnest source and bundle | **0.6.4** |
 | Google Nest SDM for Homebridge | **1.1.25-starnest.1** |
 | Appliance Node.js | **22** |
 | Nest Accfactory | **0.4.4** |
@@ -139,7 +145,7 @@ npm run build
 ## Project layout
 
 ```text
-portal/       Server, dashboard, device catalog, and accessory illustrations
+portal/       Server, dashboard, device catalog, and accessory images
 scripts/      Runtime/portal installation, reviewed policies, and release build
 runtime/      Shared camera media, event recording, retention, and snapshots
 systemd/      Hardened portal and recording services
@@ -177,4 +183,4 @@ The installer enables the timer. For an existing signed installation, run `sudo 
 
 ## License and artwork
 
-Starnest’s original code and interface illustrations are covered by the [MIT License](LICENSE). Upstream components keep their own licenses and attribution. [Third-party notices](THIRD_PARTY_NOTICES.md)
+Starnest’s original code and interface symbols are covered by the [MIT License](LICENSE). Upstream components keep their own licenses and attribution. [Third-party notices](THIRD_PARTY_NOTICES.md)
