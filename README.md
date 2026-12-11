@@ -2,7 +2,7 @@
 
 Bring supported Google Nest cameras, doorbells and thermostats into Apple Home using a dedicated, Ethernet-connected hub. Starnest packages Homebridge, a local administration portal, and appliance services for an Orange Pi Zero H3. Each household owns its Google connection and Apple Home pairing.
 
-[Install on a hub](docs/installation.md) · [Connect Google](docs/installation.md#connect-google-device-access) · [Device support](#supported-devices) · [Verify a download](docs/installation.md#verify-updates)
+[Install on a hub](docs/installation.md) · [Connect Google](docs/installation.md#connect-google-device-access) · [Device support](#supported-devices) · [Thumbnail gallery](#device-thumbnails) · [Verify a download](docs/installation.md#verify-updates)
 
 ![Starnest dashboard showing demo Home presence and Weather accessories with individual Apple Home switches](docs/assets/dashboard.png)
 
@@ -43,6 +43,13 @@ Existing Accfactory installations also have their own device catalog:
 Virtual Home/Away and weather accessories are also represented. Coverage is determined by the integration and Google’s services; Starnest does not import every device in Google Home. An image in the catalog is not a guarantee that a discontinued device can still connect. The [device catalog](portal/device-catalog.json) lists model aliases and their product images.
 
 ### Device thumbnails
+
+| Nest Doorbell | Nest Cam with floodlight | Nest Learning Thermostat |
+| :---: | :---: | :---: |
+| <img src="https://lh3.googleusercontent.com/Kng_FtP2lrCj7VRjQU7hnyd5-lGi2pWWNQNZBkmFMduPhwq3BEex7pXaCgsYc9Hrg0s=w400" height="84" alt="Nest Doorbell (Wired, 2nd gen)"> | <img src="https://lh3.googleusercontent.com/YlphQfQxmCcCOC_cFALDCqcXt7IEaoXF0uptWb50-va8qyANE_YKDt8ns84hQbMcFe9Z=w700" height="84" alt="Nest Cam with floodlight (Wired)"> | <img src="https://lh3.googleusercontent.com/fxnP0GmLM5Nk24D_PCl2uyiyQx970G-z5eRGTIBcfzu9oPlMg_3PB977Ce5jA6YjL-90=w700" height="84" alt="Nest Learning Thermostat (4th gen)"> |
+| Wired, 2nd gen | Wired | 4th gen |
+
+These are the Google source photos. To see the **72-pixel cutouts on the dark dashboard**, [download the thumbnail preview](https://github.com/Golps/Starnest-Community/raw/refs/heads/main/docs/thumbnail-preview.html) and open it in your browser while online.
 
 Each of the 28 physical models in the catalog has a fixed Google photo. The first time a model appears, the hub downloads its photo over HTTPS, checks its SHA-256 fingerprint and saves it locally. A model-specific crop and transparent outline show just the product. The browser contacts only the hub. This also works after a reboot or an internet outage once the photo is cached.
 
