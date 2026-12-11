@@ -1,0 +1,49 @@
+name: Publish verified Starnest 0.7.2
+on:
+  push:
+    branches: [publish/starnest-0.7.2]
+permissions:
+  contents: write
+concurrency: publish-starnest-0.7.2
+jobs:
+  publish:
+    if: github.repository == 'Golps/StarnestHub'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check pinned release files and publish 0.7.2
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: Golps/StarnestHub
+          TARGET: 68087d4a7cafc3be45fce794f05988d5b50bff33
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" = "$TARGET"
+          for name in starnest.tar.gz starnest.sha256 starnest.sig; do
+            gh api "repos/$GH_REPO/contents/release/$name?ref=$TARGET" -H 'Accept: application/vnd.github.raw+json' > "$name"
+          done
+          gh api "repos/$GH_REPO/contents/security/release-signing.pub?ref=$TARGET" -H 'Accept: application/vnd.github.raw+json' > signing.pub
+          echo 'fb1dc220d2063628d0cc1f8d4cc2edd25baf91ab2c4cf02463b5b63479298fee  signing.pub' | sha256sum -c -
+          echo 'fced8024542c74d3eaa6c559c4a23416a361344f957743e37a7655b7907c1f33  starnest.tar.gz' | sha256sum -c -
+          echo '064501765ee9c5ad4a20f3b7cba62a2942919349ce1a327a7031f010a0cc39f6  starnest.sha256' | sha256sum -c -
+          echo '6da60d5fd4a2f34bb7c61259c73143d24a81121c79215b613a18cc4cfd164fca  starnest.sig' | sha256sum -c -
+          sha256sum -c starnest.sha256
+          base64 --decode starnest.sig > signature.bin
+          openssl pkeyutl -verify -pubin -inkey signing.pub -rawin -in starnest.tar.gz -sigfile signature.bin
+          cat > notes.md <<'NOTES'
+          Starnest 0.7.2 limits external camera feeds to the selections the owner saves, protects the last working sign-in method and clears pairing details when owner access locks.
+
+          Recording settings reject competing writes. The recorder can recover prepared clips after an interrupted index write. Loading older clips pauses automatic refresh until you refresh or change filters. Explicit Google sign-in rejections now wait for owner action.
+
+          **Existing hubs** can continue running without changes. The release signing key changed for 0.7.2. The old identity could not sign the replacement. Independently verify the new public key fingerprint before upgrading. Keep your previous key and a recoverable backup. Do not run the fresh installer on an existing hub. Follow the [one-time transition guide](https://github.com/Golps/StarnestHub/blob/0.7.2/docs/installation.md#signing-key-transition-for-072).
+
+          **Fresh installations** can use the [Pi launcher](https://github.com/Golps/StarnestHub/blob/0.7.2/README.md#install-on-a-fresh-pi). For manual installation download starnest.tar.gz, starnest.sha256 and starnest.sig. Check the checksum and detached Ed25519 signature before extraction.
+
+          Public key file SHA-256 (exact PEM bytes) `fb1dc220d2063628d0cc1f8d4cc2edd25baf91ab2c4cf02463b5b63479298fee`
+
+          Bundle SHA-256 `fced8024542c74d3eaa6c559c4a23416a361344f957743e37a7655b7907c1f33`
+
+          The builds matched byte for byte. Tests used synthetic devices. Live Nest, Apple Home and physical Pi testing remain outstanding.
+          NOTES
+          gh release create 0.7.2 --repo "$GH_REPO" --target "$TARGET" --title 'Starnest 0.7.2' --notes-file notes.md --latest starnest.tar.gz starnest.sha256 starnest.sig
