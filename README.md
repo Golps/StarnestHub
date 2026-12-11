@@ -2,7 +2,7 @@
 
 Bring supported Google Nest cameras, doorbells and thermostats into Apple Home on a Raspberry Pi, Orange Pi, or compatible Debian-based Linux computer. Starnest runs Homebridge and a local administration portal on your home network. Each household owns its Google connection and Apple Home pairing.
 
-[Check your hardware](#hardware-and-operating-system) · [Set up a fresh Raspberry Pi](docs/installation.md#before-installing) · [Connect Google](docs/installation.md#connect-google-device-access) · [Device support](#supported-devices) · [Download and verify](#download-and-verify)
+[Check your hardware](#hardware-and-operating-system) · [Install on a fresh Pi](#install-on-a-fresh-pi) · [Connect Google](docs/installation.md#connect-google-device-access) · [Device support](#supported-devices) · [Download and verify](#download-and-verify)
 
 ![Starnest dashboard showing a wired Nest Doorbell, Nest Cam with floodlight, and fourth-generation Nest Learning Thermostat beside their Apple Home switches](https://raw.githubusercontent.com/Golps/StarnestHub/main/docs/assets/dashboard.png)
 
@@ -14,9 +14,21 @@ Starnest gives a self-hoster control over the software on the card. You can insp
 
 **Community release 0.7.1** isolates Homebridge during initial setup, checks each required service individually, and lets the watchdog restart a stopped bridge when Google is unreachable. [Read the audit results](#release-audit)
 
+## Install on a fresh Pi
+
+Boot a supported Raspberry Pi with Raspberry Pi OS Lite. From the computer you’ll use for portal setup, connect directly to the Pi with IPv4 SSH (`ssh -4 YOUR_USER@PI_IPV4`). **Paste this single command into the Pi’s shell.** If you’re at the Pi’s own keyboard, run it there and enter the setup computer’s LAN IPv4 address when asked.
+
+```sh
+(cd "$HOME" && curl -fsSLo starnest-install.py https://raw.githubusercontent.com/Golps/StarnestHub/9320e5523c0d37cbdc3b9171ab1e6924d54f1954/scripts/install.py && echo '7833749960ada0482130fcb9c81c13db9cddbf88d799659f1e7695f8312fc12a  starnest-install.py' | sha256sum -c - && python3 -I starnest-install.py)
+```
+
+The command saves the installer in your home directory and checks its SHA-256 before running it. The installer requests sudo, verifies the 0.7.1 bundle and its Ed25519 signature, installs the services, and checks that the HTTPS portal responds. A repeat run resumes an interrupted installation on the same Pi.
+
+Open **https://starnest.local** on the setup computer. Match the portal certificate to the fingerprint printed in the terminal and trust it for HTTPS. Choose **Set up with a passkey**, then **Connect account**. [Certificate trust, Google setup and Apple Home pairing](docs/installation.md#first-connection)
+
 ## Download and verify
 
-Download all three files from the latest GitHub release into the same folder. Keep their original filenames and leave the archive compressed.
+For manual installation or verification on another computer, download all three files from the latest GitHub release into the same folder. Keep their original filenames and leave the archive compressed.
 
 [Signed bundle (.tar.gz)](https://github.com/Golps/StarnestHub/releases/latest/download/starnest.tar.gz) · [SHA-256 checksum](https://github.com/Golps/StarnestHub/releases/latest/download/starnest.sha256) · [Ed25519 signature](https://github.com/Golps/StarnestHub/releases/latest/download/starnest.sig)
 
@@ -29,13 +41,13 @@ Download all three files from the latest GitHub release into the same folder. Ke
 
 A match prints `starnest.tar.gz: OK`.
 
-**2. Verify who signed it.** Run `node --version` on the setup computer. If it is missing or older than version 22, install [Node.js LTS](https://nodejs.org/en/download) there. For a first installation, obtain a trusted copy of the [verifier](scripts/verify-release.mjs) and confirm the [release public key](security/release-signing.pub) through an independent trusted channel. On each GitHub file page, use **Download raw file** to save the file. Place the verified copies in the download folder as `verify-release.mjs` and `trusted-release-signing.pub`. For an upgrade, use the [verifier and key already installed on the hub](docs/installation.md#verify-updates).
+**2. Verify the release signature.** Run `node --version` on the setup computer. If it is missing or older than version 22, install [Node.js LTS](https://nodejs.org/en/download) there. For a first installation, obtain a trusted copy of the [verifier](scripts/verify-release.mjs) and confirm the [release public key](security/release-signing.pub) through an independent trusted channel. On each GitHub file page, use **Download raw file** to save the file. Place the verified copies in the download folder as `verify-release.mjs` and `trusted-release-signing.pub`. For an upgrade, use the [verifier and key already installed on the hub](docs/installation.md#verify-updates).
 
 ```sh
 node verify-release.mjs starnest.tar.gz starnest.sig trusted-release-signing.pub
 ```
 
-A valid signature prints `Release signature verified against the trusted key.` Continue with [Pi imaging and installation](docs/installation.md#before-installing) only after both checks pass.
+A valid signature prints `Release signature verified against the trusted key.` After both checks pass, follow the [manual installation steps](docs/installation.md#manual-installation) on a prepared Pi.
 
 ## Choose your starting point
 
@@ -96,7 +108,7 @@ The Device Access plugin uses Google motion events to trigger Apple Home recordi
 ## Get started
 
 1. Boot an appropriate Linux image on the supported board and configure local SSH access.
-2. Install the Homebridge runtime and the Starnest portal.
+2. Run the [fresh-install command](#install-on-a-fresh-pi) on the Pi.
 3. Open the hub’s local HTTPS address and set up an owner passkey.
 4. Choose **Connect account** and follow the Google Device Access steps below.
 5. Pair in Apple Home using the QR code or setup code.

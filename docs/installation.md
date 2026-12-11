@@ -6,14 +6,34 @@ This walkthrough uses a new Raspberry Pi, a setup computer with a terminal, and 
 
 [Install on the Pi](#install-the-current-bundle) · [Trust the portal and enroll a passkey](#first-connection) · [Connect Google](#connect-google-device-access) · [Pair in Apple Home](#pair-and-select-devices)
 
-1. **Download Starnest on the setup computer.** Follow [Download and verify](../README.md#download-and-verify) for the three GitHub release files and both verification commands. Keep the verified archive, checksum and independently trusted public key together. The archive is installed *after* Raspberry Pi OS boots.
-2. **Image a spare card.** In Raspberry Pi Imager, select your Pi model, **Raspberry Pi OS Lite (64-bit)** for a Zero 2 W or newer 64-bit board, or **Lite (32-bit)** for an ARMv7 Pi 2. Check the [hardware table](../README.md#hardware-and-operating-system) for other models, including the unsupported original Pi Zero. Choose the spare card as the destination. Writing the OS erases it.
-3. **Customize the OS before writing.** Set a recognizable hostname such as `nestpi`, choose a username and authentication method, and enable SSH. If using Wi-Fi, enter your home network details and country. Ethernet users can plug the Pi directly into the router. Let Imager finish verification, eject the card, insert it into the unpowered Pi and power it on. [Raspberry Pi Imager and headless setup](https://www.raspberrypi.com/documentation/computers/getting-started.html)
-4. **Find the Pi.** In your router’s connected-device list, look for the hostname you chose. Note its LAN IPv4 address and reserve it in DHCP so the portal keeps the same address. Keep the setup computer on that LAN for both SSH and the first browser sign-in.
+1. **Image a spare card.** In Raspberry Pi Imager, select your Pi model, **Raspberry Pi OS Lite (64-bit)** for a Zero 2 W or newer 64-bit board, or **Lite (32-bit)** for an ARMv7 Pi 2. Check the [hardware table](../README.md#hardware-and-operating-system) for other models, including the unsupported original Pi Zero. Choose the spare card as the destination. Writing the OS erases it.
+2. **Customize the OS before writing.** Set a recognizable hostname such as `nestpi`, choose a username and authentication method, and enable SSH. If using Wi-Fi, enter your home network details and country. Ethernet users can plug the Pi directly into the router. Let Imager finish verification, eject the card, insert it into the unpowered Pi and power it on. [Raspberry Pi Imager and headless setup](https://www.raspberrypi.com/documentation/computers/getting-started.html)
+3. **Find the Pi.** In your router’s connected-device list, look for the hostname you chose. Note its LAN IPv4 address and reserve it in DHCP so the portal keeps the same address. Keep the setup computer on that LAN for both SSH and the first browser sign-in.
 
 For an Orange Pi, choose a Debian-based image built for that specific board. For a 64-bit Intel or AMD machine, install Debian or Ubuntu Server. Once Linux is running with systemd, Python 3, and SSH, the remaining installation steps are the same. [Orange Pi Zero images](https://armbian.com/boards/orangepizero)
 
 ## Install the current bundle
+
+On your setup computer, open a terminal and replace `YOUR_USER` with the username from Imager and `PI_IPV4` with the Pi’s address from your router. Run `ssh -4 YOUR_USER@PI_IPV4`. Confirm that the host key belongs to the new Pi. From the Pi’s own keyboard you can check an ED25519 fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
+
+**In the Pi’s shell**, paste the whole command:
+
+```sh
+(cd "$HOME" && curl -fsSLo starnest-install.py https://raw.githubusercontent.com/Golps/StarnestHub/9320e5523c0d37cbdc3b9171ab1e6924d54f1954/scripts/install.py && echo '7833749960ada0482130fcb9c81c13db9cddbf88d799659f1e7695f8312fc12a  starnest-install.py' | sha256sum -c - && python3 -I starnest-install.py)
+```
+
+This installs the signed 0.7.1 release. It needs internet access, Python 3, curl, OpenSSL 3 and sudo privileges on the Pi. The launcher is pinned to the Git revision in the URL. The checksum in the command verifies that launcher before sudo, and its embedded public key verifies the bundle before any installer runs. You can also [inspect the installer](../scripts/install.py) or [verify the release with an independently trusted key](../README.md#download-and-verify).
+
+Over direct IPv4 SSH, the installer uses the setup computer’s address for first enrollment. From a keyboard attached to the Pi it asks for the IPv4 address of the computer that will open the portal. Find that address in the computer’s network settings or the router’s device list. If you’ll open the browser on the Pi itself, enter the Pi’s LAN IPv4 address.
+
+Expect `starnest-install.py: OK`, a verified-bundle message, then the portal address and certificate fingerprint. Keep that terminal output visible and continue to [First connection](#first-connection). The first install can take several minutes. If a step fails, resolve the reported error and rerun the same command from the same setup computer. Existing Homebridge or Starnest systems use the [update guide](#verify-updates).
+
+### Manual installation
+
+For manual setup, first [download and verify](../README.md#download-and-verify) the release on your setup computer. Keep the verified archive, checksum and trusted public key in the same folder. Expand the steps below to transfer and install them yourself.
+
+<details>
+<summary>Transfer the verified archive and run each installer</summary>
 
 **On the setup computer**, open a terminal in the folder where the release passed verification. These commands use a macOS or Linux shell. Replace `YOUR_USER` with the username you chose in Imager and `PI_IPV4` with the Pi address from your router. Keep this terminal open so you can reuse `$PI` later.
 
@@ -59,22 +79,32 @@ Starnest verifies the upstream SDM and FFmpeg npm tarballs against pinned SHA-51
 
 The portal installer creates a limited service account, local TLS certificate, allowed-host configuration, and hardened systemd service. It preserves existing Homebridge pairing identities and application state. The installer will restart Homebridge.
 
+</details>
+
 ## First connection
 
-**In the Pi’s SSH shell**, export only the public portal certificate to your private staging folder, display its SHA-256 fingerprint, and return to the setup computer:
+**After the one-command install**, open **https://starnest.local** in the setup computer’s browser. At the initial certificate warning, open the certificate details for **Starnest local portal**. Compare the SHA-256 fingerprint with the one printed by the installer. If they match, export the public certificate from the viewer as `starnest-local.crt` and trust it for HTTPS as described below. If the browser offers a trust setting directly, you can use it after comparing the fingerprint.
+
+If the browser cannot export the certificate, copy it over SSH instead. Open another terminal **on the setup computer**, substitute the same username and Pi address, and run:
+
+```sh
+scp YOUR_USER@PI_IPV4:/usr/local/share/starnest/portal.crt starnest-local.crt
+openssl x509 -in starnest-local.crt -noout -fingerprint -sha256
+```
+
+<details>
+<summary>Certificate transfer after a manual installation</summary>
+
+In the Pi’s SSH shell, run:
 
 ```sh
 sudo cat /etc/starnest/tls/cert.pem > "$HOME/starnest-install/starnest-local.crt" &&
 openssl x509 -in "$HOME/starnest-install/starnest-local.crt" -noout -fingerprint -sha256
-exit
 ```
 
-**On the setup computer**, copy the certificate back over the same SSH connection and compare the displayed fingerprint with the one above:
+On the setup computer, copy `starnest-install/starnest-local.crt` from the Pi with SCP and compare its SHA-256 fingerprint with the value printed over SSH.
 
-```sh
-scp "${PI}:starnest-install/starnest-local.crt" .
-openssl x509 -in starnest-local.crt -noout -fingerprint -sha256
-```
+</details>
 
 Trust the matching certificate for HTTPS in the browser you will use. On macOS with Safari, open **Keychain Access**, select the **login** keychain, import `starnest-local.crt`, double-click **Starnest local portal**, expand **Trust**, and set **Secure Sockets Layer (SSL)** to **Always Trust**. Close the certificate window and confirm the change. On Linux, use your browser’s certificate manager or distribution trust store for the verified certificate. [Apple’s certificate trust instructions](https://support.apple.com/guide/keychain-access/kyca11871/mac)
 
