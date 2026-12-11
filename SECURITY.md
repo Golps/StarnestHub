@@ -18,7 +18,7 @@ The installer verifies the complete upstream package archives before applying th
 
 ## Hardware validation
 
-- **Hardware acceptance.** Exercise a clean install on a spare ARMv7 hub, authorize a dedicated test household, pair a camera, observe a fresh snapshot and an actual recording in Apple Home, then verify recovery after a network interruption and reboot. A successful simulated OAuth exchange does not exercise these paths.
+- **Hardware acceptance.** Exercise a clean install on a spare hub for each advertised Linux CPU target, authorize a dedicated test household, pair a camera, observe a fresh snapshot and an actual recording in Apple Home, then verify recovery after a network interruption and reboot. A successful simulated OAuth exchange does not exercise these paths.
 
 ## Reproduce the dependency check
 

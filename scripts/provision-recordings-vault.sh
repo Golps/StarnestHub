@@ -2,17 +2,22 @@
 # One-time provisioning of an empty recording library. Existing files are never removed.
 set -euo pipefail
 umask 077
-[[ $EUID == 0 && $# == 1 ]] || { echo 'Run as root with the path to an independently saved recovery key.' >&2; exit 1; }
+[[ $EUID == 0 && ( $# == 1 || $# == 2 ) ]] || { echo 'Run as root with the path to an independently saved recovery key and optional vault size in GB (10–220).' >&2; exit 1; }
 recovery=$1
 volume=/var/lib/starnest-vault/recordings.luks
 key=/etc/starnest/recordings.key
 recordings=/var/lib/starnest-recordings
-size=220000000000
+size_gb=${2:-220}
+[[ $size_gb =~ ^[1-9][0-9]{1,2}$ ]] && (( size_gb <= 220 )) || { echo 'Choose a whole vault size from 10 to 220 GB.' >&2; exit 1; }
+size=$((size_gb * 1000000000))
 [[ -f $recovery && ! -L $recovery && $(stat -c %s "$recovery") == 32 ]] || { echo 'A 32-byte recovery key is required.' >&2; exit 1; }
 [[ ! -e $volume && ! -e $key && ! -e /dev/mapper/starnest-recordings ]] || { echo 'Vault files already exist; inspect them before proceeding.' >&2; exit 1; }
 [[ -d $recordings && ! -L $recordings ]] || { echo 'Recording directory is unavailable.' >&2; exit 1; }
 mountpoint -q "$recordings" && { echo 'Recording directory is already mounted.' >&2; exit 1; }
-free=$(df -B1 --output=avail /var/lib | tail -1 | tr -d ' ')
+backing=/var/lib/starnest-vault
+[[ ! -L $backing ]] || { echo 'The vault directory must not be a symlink.' >&2; exit 1; }
+[[ -d $backing ]] || backing=/var/lib
+free=$(df -B1 --output=avail "$backing" | tail -1 | tr -d ' ')
 (( free >= size + 10000000000 )) || { echo 'Not enough free space for the vault and system reserve.' >&2; exit 1; }
 command -v cryptsetup >/dev/null; command -v fallocate >/dev/null
 systemctl stop starnest-media

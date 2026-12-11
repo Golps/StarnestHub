@@ -15,7 +15,7 @@ class Recovery(unittest.TestCase):
         for fault, expected in [('no-route', 'renew-network'), ('gateway-unreachable', 'renew-network'),
                                 ('dns-unavailable', 'reset-resolver'), ('bridge-inactive', 'start-bridge'),
                                 ('bridge-unresponsive', 'restart-bridge'), ('google-unreachable', None),
-                                ('ethernet-unplugged', None), ('online', None), ('bridge-disabled', None)]:
+                                ('link-down', None), ('online', None), ('bridge-disabled', None)]:
             with self.subTest(fault=fault):
                 state = {}
                 self.assertEqual([monitor.decide(state, fault, [], t) for t in (0, 60, 120, 180)],
@@ -46,19 +46,44 @@ class Recovery(unittest.TestCase):
                 return 0, '[{"state":["FAILED"]}]'
             return 1, ''
         with patch.object(Path, 'read_text', return_value='1'), patch.object(monitor, 'run', side_effect=probe):
-            self.assertEqual(monitor.network(), 'gateway-unreachable')
+            self.assertEqual(monitor.network('enp2s0'), 'gateway-unreachable')
         with patch.object(Path, 'read_text', return_value='1'), patch.object(monitor, 'run', side_effect=lambda *args: (0,'') if args[0]=='ping' else probe(*args)):
-            self.assertEqual(monitor.network(), 'dns-unavailable')
+            self.assertEqual(monitor.network('enp2s0'), 'dns-unavailable')
 
     def test_dispatch(self):
         with patch.object(monitor, 'run', return_value=(0, '')) as runner:
             for action in ('renew-network','reset-resolver','start-bridge','restart-bridge'):
-                self.assertEqual(monitor.repair(action), 0)
+                self.assertEqual(monitor.repair(action, 'eth0'), 0)
             self.assertEqual([c.args for c in runner.call_args_list], [
-                ('networkctl','reconfigure','end0'), ('networkctl','renew','end0'),
+                ('nmcli','-g','GENERAL.CON-UUID','device','show','eth0'),
+                ('networkctl','reconfigure','eth0'), ('networkctl','renew','eth0'),
                 ('resolvectl','flush-caches'), ('resolvectl','reset-server-features'),
                 ('systemctl','--no-block','start','homebridge.service'),
                 ('systemctl','--no-block','restart','homebridge.service')])
+
+    def test_setup_uses_route_to_administrator(self):
+        with patch.object(monitor, 'run', return_value=(0, '[{"dev":"wlan0","prefsrc":"192.0.2.8"}]')):
+            self.assertEqual(monitor.setup_route('192.0.2.9'), ('wlan0', '192.0.2.8'))
+        with patch.object(monitor, 'run', side_effect=[(0, '[{"dev":"lo","prefsrc":"192.0.2.8"}]'),
+                (0, '[{"ifname":"enp1s0","addr_info":[{"local":"192.0.2.8"}]}]')]):
+            self.assertEqual(monitor.setup_route('192.0.2.8'), ('enp1s0', '192.0.2.8'))
+        with self.assertRaises(ValueError):
+            monitor.setup_route('127.0.0.1')
+
+    def test_upgrade_and_route_loss(self):
+        with patch.object(Path, 'read_text', side_effect=FileNotFoundError), patch.object(
+                monitor, 'run', return_value=(0, '[{"dev":"wlan0","metric":500},{"dev":"end0","metric":50}]')):
+            self.assertEqual(monitor.monitored_interface(None), 'end0')
+        with patch.object(Path, 'read_text', side_effect=FileNotFoundError), patch.object(monitor, 'run', return_value=(0,'[]')):
+            self.assertEqual(monitor.monitored_interface('end0'), 'end0')
+        with patch.object(Path, 'read_text', return_value='wlan0'), patch.object(monitor, 'run', return_value=(0,'[]')):
+            self.assertEqual(monitor.monitored_interface(None), 'wlan0')
+
+    def test_networkmanager_uses_active_profile(self):
+        profile = '00000000-1111-2222-3333-444444444444'
+        with patch.object(monitor, 'run', side_effect=[(0,profile),(0,'')]) as runner:
+            self.assertEqual(monitor.repair('renew-network','wlan0'), 0)
+            self.assertEqual(runner.call_args.args, ('nmcli','--wait','0','connection','up','uuid',profile,'ifname','wlan0'))
 
     def test_log_rotation_and_partial_line(self):
         with tempfile.TemporaryDirectory() as tmp:

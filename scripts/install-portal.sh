@@ -6,11 +6,14 @@ if [[ $(id -u) != 0 || $# != 1 ]]; then
   exit 1
 fi
 setup_ip=$1
-/usr/bin/python3 -c 'import ipaddress,sys; ipaddress.IPv4Address(sys.argv[1])' "$setup_ip"
-hub_ip=$(/usr/sbin/ip -4 -o addr show dev end0 scope global | awk '{print $4}' | cut -d/ -f1)
-/usr/bin/python3 -c 'import ipaddress,sys; ipaddress.IPv4Address(sys.argv[1])' "$hub_ip"
+scripts=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+lan=$(/usr/bin/python3 -I -B "$scripts/check-connectivity.py" --setup-route "$setup_ip")
+read -r hub_interface hub_ip <<< "$lan"
 id starnest-web >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin starnest-web
 install -d -m 750 -o root -g starnest-web /etc/starnest /etc/starnest/tls
+interface_tmp=$(mktemp /etc/starnest/.lan-interface.XXXXXX)
+printf '%s\n' "$hub_interface" > "$interface_tmp"
+mv -f "$interface_tmp" /etc/starnest/lan-interface
 if [[ ! -f /etc/starnest/tls/key.pem ]]; then
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -sha256 -nodes -days 365 -subj '/CN=Starnest local portal' -addext "subjectAltName=DNS:starnest.local,IP:$hub_ip" -keyout /etc/starnest/tls/key.pem -out /etc/starnest/tls/cert.pem 2>/dev/null
 fi

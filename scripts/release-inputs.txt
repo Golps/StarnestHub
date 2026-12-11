@@ -4,7 +4,6 @@ SECURITY.md
 THIRD_PARTY_NOTICES.md
 docs/MediaMTX-LICENSE.txt
 docs/assets/connection.png
-docs/assets/dashboard.png
 docs/assets/device-access.png
 docs/assets/owner-security.png
 docs/assets/recordings.png
@@ -62,6 +61,7 @@ scripts/apply-camera-performance.py
 scripts/apply-camera-policy.py
 scripts/apply-device-access-policy.py
 scripts/check-connectivity.py
+scripts/check-platform.py
 scripts/create-recovery-code.py
 scripts/install-camera-policies.sh
 scripts/install-connectivity.sh

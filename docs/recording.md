@@ -16,7 +16,7 @@ Cameras must remain included in Apple Home so the native integration keeps their
 
 ## Storage behavior
 
-Recording requires a provisioned encrypted volume. Its automatic unlock key is stored on the same microSD card, so it does not protect against theft of that card. The volume is preallocated and reserves its capacity even when empty. [Setup and recovery](security.md).
+Recording requires a provisioned encrypted volume. Its automatic unlock key is stored on the system drive. Taking both that drive and the recording volume gives access to the clips. The volume is preallocated and reserves its capacity even when empty. [Setup and recovery](security.md).
 
 - Both recording and RTSP masters start **off**. Per-camera feeds and recording also start off.
 - **Automatically overwrite oldest clips** starts **on**. The oldest clips are removed first when approaching the configured budget or system reserve.

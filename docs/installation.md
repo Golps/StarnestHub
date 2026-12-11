@@ -2,9 +2,13 @@
 
 ## Before installing
 
-The current installers target an Orange Pi Zero-class Allwinner H3 board running ARMv7 Debian/Armbian. Verify the actual board before selecting an operating-system image. The runtime installer refuses unexpected board identities and architectures.
+Choose a dedicated computer with a local IPv4 connection and a supported Debian-family OS running systemd and Python 3. The [hardware table](../README.md#hardware-and-operating-system) lists the CPU and userspace combinations.
 
-For a blank card, identify the board first. Armbian lists the Orange Pi Zero as community maintained. Use its board-specific 32-bit Debian image, verify the publisher’s download, and write it to a spare microSD with the imager’s read-back check enabled. Writing an image replaces the selected card. Keep an original Starling card separate. With power disconnected, insert the spare card, attach Ethernet and power up. Look up the wired client in your router’s DHCP table and use the OS publisher’s first-login procedure over local SSH. Replace initial credentials and reserve the hub’s address. [Orange Pi Zero images](https://armbian.com/boards/orangepizero) The repository does not contain an operating-system image, SSH credentials, Google session, TLS private key, or HomeKit pairing identity.
+- **Raspberry Pi.** In Raspberry Pi Imager select your board, then Raspberry Pi OS Lite. Prefer 64-bit on the Zero 2 W and newer 64-bit models. Pi 2 can use 32-bit Lite. Homebridge currently limits 32-bit ARM to Node 22 and plans to end that package line in spring 2027. [Raspberry Pi OS](https://www.raspberrypi.com/documentation/computers/os.html) · [Homebridge package policy](https://github.com/homebridge/homebridge-apt-pkg)
+- **Orange Pi or another ARM board.** Use a Debian or Debian-based Armbian image for that board. The original Orange Pi Zero H3 uses a 32-bit image. Keep any original Starling card separate. [Orange Pi Zero images](https://armbian.com/boards/orangepizero)
+- **Intel or AMD mini PC.** Install current 64-bit Debian or Ubuntu Server. The same application bundle selects the x86-64 binaries.
+
+Write the OS to a spare drive and verify the write before booting. Imaging erases the selected drive. Use boot media supported by the board and its firmware. Configure SSH and Ethernet or Wi-Fi, boot, and reserve the hub’s LAN address in your router. Apple Home discovery requires local multicast. Guest/client isolation can prevent discovery.
 
 ## Install the current bundle
 
@@ -19,12 +23,12 @@ node scripts/verify-release.mjs release/starnest.tar.gz release/starnest.sig /pa
 Copy the verified archive, its signature, the trusted public key and verifier to a private staging directory on the hub via authenticated SSH. On an initial install, compare the transferred archive's SHA-256 with the verified copy on your computer. On a Mac use `shasum -a 256`; on Linux use `sha256sum`. Check hardware and networking before installing:
 
 ```sh
-tr '\0' '\n' < /proc/device-tree/compatible
+uname -m
 dpkg --print-architecture
-ip -4 addr show dev end0
+ip -brief -4 addr
 ```
 
-Look for the exact board identifier `xunlong,orangepi-zero`, architecture `armhf`, and an IPv4 address on Ethernet. Use a dedicated hub. These installers configure system services, networking and Homebridge and will briefly interrupt an existing bridge. For an existing installation, follow [Verify updates](#verify-updates) first.
+Use the dpkg architecture for package selection. A 64-bit kernel can run a 32-bit Raspberry Pi OS and needs ARMv7 packages in that configuration. The read-only check below verifies the OS, init system, CPU and package architecture. A fresh install configures shared system services and briefly restarts Homebridge. For an existing hub, follow [Verify updates](#verify-updates).
 
 From the private staging directory on a **new hub**, use a root shell:
 
@@ -32,13 +36,14 @@ From the private staging directory on a **new hub**, use a root shell:
 install -d -m 0755 /opt/starnest /etc/starnest
 install -m 0644 trusted-release-signing.pub /etc/starnest/release-signing.pub
 tar -xzf starnest.tar.gz -C /opt/starnest
+python3 /opt/starnest/scripts/check-platform.py
 read -r -p "IPv4 address of the computer that will open the setup portal: " ADMIN_IP
 bash /opt/starnest/scripts/install-runtime.sh
 bash /opt/starnest/scripts/install-portal.sh "$ADMIN_IP"
 bash /opt/starnest/scripts/install-video-security.sh
 ```
 
-`ADMIN_IP` is your setup computer's LAN address. Reserve it until you finish enrollment. New Google Device Access installations can skip media and vault provisioning. Existing Accfactory installations that need local video or recorder feeds can also run `bash /opt/starnest/scripts/install-media.sh` as root. Provision storage separately before enabling local recording.
+`ADMIN_IP` is your setup computer's LAN address. Reserve it until you finish enrollment. The installer uses the route to that address to choose the hub’s LAN IP and interface for certificate setup. The recovery monitor follows the active default route, remembers the last uplink if DHCP drops, and uses the setup LAN as a fallback. It supports NetworkManager and systemd-networkd. New Google Device Access installations can skip media and vault provisioning. Existing Accfactory installations that need local video or recorder feeds can also run `bash /opt/starnest/scripts/install-media.sh` as root. Provision storage separately before enabling local recording.
 
 The runtime script installs Homebridge from its official signed Debian repository, checks the bundled Node.js major version, installs the pinned Google Nest SDM, Nest Accfactory and FFmpeg packages, verifies required codecs, and applies the reviewed camera-control policy. It can take several minutes. Do not interrupt it.
 
@@ -54,9 +59,9 @@ The certificate covers the installation-time hub IPv4 address and `starnest.loca
 
 ## Encrypted recording storage
 
-Local recording requires an encrypted recording volume; RTSP is separate. Provisioning requires a dedicated, independently saved 32-byte recovery key, `cryptsetup`, and at least 230 GB of available storage. The one-time provisioner currently handles an **empty** recording library only and stops rather than replacing existing recordings. It preallocates 220 GB, verifies the recovery key, and installs fail-closed startup. Do not run it until a separate secure copy of the recovery key is available and the volume capacity is suitable for your card. The automated key remains on the same card, so it does not protect against theft of the card.
+Local recording requires an encrypted recording volume. RTSP can operate independently. Install the optional storage tools with `sudo apt-get install cryptsetup e2fsprogs`. Provisioning requires a dedicated, independently saved 32-byte recovery key, `cryptsetup`, and free space for the chosen vault plus a 10 GB reserve on its backing filesystem. The one-time provisioner currently handles an **empty** recording library only and stops rather than replacing existing recordings. It preallocates the chosen size (10–220 GB, default 220 GB), verifies the recovery key, and installs fail-closed startup. Do not run it until a separate secure copy of the recovery key is available and the volume capacity is suitable for your drive. The automatic key stays on the system drive. Someone who takes both the key and the recording storage can recover the clips.
 
-A trusted administrator can stage the independently saved key in a root-only temporary file on the hub and run `sudo bash /opt/starnest/scripts/provision-recordings-vault.sh /path/to/staged-recovery-key`. After successful setup, securely transfer the LUKS header backup from `/var/lib/starnest-vault/header-backup.bin` to a separate protected location, verify it, and remove the temporary staged key. Never commit or share the key. Keep the recovery key and header backup separately from the hub. See [security and encryption boundaries](security.md).
+A trusted administrator can stage the independently saved key in a root-only temporary file on the hub and run `sudo bash /opt/starnest/scripts/provision-recordings-vault.sh /path/to/staged-recovery-key`. For a smaller vault, add the size in GB as a second argument, for example `sudo bash /opt/starnest/scripts/provision-recordings-vault.sh /path/to/staged-recovery-key 20`. This example needs 30 GB free at provisioning. Set the portal clip budget below the vault size to allow for the 5 GB recording reserve and filesystem overhead. After successful setup, securely transfer the LUKS header backup from `/var/lib/starnest-vault/header-backup.bin` to a separate protected location, verify it, and remove the temporary staged key. Never commit or share the key. Keep the recovery key and header backup separately from the hub. See [security and encryption boundaries](security.md).
 
 ## Connect Google Device Access
 
@@ -88,7 +93,7 @@ Sign in once as the local owner to manage the hub and access recordings. Optiona
 
 ## Recording and RTSP
 
-The optional media installer checks the official ARMv7 MediaMTX archive, installs a separate unprivileged recorder service, and adds the reviewed shared-output camera hook. It restarts Homebridge and the portal once. Both recording and RTSP remain off until enabled in settings. See [recording operation](recording.md) for storage, category, and performance limits.
+The optional media installer selects the official MediaMTX archive for the installed userspace and verifies its pinned SHA-256 digest, installs a separate unprivileged recorder service, and adds the reviewed shared-output camera hook. It restarts Homebridge and the portal once. Both recording and RTSP remain off until enabled in settings. See [recording operation](recording.md) for storage, category, and performance limits.
 
 ## Runtime paths
 

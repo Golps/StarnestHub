@@ -1,10 +1,10 @@
 # Starnest Community Edition
 
-Bring supported Google Nest cameras, doorbells and thermostats into Apple Home using a dedicated, Ethernet-connected hub. Starnest packages Homebridge, a local administration portal, and appliance services for an Orange Pi Zero H3. Each household owns its Google connection and Apple Home pairing.
+Bring supported Google Nest cameras, doorbells and thermostats into Apple Home on a Raspberry Pi, Orange Pi, or compatible Debian-based Linux computer. Starnest runs Homebridge and a local administration portal on your home network. Each household owns its Google connection and Apple Home pairing.
 
-[Install on a hub](docs/installation.md) · [Connect Google](docs/installation.md#connect-google-device-access) · [Device support](#supported-devices) · [Verify a download](docs/installation.md#verify-updates)
+[Check your hardware](#hardware-and-operating-system) · [Install on a hub](docs/installation.md) · [Connect Google](docs/installation.md#connect-google-device-access) · [Device support](#supported-devices) · [Verify a download](docs/installation.md#verify-updates)
 
-![Starnest dashboard showing a wired Nest Doorbell, Nest Cam with floodlight, and fourth-generation Nest Learning Thermostat beside their Apple Home switches](docs/assets/dashboard.png)
+![Starnest dashboard showing a wired Nest Doorbell, Nest Cam with floodlight, and fourth-generation Nest Learning Thermostat beside their Apple Home switches](https://raw.githubusercontent.com/Golps/Starnest-Community/main/docs/assets/dashboard.png)
 
 ## Why Starnest exists
 
@@ -12,7 +12,7 @@ Starling Home Hub showed how well a dedicated bridge could fit into a home: pair
 
 Starnest gives a self-hoster control over the software on the card. You can inspect the recovery rules after an outage, verify the signature before an upgrade, and administer the hub locally with a passkey. The trade-off is setup and maintenance: you install Linux, configure Google's project and permissions, and keep your own recovery credentials. End-to-end reliability and camera response time have not been benchmarked against Starling.
 
-**Community release 0.6.4.** This edition includes the guided Google Device Access setup and model-specific product thumbnails. Isolated tests exercise account setup, device discovery, Pub/Sub events, and WebRTC with synthetic devices. Physical camera playback and motion-triggered HomeKit Secure Video still require validation on a household installation. [Download the signed appliance bundle](release/starnest.tar.gz) · [Verify it before installing](docs/installation.md#verify-updates)
+**Community release 0.7.0.** This release selects native runtime and recorder packages for ARMv7, ARM64 and x86-64 Linux and discovers the LAN interface during setup. Isolated tests exercise account setup, device discovery, Pub/Sub events, and WebRTC with synthetic devices. Physical camera playback and motion-triggered HomeKit Secure Video still require validation on a household installation. [Download the signed appliance bundle](release/starnest.tar.gz) · [Verify it before installing](docs/installation.md#verify-updates)
 
 ## Choose your starting point
 
@@ -21,7 +21,7 @@ Starnest gives a self-hoster control over the software on the card. You can insp
 | New household, supported board | Follow the [first installation](docs/installation.md#install-the-current-bundle), link Google Device Access, then pair the bridge in Apple Home. |
 | Existing Starnest hub with a working Nest connection | Use the [update instructions](docs/installation.md#verify-updates). Keep the original account and pairing state. |
 | Looking for local recording or an NVR feed | Check the integration table below before buying hardware or registering with Google. |
-| Different board, 64-bit Linux, or a development computer | You can run the source tests on a development machine. The appliance installer targets ARMv7 Orange Pi Zero hardware. |
+| Repurposing a Pi or a mini PC | Check the CPU and OS in the [hardware table](#hardware-and-operating-system), then follow the same installation steps. |
 | Want to contribute | Start with [development and verification](#develop-and-verify). Use synthetic devices and scrub diagnostics before sharing them. |
 
 | Capability | New Google Device Access setup | Existing Accfactory connection |
@@ -31,6 +31,22 @@ Starnest gives a self-hoster control over the software on the card. You can insp
 | Camera live view and Secure Video | Model, event delivery and Apple Home configuration determine availability | Uses the existing camera integration and Apple Home configuration |
 | Local recordings and RTSPS feeds | Unavailable on this integration | Optional encrypted storage, activity filters, playback and recorder feeds |
 | Local administration | Owner passkeys, recovery and bridge status | Same |
+
+## Hardware and operating system
+
+For a new Raspberry Pi installation, choose **Raspberry Pi OS Lite (64-bit)** when Raspberry Pi Imager offers it for your model. Boot the OS, connect the Pi to your home network, then install Starnest. Ethernet and Wi-Fi require local IPv4 connectivity and multicast access for Apple Home discovery.
+
+| Hardware | Starnest installation target |
+|---|---|
+| Pi Zero 2 W, Pi 3, 4 and 5 families, Pi 400/500 series, Compute Module 3/4/5 families | ARM64 Linux. Compatible boards can also use a 32-bit ARMv7 userspace. |
+| Pi 2 Model B | ARMv7 Raspberry Pi OS Lite across revisions. |
+| Orange Pi Zero H3 and compatible ARM boards | A board-specific Debian or Armbian image with ARMv7 hard-float or ARM64 userspace and systemd. The H3 was the original appliance. |
+| 64-bit Intel or AMD mini PC | Debian or Ubuntu Server with amd64 userspace and systemd. |
+| Pi 1, original Pi Zero/Zero W/WH, original Compute Module | ARMv6, which the required Homebridge and camera binaries do not support. Pico boards are microcontrollers and cannot run this Linux appliance. |
+
+Starnest installs onto the running OS. Use microSD, USB storage, eMMC or NVMe as supported by your board and its boot firmware. Only optional local recording needs a recording vault. Package selection and recording binaries were checked for all three targets. Physical Raspberry Pi installs and Apple Home pairing on those models still need field verification. [Raspberry Pi OS and Imager](https://www.raspberrypi.com/documentation/computers/os.html) · [Homebridge package architectures](https://github.com/homebridge/homebridge-apt-pkg)
+
+From a source checkout on the target machine, run `python3 scripts/check-platform.py` to check the installer target. It requires no administrator privileges and makes no changes.
 
 ## Supported devices
 
@@ -57,13 +73,13 @@ The Device Access plugin uses Google motion events to trigger Apple Home recordi
 ## Get started
 
 1. Boot an appropriate Linux image on the supported board and configure local SSH access.
-2. Install the pinned Homebridge runtime and the Starnest portal.
+2. Install the Homebridge runtime and the Starnest portal.
 3. Open the hub’s local HTTPS address and set up an owner passkey.
 4. Choose **Connect account** and follow the Google Device Access steps below.
 5. Pair in Apple Home using the QR code or setup code.
 6. Manage the devices shared with your hub in [Google Partner Connections](https://nestservices.google.com/partnerconnections). Restart the bridge after changing the device selection.
 
-Read the [installation guide](docs/installation.md) before running installers. The current hardware target is an Orange Pi Zero-class Allwinner H3 board with 512 MB RAM, Ethernet, and an ARMv7 operating system. This is a software project, not a universal flashable firmware image.
+The [installation guide](docs/installation.md) includes OS selection, a read-only platform check and commands for a fresh hub.
 
 ### Google account connection
 
@@ -92,13 +108,13 @@ One owner sign-in unlocks both administration and recordings. iCloud, Google, an
 
 The Accfactory camera policy uses shared requests for simultaneous snapshots, up to 500 ms of reuse, a 4 MiB image-cache limit, and cancellation at the existing seven-second deadline. Failed snapshots can retry immediately; late results cannot replace newer images. Nothing is written to disk or sent to a separate image service.
 
-Live-view H.264 input inspection is bounded to 128 KiB and one second. On the target board, a synthetic video-only startup test produced its first output in 1.2 seconds versus 3.3 seconds with the previous defaults. This is a pipeline measurement, not an end-to-end Apple Home guarantee. HKSV recording, audio encoding, pre-roll and reconnect logic remain unchanged. Apple controls when its Home app requests thumbnails; Google and camera wake-up still affect freshness.
+Live-view H.264 input inspection is bounded to 128 KiB and one second. On the original Orange Pi Zero H3, a synthetic video-only startup test produced its first output in 1.2 seconds versus 3.3 seconds with the previous defaults. This is a pipeline measurement, not an end-to-end Apple Home guarantee. HKSV recording, audio encoding, pre-roll and reconnect logic remain unchanged. Apple controls when its Home app requests thumbnails; Google and camera wake-up still affect freshness.
 
 Both camera policies validate the pinned source and preserve originals on the appliance. Reinstallers reapply them together. See [performance verification](docs/performance.md).
 
 ## Local recording and RTSP
 
-Open **Settings → Recording & RTSP settings**. Both feature masters are off initially. Choose cameras, recording mode, and activity categories, then save. **Automatically overwrite oldest clips** starts on; turning it off preserves existing clips and pauses recording when space runs low. The default video budget is 220 GB. A preallocated vault reserves 220 GB on the card; filesystem overhead and a 5 GB free-space buffer inside the vault reduce usable clip capacity.
+Open **Settings → Recording & RTSP settings**. Both feature masters are off initially. Choose cameras, recording mode, and activity categories, then save. **Automatically overwrite oldest clips** starts on; turning it off preserves existing clips and pauses recording when space runs low. The default video budget is 220 GB. Vaults reserve 10–220 GB at provisioning (default 220 GB); filesystem overhead and a 5 GB free-space buffer inside the vault reduce usable clip capacity.
 
 Video remains H.264 without another video encoding pass; supported audio becomes AAC. Selected activity uses a short memory buffer before saving an event clip. Up-to-eight-second silent MP4 previews make events easy to scan without changing the original recording. Only visible previews play, at most two at once; reduced-motion preferences are respected.
 
@@ -112,9 +128,9 @@ Recording uses the existing Nest camera connection and still needs internet acce
 
 | Component | Version |
 |---|---|
-| Starnest source and bundle | **0.6.4** |
+| Starnest source and bundle | **0.7.0** |
 | Google Nest SDM for Homebridge | **1.1.25-starnest.1** |
-| Appliance Node.js | **22** |
+| Homebridge’s bundled Node.js | **22** on ARMv7; **22, 24 or 26** on ARM64 and amd64 |
 | Nest Accfactory | **0.4.4** |
 | FFmpeg for Homebridge | **2.2.2** |
 | MediaMTX | **1.21.3** |
@@ -131,6 +147,7 @@ Requires Node.js 22 or newer, Python 3, and OpenSSL. The portal uses Node’s bu
 npm test
 npm run test:policy
 npm run test:runtime
+python3 tests/platform-compatibility.py
 python3 tests/connectivity.py
 python3 tests/recovery-cli.py
 python3 tests/release-inputs.py
@@ -161,7 +178,7 @@ Credentials, private access material, temporary previews, and superseded builds 
 
 The hub runs the installed services from its local storage, including after a reboot. GitHub hosts source and installation downloads. Normal operation has no dependency on a Starnest GitHub repository. Nest device communication requires Google’s services.
 
-The portal and Apple Home pairing details are local. Nest camera streams and events still depend on Google and internet connectivity. A passkey protects owner actions even when guests can see the overview. Recording storage can unlock unattended after a reboot. Anyone who takes both the microSD card and its on-card unlock key can recover the recordings. [Security and recovery](docs/security.md)
+The portal and Apple Home pairing details are local. Nest camera streams and events still depend on Google and internet connectivity. A passkey protects owner actions even when guests can see the overview. Recording storage can unlock unattended after a reboot. Anyone who takes both the recording storage and the hub’s automatic unlock key can recover the recordings. [Security and recovery](docs/security.md)
 
 Removing and re-adding a camera may require choosing its room and recording settings again in Apple Home. Keep a private backup of pairing data before changing the installation. [Installation and upgrades](docs/installation.md#verify-updates)
 

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Classify appliance connectivity and make bounded, layer-specific repairs."""
+import argparse
 import ipaddress
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import subprocess
 import time
@@ -12,7 +14,7 @@ import urllib.request
 
 STATE = Path('/run/starnest-connectivity/status.json')
 LOG = Path('/var/lib/homebridge/homebridge.log')
-INTERFACE = 'end0'
+LAN_CONFIG = Path('/etc/starnest/lan-interface')
 GOOGLE = 'accounts.google.com'
 
 
@@ -49,16 +51,63 @@ def auth_events(path, cursor):
         return [inode, end - len(data) + complete], events
 
 
-def network():
-    if Path('/sys/class/net', INTERFACE, 'carrier').read_text().strip() != '1':
-        return 'ethernet-unplugged'
-    code, raw = run('ip', '-j', '-4', 'route', 'show', 'default', 'dev', INTERFACE)
+def interface_name(name):
+    if not isinstance(name, str) or name == 'lo' or not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}', name):
+        raise ValueError('Expected a LAN interface name')
+    return name
+
+
+def setup_route(address):
+    peer = ipaddress.IPv4Address(address)
+    if peer.is_loopback or peer.is_unspecified or peer.is_multicast:
+        raise ValueError('Enter the IPv4 LAN address of the setup computer')
+    code, raw = run('ip', '-j', '-4', 'route', 'get', str(peer))
+    routes = json.loads(raw or '[]')
+    if code or not routes:
+        raise ValueError('No IPv4 route to the setup computer')
+    route = routes[0]
+    source = ipaddress.IPv4Address(route['prefsrc'])
+    device = route['dev']
+    if device == 'lo':  # A browser on the hub can use its own LAN address.
+        code, raw = run('ip', '-j', '-4', 'addr', 'show', 'scope', 'global')
+        device = next((item['ifname'] for item in json.loads(raw or '[]')
+                       if any(a.get('local') == str(source) for a in item['addr_info'])), None)
+    return interface_name(device), str(source)
+
+
+def monitored_interface(previous):
+    # A computer can be administered on Ethernet while using Wi-Fi as its
+    # default uplink. Repair the uplink that actually lost its Internet route.
+    code, raw = run('ip', '-j', '-4', 'route', 'show', 'default')
+    if not code:
+        routes = sorted(json.loads(raw or '[]'), key=lambda row: row.get('metric', 0))
+        for route in routes:
+            if route.get('dev') and route['dev'] != 'lo':
+                return interface_name(route['dev'])
+    if previous:
+        return interface_name(previous)
+    try:
+        return interface_name(LAN_CONFIG.read_text().strip())
+    except FileNotFoundError:
+        return None
+
+
+def network(interface):
+    if not interface:
+        return 'no-interface'
+    try:
+        carrier = Path('/sys/class/net', interface, 'carrier').read_text().strip()
+    except OSError:
+        return 'link-unavailable'
+    if carrier != '1':
+        return 'link-down'
+    code, raw = run('ip', '-j', '-4', 'route', 'show', 'default', 'dev', interface)
     if code:
         return 'probe-unavailable'
     routes = json.loads(raw)
     if not routes:
         return 'no-route'
-    gateway = str(ipaddress.IPv4Address(routes[0]['gateway']))
+    gateway = routes[0].get('gateway')
     dns_ok = run('getent', 'ahostsv4', GOOGLE)[0] == 0
     if dns_ok:
         rc, response = run('curl', '--ipv4', '--noproxy', '*', '--silent', '--max-time', '5',
@@ -66,8 +115,8 @@ def network():
         if rc == 0 and response[:1] in ('2', '3'):
             return 'online'
     # A router can ignore ICMP. Only blame the LAN if neighbour discovery also fails.
-    if run('ping', '-n', '-I', INTERFACE, '-c', '1', '-W', '1', gateway)[0]:
-        _, neighbors = run('ip', '-j', 'neigh', 'show', 'to', gateway, 'dev', INTERFACE)
+    if gateway and run('ping', '-n', '-I', interface, '-c', '1', '-W', '1', gateway)[0]:
+        _, neighbors = run('ip', '-j', 'neigh', 'show', 'to', gateway, 'dev', interface)
         if any({'FAILED', 'INCOMPLETE'} & set(entry.get('state', [])) for entry in json.loads(neighbors or '[]')):
             return 'gateway-unreachable'
     return 'google-unreachable' if dns_ok else 'dns-unavailable'
@@ -132,15 +181,22 @@ def decide(state, condition, events, now):
     return action
 
 
-def repair(action):
+def repair(action, interface):
     if action == 'renew-network':
-        code, _ = run('networkctl', 'reconfigure', INTERFACE)
+        # NetworkManager is the default on current Raspberry Pi OS; use the
+        # active profile so its Wi-Fi credentials and static settings survive.
+        code, profile = run('nmcli', '-g', 'GENERAL.CON-UUID', 'device', 'show', interface)
+        if not code and re.fullmatch(r'[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', profile):
+            return run('nmcli', '--wait', '0', 'connection', 'up', 'uuid', profile, 'ifname', interface)[0]
+        code, _ = run('networkctl', 'reconfigure', interface)
         if code == 0:
-            code, _ = run('networkctl', 'renew', INTERFACE)
+            code, _ = run('networkctl', 'renew', interface)
         return code
     if action == 'reset-resolver':
         code, _ = run('resolvectl', 'flush-caches')
-        return code or run('resolvectl', 'reset-server-features')[0]
+        if code:
+            return run('nmcli', 'general', 'reload', 'dns-full')[0]
+        return run('resolvectl', 'reset-server-features')[0]
     command = 'start' if action == 'start-bridge' else 'restart'
     return run('systemctl', '--no-block', command, 'homebridge.service')[0]
 
@@ -159,7 +215,9 @@ def main():
         state['cursor'], events = auth_events(LOG, state.get('cursor'))
     except (OSError, ValueError):
         pass
-    condition = network()
+    interface = monitored_interface(state.get('interface'))
+    state['interface'] = interface
+    condition = network(interface)
     if condition == 'online':
         condition = bridge()
     action = decide(state, condition, events, int(time.monotonic()))
@@ -167,11 +225,20 @@ def main():
     if previous != state['condition']:
         print('Connectivity:', state['condition'], flush=True)
     if action:
-        code = repair(action)
+        code = repair(action, interface)
         print('Recovery:', action, 'requested' if code == 0 else 'command failed', flush=True)
         state['last_action'] = {'action': action, 'accepted': code == 0}
         save(state)
 
 
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--setup-route', metavar='ADMIN_IPV4')
+    args = parser.parse_args()
+    if args.setup_route:
+        try:
+            print(*setup_route(args.setup_route))
+        except (ValueError, KeyError, OSError) as err:
+            parser.exit(1, f'Cannot select the setup LAN: {err}\n')
+    else:
+        main()

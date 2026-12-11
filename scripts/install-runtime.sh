@@ -2,16 +2,11 @@
 # Run on the target Linux appliance as root. No account secrets are embedded.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
-if [[ $(id -u) != 0 || $(uname -s) != Linux || $(dpkg --print-architecture) != armhf ]]; then
-  echo 'Run as root on the approved ARMv7 Linux appliance.' >&2
-  exit 1
-fi
-if ! tr '\0' '\n' < /proc/device-tree/compatible | grep -Fx 'xunlong,orangepi-zero' >/dev/null; then
-  echo 'Unexpected board; inspect before installing.' >&2
-  exit 1
-fi
+[[ $EUID == 0 ]] || { echo 'Run the runtime installer as root.' >&2; exit 1; }
+scripts=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+target=$(python3 "$scripts/check-platform.py" --media-target)
 apt-get update
-apt-get install -y ca-certificates curl gpg
+apt-get install -y ca-certificates curl gpg openssl iproute2 iputils-ping
 install -d -m 755 /usr/share/keyrings
 key_tmp=$(mktemp)
 trap 'rm -f "$key_tmp"' EXIT
@@ -21,10 +16,11 @@ printf '%s\n' 'deb [signed-by=/usr/share/keyrings/homebridge.gpg] https://repo.h
 apt-get update
 apt-get install -y homebridge
 node=/opt/homebridge/bin/node
-if [[ $($node -p 'process.versions.node.split(".")[0]') != 22 ]]; then
-  echo 'Expected supported Node.js 22 on ARMv7; stop before plugin installation.' >&2
-  exit 1
-fi
+runtime=$("$node" -p 'process.arch + ":" + process.versions.node.split(".")[0]')
+case "$target/$runtime" in
+  linux_armv7/arm:22|linux_arm64/arm64:22|linux_arm64/arm64:24|linux_arm64/arm64:26|linux_amd64/x64:22|linux_amd64/x64:24|linux_amd64/x64:26) ;;
+  *) echo "Unsupported Homebridge Node.js architecture/version for $target: $runtime" >&2; exit 1 ;;
+esac
 runuser -u homebridge -- env PATH=/opt/homebridge/bin:/usr/local/bin:/usr/bin:/bin \
   bash "$(dirname -- "${BASH_SOURCE[0]}")/install-plugins.sh" /var/lib/homebridge
 ffmpeg=/var/lib/homebridge/node_modules/ffmpeg-for-homebridge/ffmpeg

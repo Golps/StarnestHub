@@ -1,12 +1,13 @@
 #!/bin/bash
 # Installs the reviewed optional recording service; both feature masters default off.
 set -euo pipefail
-[[ $(id -u) == 0 && $(uname -s) == Linux && $(dpkg --print-architecture) == armhf ]] || { echo 'Run on the Linux hub as root.' >&2; exit 1; }
+[[ $EUID == 0 ]] || { echo 'Run the media installer as root.' >&2; exit 1; }
 cd /opt/starnest
-/usr/bin/python3 - <<'PY'
-import json,hashlib,urllib.request,tarfile,io,os
+target=$(/usr/bin/python3 scripts/check-platform.py --media-target)
+/usr/bin/python3 - "$target" <<'PY'
+import json,hashlib,urllib.request,tarfile,io,os,sys
 from pathlib import Path
-info=json.loads(Path('runtime/media-dependency.json').read_text());asset=info['assets']['linux_armv7']
+info=json.loads(Path('runtime/media-dependency.json').read_text());asset=info['assets'][sys.argv[1]]
 url=info['source']+'/releases/download/v'+info['version']+'/'+asset['file']
 data=urllib.request.urlopen(url,timeout=90).read()
 if hashlib.sha256(data).hexdigest()!=asset['sha256']:raise SystemExit('RTSP dependency checksum mismatch')
