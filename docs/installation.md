@@ -22,16 +22,14 @@ On your setup computer, open a terminal and replace `YOUR_USER` with the usernam
 curl -fLO https://starnesthub.pages.dev/pi && sh pi
 ```
 
-The short link serves a launcher pinned to the newest verified stable release. The Pi needs internet access, Python 3, curl, OpenSSL 3 and sudo. The command saves the launcher as `pi`, checks the embedded installer’s SHA-256 before it requests sudo, and verifies the release checksum and Ed25519 signature before extraction. Keep the file to resume that version with `sh pi`. [Inspect the installer](../scripts/install.py) or [verify the bundle independently](../README.md#download-and-verify).
-
-**How a release reaches the short link.** Publish a stable GitHub release with a numeric `MAJOR.MINOR.PATCH` tag and the three assets `starnest.tar.gz`, `starnest.sha256` and `starnest.sig`. Keep published release assets available for pinned installations. Every five minutes the release checker downloads new candidates. It checks each archive against the checksum file, verifies its Ed25519 signature with the project's pinned public key and reads the version from the signed archive. Only a verified, higher version can replace the current selection. Drafts and prereleases are skipped. Missing assets, signature failures and GitHub outages leave the last verified selection in place. Publication to this channel affects fresh installs. Existing hubs use the [update procedure](#verify-updates).
+This installs the signed 0.7.1 release. It needs internet access, Python 3, curl, OpenSSL 3 and sudo privileges on the Pi. The project controls the short link. It redirects over HTTPS to a specific version of the launcher in the public GitHub repository. The command saves it as `pi` in the current folder and runs it after the download succeeds. To install directly from GitHub, use the pinned command below. The launcher fetches an immutable revision of the Python installer and checks its SHA-256 before it can request sudo. The installer verifies the pinned bundle digest and the Ed25519 signature before extraction. You can also [inspect the installer](../scripts/install.py) or [verify the release with an independently trusted key](../README.md#download-and-verify).
 
 Over direct IPv4 SSH, the installer uses the setup computer’s address for first enrollment. From a keyboard attached to the Pi it asks for the IPv4 address of the computer that will open the portal. Find that address in the computer’s network settings or the router’s device list. If you’ll open the browser on the Pi itself, enter the Pi’s LAN IPv4 address.
 
-Expect a sudo prompt if required, a verified-bundle message, then the portal address and certificate fingerprint. Keep that terminal output visible and continue to [First connection](#first-connection). The first install can take several minutes. If a step fails, resolve the reported error and run `sh pi` on the Pi from the same setup computer. Existing Homebridge or Starnest systems use the [update guide](#verify-updates).
+Expect a sudo prompt if required, a verified-bundle message, then the portal address and certificate fingerprint. Keep that terminal output visible and continue to [First connection](#first-connection). The first install can take several minutes. If a step fails, resolve the reported error and rerun the same command from the same setup computer. Existing Homebridge or Starnest systems use the [update guide](#verify-updates).
 
 <details>
-<summary>Install the original 0.7.1 release directly from GitHub</summary>
+<summary>Use the pinned command to verify the first download locally</summary>
 
 Run this on the Pi to check the Python installer directly against the digest in these instructions:
 
