@@ -2,7 +2,7 @@
 
 Bring supported Google Nest cameras, doorbells and thermostats into Apple Home on a Raspberry Pi, Orange Pi, or compatible Debian-based Linux computer. Starnest runs Homebridge and a local administration portal on your home network. Each household owns its Google connection and Apple Home pairing.
 
-[Check your hardware](#hardware-and-operating-system) · [Install on a hub](docs/installation.md) · [Connect Google](docs/installation.md#connect-google-device-access) · [Device support](#supported-devices) · [Download and verify](#download-and-verify)
+[Check your hardware](#hardware-and-operating-system) · [Set up a fresh Raspberry Pi](docs/installation.md#before-installing) · [Connect Google](docs/installation.md#connect-google-device-access) · [Device support](#supported-devices) · [Download and verify](#download-and-verify)
 
 ![Starnest dashboard showing a wired Nest Doorbell, Nest Cam with floodlight, and fourth-generation Nest Learning Thermostat beside their Apple Home switches](https://raw.githubusercontent.com/Golps/StarnestHub/main/docs/assets/dashboard.png)
 
@@ -29,19 +29,19 @@ Download all three files from the latest GitHub release into the same folder. Ke
 
 A match prints `starnest.tar.gz: OK`.
 
-**2. Verify who signed it.** Use Node.js 22 or newer. For a first installation, obtain a trusted copy of the [verifier](scripts/verify-release.mjs) and confirm the [release public key](security/release-signing.pub) through an independent trusted channel. Place them in the download folder as `verify-release.mjs` and `trusted-release-signing.pub`. For an upgrade, use the [verifier and key already installed on the hub](docs/installation.md#verify-updates).
+**2. Verify who signed it.** Run `node --version` on the setup computer. If it is missing or older than version 22, install [Node.js LTS](https://nodejs.org/en/download) there. For a first installation, obtain a trusted copy of the [verifier](scripts/verify-release.mjs) and confirm the [release public key](security/release-signing.pub) through an independent trusted channel. On each GitHub file page, use **Download raw file** to save the file. Place the verified copies in the download folder as `verify-release.mjs` and `trusted-release-signing.pub`. For an upgrade, use the [verifier and key already installed on the hub](docs/installation.md#verify-updates).
 
 ```sh
 node verify-release.mjs starnest.tar.gz starnest.sig trusted-release-signing.pub
 ```
 
-A valid signature prints `Release signature verified against the trusted key.` Continue with [installation](docs/installation.md#install-the-current-bundle) only after both checks pass.
+A valid signature prints `Release signature verified against the trusted key.` Continue with [Pi imaging and installation](docs/installation.md#before-installing) only after both checks pass.
 
 ## Choose your starting point
 
 | Your situation | Where to start |
 |---|---|
-| New household, supported board | Follow the [first installation](docs/installation.md#install-the-current-bundle), link Google Device Access, then pair the bridge in Apple Home. |
+| New household, supported board | Follow the [fresh Pi walkthrough](docs/installation.md#before-installing), link Google Device Access, then pair the bridge in Apple Home. |
 | Existing Starnest hub with a working Nest connection | Use the [update instructions](docs/installation.md#verify-updates). Keep the original account and pairing state. |
 | Looking for local recording or an NVR feed | Check the integration table below before buying hardware or registering with Google. |
 | Repurposing a Pi or a mini PC | Check the CPU and OS in the [hardware table](#hardware-and-operating-system), then follow the same installation steps. |

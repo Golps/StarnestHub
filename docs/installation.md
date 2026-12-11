@@ -2,48 +2,56 @@
 
 ## Before installing
 
-Choose a dedicated computer with a local IPv4 connection and a supported Debian-family OS running systemd and Python 3. The [hardware table](../README.md#hardware-and-operating-system) lists the CPU and userspace combinations.
+This walkthrough uses a new Raspberry Pi, a setup computer with a terminal, and an iPhone or iPad for Apple Home. You need internet access, a supported Nest device already working in Google Home, and the personal Google account that manages that home. Connect all three local devices to the same home LAN. Use an Apple Home owner account or a resident account with permission to add accessories. Existing Starnest owners should follow [Verify updates](#verify-updates).
 
-- **Raspberry Pi.** In Raspberry Pi Imager select your board, then Raspberry Pi OS Lite. Prefer 64-bit on the Zero 2 W and newer 64-bit models. Pi 2 can use 32-bit Lite. Homebridge currently limits 32-bit ARM to Node 22 and plans to end that package line in spring 2027. [Raspberry Pi OS](https://www.raspberrypi.com/documentation/computers/os.html) · [Homebridge package policy](https://github.com/homebridge/homebridge-apt-pkg)
-- **Orange Pi or another ARM board.** Use a Debian or Debian-based Armbian image for that board. The original Orange Pi Zero H3 uses a 32-bit image. Keep any original Starling card separate. [Orange Pi Zero images](https://armbian.com/boards/orangepizero)
-- **Intel or AMD mini PC.** Install current 64-bit Debian or Ubuntu Server. The same application bundle selects the x86-64 binaries.
+[Install on the Pi](#install-the-current-bundle) · [Trust the portal and enroll a passkey](#first-connection) · [Connect Google](#connect-google-device-access) · [Pair in Apple Home](#pair-and-select-devices)
 
-Write the OS to a spare drive and verify the write before booting. Imaging erases the selected drive. Use boot media supported by the board and its firmware. Configure SSH and Ethernet or Wi-Fi, boot, and reserve the hub’s LAN address in your router. Apple Home discovery requires local multicast. Guest/client isolation can prevent discovery.
+1. **Download Starnest on the setup computer.** Follow [Download and verify](../README.md#download-and-verify) for the three GitHub release files and both verification commands. Keep the verified archive, checksum and independently trusted public key together. The archive is installed *after* Raspberry Pi OS boots.
+2. **Image a spare card.** In Raspberry Pi Imager, select your Pi model, **Raspberry Pi OS Lite (64-bit)** for a Zero 2 W or newer 64-bit board, or **Lite (32-bit)** for an ARMv7 Pi 2. Check the [hardware table](../README.md#hardware-and-operating-system) for other models, including the unsupported original Pi Zero. Choose the spare card as the destination. Writing the OS erases it.
+3. **Customize the OS before writing.** Set a recognizable hostname such as `nestpi`, choose a username and authentication method, and enable SSH. If using Wi-Fi, enter your home network details and country. Ethernet users can plug the Pi directly into the router. Let Imager finish verification, eject the card, insert it into the unpowered Pi and power it on. [Raspberry Pi Imager and headless setup](https://www.raspberrypi.com/documentation/computers/getting-started.html)
+4. **Find the Pi.** In your router’s connected-device list, look for the hostname you chose. Note its LAN IPv4 address and reserve it in DHCP so the portal keeps the same address. Keep the setup computer on that LAN for both SSH and the first browser sign-in.
+
+For an Orange Pi, choose a Debian-based image built for that specific board. For a 64-bit Intel or AMD machine, install Debian or Ubuntu Server. Once Linux is running with systemd, Python 3, and SSH, the remaining installation steps are the same. [Orange Pi Zero images](https://armbian.com/boards/orangepizero)
 
 ## Install the current bundle
 
-Obtain the source from the [Starnest repository](https://github.com/Golps/Starnest-Community). Select the reviewed revision under **Code → Download ZIP**, or clone it with `git clone https://github.com/Golps/Starnest-Community.git`. Check the version in `release/release.json` at that revision.
-
-The appliance download is an application bundle for an existing Linux system. In a checkout of the intended revision, the bundle, checksum and signature are under `release/`. For a first install, obtain the verification script and Ed25519 public key through a separately trusted channel. On a trusted computer with Node.js 22 or newer, verify the bundle before transferring it:
+**On the setup computer**, open a terminal in the folder where the release passed verification. These commands use a macOS or Linux shell. Replace `YOUR_USER` with the username you chose in Imager and `PI_IPV4` with the Pi address from your router. Keep this terminal open so you can reuse `$PI` later.
 
 ```sh
-node scripts/verify-release.mjs release/starnest.tar.gz release/starnest.sig /path/to/trusted-release-signing.pub
+PI='YOUR_USER@PI_IPV4'
+ssh -4 "$PI" 'install -d -m 700 "$HOME/starnest-install"' &&
+scp starnest.tar.gz starnest.sha256 trusted-release-signing.pub "${PI}:starnest-install/" &&
+ssh -4 "$PI"
 ```
 
-Copy the verified archive, its signature, the trusted public key and verifier to a private staging directory on the hub via authenticated SSH. On an initial install, compare the transferred archive's SHA-256 with the verified copy on your computer. On a Mac use `shasum -a 256`; on Linux use `sha256sum`. Check hardware and networking before installing:
+On the first SSH connection, check the fingerprint on the prompt. With a keyboard and display attached to the Pi, you can compare it with the matching key shown by `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` for an ED25519 prompt. If SSH refuses the connection, check the router entry, SSH setting and username before continuing. Once logged in, the prompt shows the Pi’s hostname.
+
+**In the Pi’s SSH shell**, run the following block. It stops on the first failure. `SSH_CONNECTION` supplies the setup computer’s address from this direct IPv4 session. This is the computer allowed to enroll the first owner. Use its browser for the next step.
 
 ```sh
-uname -m
-dpkg --print-architecture
-ip -brief -4 addr
+(
+  set -eu
+  cd "$HOME/starnest-install"
+  sha256sum -c starnest.sha256
+  ADMIN_IP=${SSH_CONNECTION%% *}
+  python3 -c 'import ipaddress,sys; ip=ipaddress.IPv4Address(sys.argv[1]); sys.exit(ip.is_loopback or ip.is_unspecified)' "$ADMIN_IP" ||
+    { echo 'Reconnect directly from the setup computer using IPv4 SSH.' >&2; exit 1; }
+  printf 'Setup computer: %s\n' "$ADMIN_IP"
+  sudo install -d -m 0755 /opt/starnest /etc/starnest
+  sudo install -m 0644 trusted-release-signing.pub /etc/starnest/release-signing.pub
+  sudo tar -xzf starnest.tar.gz -C /opt/starnest
+  python3 /opt/starnest/scripts/check-platform.py
+  sudo bash /opt/starnest/scripts/install-runtime.sh
+  sudo bash /opt/starnest/scripts/install-portal.sh "$ADMIN_IP"
+  sudo bash /opt/starnest/scripts/install-video-security.sh
+  for unit in homebridge starnest-portal avahi-daemon; do
+    printf '%s: ' "$unit"
+    systemctl is-active "$unit"
+  done
+)
 ```
 
-Use the dpkg architecture for package selection. A 64-bit kernel can run a 32-bit Raspberry Pi OS and needs ARMv7 packages in that configuration. The read-only check below verifies the OS, init system, CPU and package architecture. A fresh install configures shared system services and briefly restarts Homebridge. For an existing hub, follow [Verify updates](#verify-updates).
-
-From the private staging directory on a **new hub**, use a root shell:
-
-```sh
-install -d -m 0755 /opt/starnest /etc/starnest
-install -m 0644 trusted-release-signing.pub /etc/starnest/release-signing.pub
-tar -xzf starnest.tar.gz -C /opt/starnest
-python3 /opt/starnest/scripts/check-platform.py
-read -r -p "IPv4 address of the computer that will open the setup portal: " ADMIN_IP
-bash /opt/starnest/scripts/install-runtime.sh
-bash /opt/starnest/scripts/install-portal.sh "$ADMIN_IP"
-bash /opt/starnest/scripts/install-video-security.sh
-```
-
-`ADMIN_IP` is your setup computer's LAN address. Reserve it until you finish enrollment. The installer uses the route to that address to choose the hub’s LAN IP and interface for certificate setup. The recovery monitor follows the active default route, remembers the last uplink if DHCP drops, and uses the setup LAN as a fallback. It supports NetworkManager and systemd-networkd. New Google Device Access installations can skip media and vault provisioning. Existing Accfactory installations that need local video or recorder feeds can also run `bash /opt/starnest/scripts/install-media.sh` as root. Provision storage separately before enabling local recording.
+Expect `starnest.tar.gz: OK`, a compatible platform result, and `active` for each of the three services. If a command fails, resolve that error before proceeding. A new Google Device Access installation needs only these three installers. Continue to [First connection](#first-connection).
 
 The runtime script installs Homebridge from its official signed Debian repository, checks the bundled Node.js major version, installs the pinned Google Nest SDM, Nest Accfactory and FFmpeg packages, verifies required codecs, and applies the reviewed camera-control policy. On a fresh Homebridge installation, Starnest isolates the upstream setup service from the LAN until the portal installer saves its loopback binding. Run all three installation steps before opening the portal.
 
@@ -53,27 +61,45 @@ The portal installer creates a limited service account, local TLS certificate, a
 
 ## First connection
 
-On the setup computer specified by `ADMIN_IP`, open `https://starnest.local`. Review the hub certificate and complete the browser’s trust step yourself. Choose **Set up with a passkey**, then create and test a passkey. The portal requires sign-in after setup. Add another passkey or security key for recovery. If setup is interrupted, use the local administrator-shell recovery process in [security](security.md). Existing installations keep their current passkeys and password backup.
+**In the Pi’s SSH shell**, export only the public portal certificate to your private staging folder, display its SHA-256 fingerprint, and return to the setup computer:
 
-The certificate covers the installation-time hub IPv4 address and `starnest.local`; the video-security installer enables local IPv4 name resolution using Avahi. If the address changes, review and regenerate the certificate and allowed-host configuration. Do not disable certificate verification.
+```sh
+sudo cat /etc/starnest/tls/cert.pem > "$HOME/starnest-install/starnest-local.crt" &&
+openssl x509 -in "$HOME/starnest-install/starnest-local.crt" -noout -fingerprint -sha256
+exit
+```
 
-## Encrypted recording storage
+**On the setup computer**, copy the certificate back over the same SSH connection and compare the displayed fingerprint with the one above:
 
-Local recording requires an encrypted recording volume. RTSP can operate independently. Install the optional storage tools with `sudo apt-get install cryptsetup e2fsprogs`. Provisioning requires a dedicated, independently saved 32-byte recovery key, `cryptsetup`, and free space for the chosen vault plus a 10 GB reserve on its backing filesystem. The one-time provisioner currently handles an **empty** recording library only and stops rather than replacing existing recordings. It preallocates the chosen size (10–220 GB, default 220 GB), verifies the recovery key, and installs fail-closed startup. Do not run it until a separate secure copy of the recovery key is available and the volume capacity is suitable for your drive. The automatic key stays on the system drive. Someone who takes both the key and the recording storage can recover the clips.
+```sh
+scp "${PI}:starnest-install/starnest-local.crt" .
+openssl x509 -in starnest-local.crt -noout -fingerprint -sha256
+```
 
-A trusted administrator can stage the independently saved key in a root-only temporary file on the hub and run `sudo bash /opt/starnest/scripts/provision-recordings-vault.sh /path/to/staged-recovery-key`. For a smaller vault, add the size in GB as a second argument, for example `sudo bash /opt/starnest/scripts/provision-recordings-vault.sh /path/to/staged-recovery-key 20`. This example needs 30 GB free at provisioning. Set the portal clip budget below the vault size to allow for the 5 GB recording reserve and filesystem overhead. After successful setup, securely transfer the LUKS header backup from `/var/lib/starnest-vault/header-backup.bin` to a separate protected location, verify it, and remove the temporary staged key. Never commit or share the key. Keep the recovery key and header backup separately from the hub. See [security and encryption boundaries](security.md).
+Trust the matching certificate for HTTPS in the browser you will use. On macOS with Safari, open **Keychain Access**, select the **login** keychain, import `starnest-local.crt`, double-click **Starnest local portal**, expand **Trust**, and set **Secure Sockets Layer (SSL)** to **Always Trust**. Close the certificate window and confirm the change. On Linux, use your browser’s certificate manager or distribution trust store for the verified certificate. [Apple’s certificate trust instructions](https://support.apple.com/guide/keychain-access/kyca11871/mac)
+
+1. Open **https://starnest.local** on that computer. Proceed when the browser accepts the certificate. Passkey enrollment requires this exact hostname. If the page cannot be found, check `avahi-daemon` on the Pi and confirm the computer is on the same LAN with multicast enabled. A certificate mismatch means you should recheck the Pi’s identity before trusting anything.
+2. Select **Set up with a passkey**. In the sign-in settings that open, turn on your chosen provider’s switch, select the **Create … passkey** button that appears, and complete the browser prompt. Enrollment finishes when the browser accepts the credential.
+3. Confirm your credential appears. In another browser session, select **Sign in with passkey**, choose **Unlock with** your provider, and complete the prompt before closing your setup session. Keep your Pi’s SSH login available for [owner recovery](security.md). Continue to [Connect Google Device Access](#connect-google-device-access).
 
 ## Connect Google Device Access
 
-Complete these steps once for your own hub. All cloud projects and credentials belong to your household. Keep the Starnest portal open in a separate tab.
+Keep the Starnest portal open while you work in the two Google consoles. Use the same personal account throughout. You will create one Cloud project for OAuth and events and one Device Access project that links your Nest home to it.
 
 1. Use the personal Google account that manages your home to register in the [Device Access Console](https://console.nest.google.com/device-access). Google charges a one-time, non-refundable US$5 registration fee. Google Workspace accounts are ineligible and the registered project owner cannot be changed.
-2. Create a dedicated Google Cloud project. In that project enable **Smart Device Management API** and **Cloud Pub/Sub API**. Configure Google Auth Platform with an app name, contact email and **External** audience. If the consent screen requests scopes, add `https://www.googleapis.com/auth/sdm.service` and `https://www.googleapis.com/auth/pubsub`. In Testing add your account as a test user. For continuing use, switch the consent screen to **In production** and authorize again. Testing-mode grants with these scopes normally expire after seven days. Follow Google’s prompts for your personal-use project.
+2. Open the [Google Cloud Console](https://console.cloud.google.com/) and create a dedicated project. In that project enable **Smart Device Management API** and **Cloud Pub/Sub API**. Configure Google Auth Platform with an app name, contact email and **External** audience. If the consent screen requests scopes, add `https://www.googleapis.com/auth/sdm.service` and `https://www.googleapis.com/auth/pubsub`. In Testing add your account as a test user. For continuing use, switch the consent screen to **In production** and authorize again. Testing-mode grants with these scopes normally expire after seven days. Follow Google’s prompts for your personal-use project.
 3. Under **Clients**, create a **Web application** OAuth client. Add the exact authorized redirect URI `https://www.google.com`. Keep the client ID and secret private. No public hostname or inbound connection to your hub is required. [Google’s setup guide](https://developers.google.com/nest/device-access/get-started)
-4. In the Device Access Console create a project with that OAuth client ID and enable events. Copy the Device Access project UUID. The Google Cloud project ID is a different value.
-5. In the same Cloud project create a Pub/Sub topic. Grant `sdm-publisher@googlegroups.com` (principal type **group**) the **Pub/Sub Publisher** role on that topic. In Device Access, edit the project’s Pub/Sub topic and enter `projects/YOUR_CLOUD_PROJECT/topics/YOUR_TOPIC`. In Cloud Pub/Sub create a **Pull** subscription on that exact topic. Copy its full name, `projects/YOUR_CLOUD_PROJECT/subscriptions/YOUR_SUBSCRIPTION`. The account granting access needs permission to read and consume the subscription. Review Google’s Pub/Sub pricing and billing requirements for your project. [Google’s event setup](https://developers.google.com/nest/device-access/subscribe-to-events)
-6. In Starnest, choose **Connect account**. Enter the Device Access UUID, OAuth client ID and secret, and the full subscription name. Choose **Continue to authorization**, then **Open Google authorization**. Select your home and supported devices and grant both device and Pub/Sub access.
-7. Google redirects to its homepage. Copy the entire address from the address bar, including the one-time code, and paste it into **Google return address** on your hub within 15 minutes. Keep this address private. Click **Verify and save connection**, then **Restart bridge** on the dashboard. A successful save confirms device discovery and access to the pull subscription. Event delivery still depends on the topic and publisher settings in step 5.
+4. In the Device Access Console create a project with that OAuth client ID and defer event setup until you have the topic in step 5. Copy the Device Access project UUID. The Google Cloud project ID is a different value.
+5. In the same Cloud project, open **Pub/Sub → Topics → Create topic** and choose a topic ID (for example, `nest-events`). Grant `sdm-publisher@googlegroups.com` (principal type **group**) the **Pub/Sub Publisher** role on that topic. In Device Access, edit the project’s Pub/Sub topic and enter `projects/YOUR_CLOUD_PROJECT/topics/YOUR_TOPIC`. In Cloud Pub/Sub open **Subscriptions → Create subscription**, choose that topic, give the subscription an ID (for example, `starnest-events`), and select **Pull** delivery. If a pull subscription was already created for this topic, you can use it. Copy its full name, `projects/YOUR_CLOUD_PROJECT/subscriptions/YOUR_SUBSCRIPTION`. The account granting access needs permission to read and consume the subscription. Review Google’s Pub/Sub pricing and billing requirements for your project. [Google’s event setup](https://developers.google.com/nest/device-access/subscribe-to-events)
+6. In Starnest, choose **Connect account**. Fill the four fields using the table below. Choose **Continue to authorization**, then **Open Google authorization**. Select your home and supported devices and grant both device and Pub/Sub access.
+7. Google redirects to its homepage. Copy the entire address from the address bar, including the one-time code, and paste it into **Google return address** on your hub within 15 minutes. Keep this address private. Click **Verify and save connection**. When the portal reports the authorized-device count, continue to [Pair and select devices](#pair-and-select-devices). A successful save confirms device discovery and access to the pull subscription. Event delivery still depends on the topic and publisher settings in step 5.
+
+| Starnest field | Where to copy the value |
+|---|---|
+| Device Access project ID | Device Access Console → your project → Project ID (the UUID) |
+| OAuth client ID | Google Cloud → Google Auth Platform → Clients → your web client |
+| OAuth client secret | The secret saved when creating that same web client |
+| Pull subscription name | Google Cloud → Pub/Sub → Subscriptions → your pull subscription. Copy the full `projects/…/subscriptions/…` name. |
 
 If Google reports a redirect mismatch, check the exact redirect URI on the OAuth client. If it rejects a test user, check the Cloud project's audience. If discovery is empty, authorize the home containing a supported device. If live video works but rings or motion are missing, verify that the subscription belongs to the topic linked in Device Access and that the publisher grant is present. To replace expired credentials, start again in **Manage connection**. Change device access or disconnect in [Google Partner Connections](https://nestservices.google.com/partnerconnections).
 
@@ -81,7 +107,14 @@ Device Access uses its own Homebridge platform. Select devices through Google; t
 
 ## Pair and select devices
 
-Open the pairing panel and scan its QR code from Apple Home, or use the numeric setup code. Set recording preferences in Apple Home. Some camera integrations may require adding cameras individually using Apple Home’s accessory discovery.
+1. After **Verify and save connection**, check the authorized-device count. Choose **Restart bridge**, confirm, allow about a minute, then refresh. Wait for the dashboard to show **Running**. If setup reports that Google returned no devices, review the selected Google home, device permissions and [supported models](https://developers.google.com/nest/device-access/supported-devices).
+2. On the setup computer, select **Show pairing details** in the dashboard’s **Apple Home** panel. Leave the QR code and eight-digit HomeKit setup code visible. Keep the code private.
+3. On an iPhone or iPad connected to the same LAN, open **Home** and select the intended home. Tap **+ → Add Accessory** and scan the QR code on the computer. For manual entry, choose **More options**, select **Starnest**, and enter the eight-digit code. If Home displays an uncertified-accessory notice, confirm it is the bridge you just set up before continuing. Follow the prompts to select a room and name the accessories. [Apple’s pairing instructions](https://support.apple.com/guide/iphone/iph125110541/ios)
+4. With the bundled Google Device Access integration, the camera, doorbell and thermostat accessories are registered on the bridge. Pair the bridge once. In Home, open a camera for live view or open a thermostat and check its current temperature. Recording is a separate check: with a compatible Apple home hub and iCloud+ plan, enable **Stream & Allow Recording** in the camera’s settings, trigger motion and look for a new event on its timeline.
+
+If Starnest is missing from **More options**, check that the phone and Pi share a LAN that permits multicast, and that both Homebridge and Avahi are active. If the portal says the bridge is already paired, check **Home Settings → Home Hubs & Bridges** in the selected home, then look in its rooms for the accessories. [Apple’s pairing troubleshooting](https://support.apple.com/en-us/126198)
+
+The installation, certificate transfer, first-owner passkey enrollment, fresh sign-in, and display of the QR and numeric code were rehearsed on Debian 13 ARM64 with a virtual security key. The Google integration was checked with synthetic devices. Physical Raspberry Pi setup, real Google consent, and Apple Home pairing still need field verification.
 
 On an existing Accfactory connection, use the switch beside a device to include it. Open its animated **HomeKit options** panel for supported extra controls, which default off. Changes save automatically and restart the bridge. Excluded devices remain in the dashboard inventory so they can be enabled again.
 
@@ -93,7 +126,13 @@ Sign in once as the local owner to manage the hub and access recordings. Optiona
 
 ## Recording and RTSP
 
-The optional media installer selects the official MediaMTX archive for the installed userspace and verifies its pinned SHA-256 digest, installs a separate unprivileged recorder service, and adds the reviewed shared-output camera hook. It restarts Homebridge and the portal once. Both recording and RTSP remain off until enabled in settings. See [recording operation](recording.md) for storage, category, and performance limits.
+Existing Accfactory installations that need this feature can run `sudo bash /opt/starnest/scripts/install-media.sh` after completing portal installation. The optional media installer selects the official MediaMTX archive for the installed userspace and verifies its pinned SHA-256 digest, installs a separate unprivileged recorder service, and adds the reviewed shared-output camera hook. It restarts Homebridge and the portal once. Both recording and RTSP remain off until enabled in settings. See [recording operation](recording.md) for storage, category, and performance limits.
+
+## Encrypted recording storage
+
+Local recording requires an encrypted recording volume. RTSP can operate independently. Install the optional storage tools with `sudo apt-get install cryptsetup e2fsprogs`. Provisioning requires a dedicated, independently saved 32-byte recovery key, `cryptsetup`, and free space for the chosen vault plus a 10 GB reserve on its backing filesystem. The one-time provisioner currently handles an **empty** recording library only and stops rather than replacing existing recordings. It preallocates the chosen size (10–220 GB, default 220 GB), verifies the recovery key, and installs fail-closed startup. Do not run it until a separate secure copy of the recovery key is available and the volume capacity is suitable for your drive. The automatic key stays on the system drive. Someone who takes both the key and the recording storage can recover the clips.
+
+A trusted administrator can stage the independently saved key in a root-only temporary file on the hub and run `sudo bash /opt/starnest/scripts/provision-recordings-vault.sh /path/to/staged-recovery-key`. For a smaller vault, add the size in GB as a second argument, for example `sudo bash /opt/starnest/scripts/provision-recordings-vault.sh /path/to/staged-recovery-key 20`. This example needs 30 GB free at provisioning. Set the portal clip budget below the vault size to allow for the 5 GB recording reserve and filesystem overhead. After successful setup, securely transfer the LUKS header backup from `/var/lib/starnest-vault/header-backup.bin` to a separate protected location, verify it, and remove the temporary staged key. Never commit or share the key. Keep the recovery key and header backup separately from the hub. See [security and encryption boundaries](security.md).
 
 ## Runtime paths
 
