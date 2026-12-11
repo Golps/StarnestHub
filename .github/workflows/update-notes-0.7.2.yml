@@ -1,0 +1,65 @@
+name: Update Starnest 0.7.2 release notes
+on:
+  push:
+    branches: [release-notes/starnest-0.7.2]
+permissions:
+  contents: write
+jobs:
+  notes:
+    if: github.repository == 'Golps/StarnestHub' && github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Update only the existing 0.7.2 release description
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Golps/StarnestHub/releases/latest > current.json
+          python3 - <<'PY'
+          import hashlib, json
+          with open("current.json") as f:
+              release = json.load(f)
+          if release["id"] != 478887439 or release["tag_name"] != "0.7.2":
+              raise SystemExit("Latest release changed")
+          if hashlib.sha256(release["body"].replace("\r\n", "\n").strip().encode()).hexdigest() != "181bdabdf1ee5dfef587d532a384825ecb98707894b4f901f349eb68eab0b9f1":
+              raise SystemExit("Release description changed")
+          PY
+          cat > notes.md <<'NOTES'
+          ## Install 0.7.2 on a fresh Pi
+
+          Start with Raspberry Pi OS Lite on a [supported Pi](https://github.com/Golps/StarnestHub#hardware-and-operating-system). Connect over IPv4 SSH from your setup computer and run this command in your home directory on the Pi.
+
+          ```sh
+          curl -fsSLo pi https://raw.githubusercontent.com/Golps/StarnestHub/0.7.2/install && sh pi
+          ```
+
+          The installer includes the public key and checks the checksum and signature automatically. You don’t need to create or import a signing key.
+
+          Open **https://starnest.local** on your setup computer. Match the certificate fingerprint to the one in the terminal before trusting the certificate. Choose **Set up with a passkey**, then **Connect account**.
+
+          [Step-by-step setup and Apple Home pairing](https://github.com/Golps/StarnestHub/blob/main/docs/installation.md#before-installing) · [Update an existing hub](https://github.com/Golps/StarnestHub/blob/main/docs/installation.md#verify-updates)
+
+          ## What changed
+
+          - External feeds include only the cameras you select.
+          - Starnest protects your last working sign-in method and clears pairing details when owner access locks.
+          - Recording settings reject conflicting saves. The recorder can recover clips after an interrupted index write.
+          - Browsing older clips pauses automatic refresh until you refresh or change filters.
+          - After Google explicitly rejects a sign-in, Starnest waits for you to reconnect.
+
+          The builds matched byte for byte. Tests used synthetic devices. Live Nest, Apple Home and physical Pi testing remain outstanding.
+
+          <details>
+          <summary>Manual downloads and verification</summary>
+
+          Download `starnest.tar.gz`, `starnest.sha256` and `starnest.sig` from the assets below. [Verify the checksum and Ed25519 signature](https://github.com/Golps/StarnestHub/blob/0.7.2/README.md#download-and-verify) before extracting the archive.
+
+          Public key file SHA-256 (exact PEM bytes) `fb1dc220d2063628d0cc1f8d4cc2edd25baf91ab2c4cf02463b5b63479298fee`
+
+          Bundle SHA-256 `fced8024542c74d3eaa6c559c4a23416a361344f957743e37a7655b7907c1f33`
+
+          </details>
+          NOTES
+          jq -Rs '{body: .}' notes.md | gh api --method PATCH repos/Golps/StarnestHub/releases/478887439 --input - --silent
