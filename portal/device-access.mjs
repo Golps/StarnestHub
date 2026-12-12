@@ -75,15 +75,21 @@ export function deviceAccessSetup({api, fetchGoogle = fetch, now = Date.now}) {
         body:new URLSearchParams({client_id:flow.clientId, client_secret:flow.clientSecret,
           redirect_uri:redirect, grant_type:'authorization_code', code})},
         'Google could not exchange the code. Check the client secret and redirect URI, then start authorization again.');
-      if (!credentials.access_token || !credentials.refresh_token) reject(400, 'Google did not grant offline access. Start authorization again and approve access.');
+      if (typeof credentials?.access_token !== 'string' || !credentials.access_token ||
+          typeof credentials.refresh_token !== 'string' || !credentials.refresh_token) reject(400, 'Google did not grant offline access. Start authorization again and approve access.');
       const options = {headers:{Authorization:'Bearer ' + credentials.access_token}};
       const devices = await google('https://smartdevicemanagement.googleapis.com/v1/enterprises/' + flow.projectId + '/devices',
         options, 'Google could not list devices. Check the project, API and home permissions, then authorize again.');
-      if (!Array.isArray(devices.devices) || !devices.devices.length) reject(400, 'Google returned no devices. Select a supported home and device, then authorize again.');
+      if (!Array.isArray(devices?.devices) || !devices.devices.length) reject(400, 'Google returned no devices. Select a supported home and device, then authorize again.');
       const sub = await google('https://pubsub.googleapis.com/v1/' + flow.subscriptionId.split('/').map(encodeURIComponent).join('/'),
         options, 'Could not read the event subscription. Check its name and Pub/Sub permissions, then authorize again.');
-      if (sub.name !== flow.subscriptionId || !sub.topic || sub.pushConfig?.pushEndpoint || sub.bigqueryConfig || sub.cloudStorageConfig)
-        reject(400, 'Choose a pull subscription for the Device Access event topic, then authorize again.');
+      if (sub?.name !== flow.subscriptionId || typeof sub.topic !== 'string' ||
+          !/^projects\/[^/]+\/topics\/[^/]+$/.test(sub.topic) || sub.detached || sub.state === 'RESOURCE_ERROR' ||
+          sub.pushConfig?.pushEndpoint || sub.bigqueryConfig || sub.cloudStorageConfig || sub.bigtableConfig)
+        reject(400, 'Choose an active pull subscription for the Device Access event topic, then authorize again.');
+      // Google stopped publishing to its legacy Device Access topics on November 30, 2026.
+      if (sub.topic.startsWith('projects/sdm-prod/topics/enterprise-'))
+        reject(400, 'This event topic is retired. Link your own Pub/Sub topic in Device Access, then authorize with its pull subscription.');
       const config = {...configs[0], platform:sdmPlugin, clientId:flow.clientId, clientSecret:flow.clientSecret,
         projectId:flow.projectId, subscriptionId:flow.subscriptionId, gcpProjectId:flow.subscriptionId.split('/')[1],
         refreshToken:credentials.refresh_token, vEncoder:configs[0]?.vEncoder || 'copy'};

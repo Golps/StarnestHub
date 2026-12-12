@@ -1,6 +1,6 @@
 {
   "name": "starnest",
-  "version": "0.7.2",
+  "version": "1.0.0",
   "private": true,
   "license": "MIT",
   "description": "A focused local Nest-to-Apple Home bridge",

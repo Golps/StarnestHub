@@ -1,56 +1,415 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Starnest</title><link rel="icon" type="image/svg+xml" href="/favicon.svg?v=starnest-17"><link rel="alternate icon" href="/favicon.ico?v=starnest-17"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=starnest-17"><meta name="theme-color" content="#101010"><link rel="stylesheet" href="/style.css?v=starnest-17"></head><body class="checking-access">
-<header><a class="brand" href="/"><span class="brandmark" aria-hidden="true">s.</span><span>starnest</span></a><span id="localState" class="local" role="status">Checking connection</span><button id="ownerSignIn" class="subtle" hidden>Owner sign in</button><button id="recordingsButton" class="subtle" hidden>Recordings</button><button id="settingsButton" class="subtle" hidden>Settings</button><button id="logout" class="subtle" hidden>Sign out</button></header>
-<main><section id="connectionGate" role="status" aria-live="polite"><div class="connectionpulse" aria-hidden="true"></div><p class="eyebrow">STARNEST / LOCAL CONNECTION</p><h1>Checking connection…</h1><p id="connectionHint">Confirming access to your home hub.</p><button id="connectionRetry" class="secondary" hidden>Try again</button></section><section id="login" hidden><p class="eyebrow">STARNEST / ADMINISTRATION</p><h1>Your home.<br><span class="muted">Connected.</span></h1><p class="intro">Manage the bridge between your Nest devices and Apple Home.</p><form id="loginform" class="card narrow"><h2 id="logintitle">Sign in</h2><p id="loginhint">Sign in to manage your home connection.</p><button id="firstPasskey" type="button" hidden>Set up with a passkey</button><fieldset id="localLoginFields"><label>Username<input name="username" required autocomplete="username" maxlength="64"></label><label>Password<input name="password" type="password" required autocomplete="current-password" maxlength="512"></label><label class="switchrow"><span>Remember me for 30 days</span><input class="switch" role="switch" id="remember" name="remember" type="checkbox"></label><button id="loginbutton">Sign in</button></fieldset><button id="loginPasskey" type="button" hidden>Sign in with passkey</button></form><details id="recoverAccess" class="recoveryentry"><summary>Recover access</summary><p>From a trusted administrator shell on the hub, run <code>sudo python3 /opt/starnest/scripts/create-recovery-code.py</code>. Enter the one-time code here, then add a new passkey.</p><form id="recoverForm"><label>Recovery code<input name="code" required autocomplete="off" spellcheck="false"></label><button type="submit">Recover access</button></form><p id="recoverState" role="status"></p></details></section>
-<section id="dashboard" hidden><p class="eyebrow">STARNEST / OVERVIEW</p><div class="heading"><h1><span class="nestword">Nest</span> devices.<br><span class="muted">Apple <span class="homeword">Home.</span></span></h1><aside class="status" aria-label="Bridge status"><span class="step">BRIDGE STATUS</span><div class="statusvalue"><span id="bridgeState">Checking</span></div><p id="bridgeHint">Waiting for the bridge.</p></aside></div>
-<div class="grid"><article class="card"><div class="paneltop"><span class="step">01 / ACCOUNT</span><img class="panelicon brandicon" src="/symbols/account.svg" alt="" width="28" height="28" aria-hidden="true"></div><h2>Google account</h2><p id="accountState">Connect the Google account that owns your Nest devices.</p><button id="accountButton" class="secondary">Connect account</button></article><article class="card"><div class="paneltop"><span class="step">02 / HOMEKIT</span><img class="panelicon brandicon" src="/symbols/home.svg" alt="" width="28" height="28" aria-hidden="true"></div><h2>Apple Home</h2><p>Open Apple Home, add an accessory, then choose the option to enter a setup code.</p><button id="pairButton" class="secondary" aria-expanded="false" aria-controls="pairing">Show pairing details</button><div id="pairing" aria-live="polite" hidden></div></article></div>
-<article class="card devicecard"><div class="sectionhead"><div><div class="step">CONNECTED ACCESSORIES</div><h2>Accessories</h2></div><button id="refresh" class="subtle">Refresh</button></div><p id="selectionHint" class="selectionhint">Choose what appears in Apple Home. Switches save automatically; your devices reconnect briefly after a change.</p><div class="filterbar"><div id="deviceFilters" class="devicefilters" role="group" aria-label="Filter devices by Apple Home integration"><button type="button" data-filter="all" aria-pressed="true">All <span data-count>0</span></button><button type="button" data-filter="active" aria-pressed="false">Active <span data-count>0</span></button><button type="button" data-filter="inactive" aria-pressed="false">Inactive <span data-count>0</span></button></div><p class="filterhint">Active devices are included in Apple Home.</p></div><div id="devices" class="devices"><p>Your accessories will appear after account setup.</p></div><div class="deviceactions"><span id="selectionStatus" role="status" aria-live="polite">Changes save automatically.</span></div><p class="footnote">Removing and re-adding a camera may require restoring its room and recording settings in Apple Home.</p><p class="footnote">Device availability and camera recording depend on model support. Configure Secure Video recording in Apple Home.</p></article>
-<article class="maintenance"><div><h3>Bridge controls</h3><p>Restart the bridge without changing your account or Apple Home setup.</p></div><button id="restart" class="secondary">Restart bridge</button></article></section>
-<section id="settings" class="card narrow" hidden><button id="closeSettings" class="subtle">← Back</button><h2>Access settings</h2><p>Choose how this portal opens on your home network.</p><form id="settingsform"><label class="switchrow"><span>Require sign-in to open the portal</span><input class="switch" role="switch" id="passwordRequired" type="checkbox" checked></label><p id="accessPolicyHint" class="footnote">When switched off, your home network can open the dashboard overview. Changes to settings and access to recordings still require owner sign-in.</p><button>Save settings</button></form><div class="adminmediaentry"><h3>Camera recording</h3><p>Local clips, storage limits, and private RTSP feeds.</p><button id="recordingSettingsButton" class="secondary">Recording &amp; RTSP settings</button><button id="videoSecurityButton" class="secondary">Sign-in &amp; recording security</button></div></section><section id="google" class="card narrow" hidden>
-<button id="closeGoogle" class="subtle">← Back</button>
-<h2>Google Device Access</h2>
-<p id="existingConnection" hidden>This hub already has a Nest connection. Your current devices continue to use it.</p>
-<a id="sdmPermissions" class="sdmlink" href="https://nestservices.google.com/partnerconnections" target="_blank" rel="noreferrer" hidden>Manage shared devices at Google ↗</a>
-<div id="sdmSetup">
-<p>Connect supported Nest cameras, doorbells, thermostats and Hub Max to Apple Home. One person registers with Google and pays US$5 once per account.</p>
-<details id="sdmGuide" open><summary>Prepare your Google projects</summary>
-<ol>
-<li>Use the personal Google account that manages your home to <a href="https://console.nest.google.com/device-access" target="_blank" rel="noreferrer">register for Device Access</a>. Google Workspace accounts are ineligible. Choose carefully because Google ties the project to that account.</li>
-<li>Follow <a href="https://developers.google.com/nest/device-access/get-started#set_up_google_cloud_platform" target="_blank" rel="noreferrer">Google’s Cloud setup</a>. Enable Smart Device Management and Cloud Pub/Sub. Create a Web application OAuth client with <code>https://www.google.com</code> as the exact authorized redirect URI. Use an External audience. In Testing, add yourself as a test user. Switch the app to Production for long-lived authorization.</li>
-<li>In Device Access, create a project using that client ID. Enable events. Follow <a href="https://developers.google.com/nest/device-access/subscribe-to-events" target="_blank" rel="noreferrer">Google’s event setup</a> to create a topic, grant Google’s SDM publisher access, link the topic to Device Access, and create a <strong>pull</strong> subscription. Google Cloud usage charges may apply.</li>
-</ol></details>
-<form id="googleform" autocomplete="off">
-<label>Device Access project ID<input name="projectId" required spellcheck="false" placeholder="Project UUID from Device Access"></label>
-<label>OAuth client ID<input name="clientId" required spellcheck="false" placeholder="From Google Cloud Credentials"></label>
-<label>OAuth client secret<input name="clientSecret" type="password" required autocomplete="off"></label>
-<label>Pull subscription name<input name="subscriptionId" required spellcheck="false" placeholder="projects/your-project/subscriptions/your-subscription"></label>
-<button>Continue to authorization</button></form>
-<div id="sdmAuthorize" hidden>
-<h3>Authorize your home</h3>
-<p>Open Google, choose your home and supported devices, and approve device and event access. After Google redirects you to its homepage, copy the complete address from that tab and paste it here within 15 minutes.</p>
-<a id="sdmConsent" class="sdmlink" target="_blank" rel="noreferrer">Open Google authorization ↗</a>
-<form id="sdmFinish" autocomplete="off"><label>Google return address<input name="returnUrl" type="password" required spellcheck="false" autocomplete="off"></label><p class="footnote">The address contains a one-time code. Paste it only into your own hub.</p><button>Verify and save connection</button></form>
-<button id="sdmAgain" class="subtle">Start authorization again</button>
-</div>
-<p id="sdmFeedback" role="status" aria-live="polite"></p>
-</div></section>
-<section id="recordingSettings" hidden>
-<button id="closeRecordingSettings" class="subtle">← Back to settings</button><p class="eyebrow">ADMINISTRATION / CAMERAS</p><h1>Video settings.</h1><p class="mediaintro">Local recordings and external recorder feeds, managed separately.</p>
-<div id="mediaTabs" class="mediatabs" role="tablist" aria-label="Video settings"><button id="recordingTab" type="button" role="tab" aria-selected="true" aria-controls="recordingPanel" data-tab="recording">Recording</button><button id="rtspTab" type="button" role="tab" aria-selected="false" aria-controls="rtspPanel" data-tab="rtsp" tabindex="-1">RTSP</button><button id="storageTab" type="button" role="tab" aria-selected="false" aria-controls="storagePanel" data-tab="storage" tabindex="-1">Storage</button></div>
-<form id="mediaSettingsForm">
-<div id="recordingPanel" role="tabpanel" aria-labelledby="recordingTab"><article class="card mediamaster"><div class="mediasettinghead"><h2>Local recording</h2><input id="recordingEnabled" class="switch" type="checkbox" role="switch" aria-label="Enable local recording"></div><p>Save camera video on this hub. Choose activity events or continuous recording for each camera.</p><p class="footnote">Google supplies the activity labels. RTSP export stays separate.</p></article><div class="cameralistheading"><h2>Cameras</h2><p>Choose a camera to edit its recording mode and activity.</p></div><div id="recordingCameras" class="mediacameralist"></div></div>
-<div id="rtspPanel" role="tabpanel" aria-labelledby="rtspTab" hidden><article class="card mediamaster"><div class="mediasettinghead"><h2>RTSP feeds</h2><input id="rtspEnabled" class="switch" type="checkbox" role="switch" aria-label="Enable RTSP streaming"></div><p>Send encrypted, password-protected camera feeds to an external recorder on your home network.</p><p class="footnote">Uses RTSPS over TCP. Your recorder must support encrypted RTSP and trust the streaming certificate. Independent of local recording; Google access is still required.</p></article><div class="cameralistheading"><h2>Camera feeds</h2><p>Enable a feed, save, then open its connection details.</p></div><div id="rtspCameras" class="mediacameralist"></div></div>
-<div id="storagePanel" role="tabpanel" aria-labelledby="storageTab" hidden><article class="card storagesettings"><div class="storageheading"><h2>Storage &amp; retention</h2><p id="storageUsage">Checking storage…</p><p id="recordingEncryption" class="footnote">Checking encryption…</p></div><label class="switchrow"><span>Automatically overwrite oldest clips</span><input id="autoOverwrite" class="switch" type="checkbox" role="switch" checked></label><p id="overwriteHint" class="footnote"></p><div class="storagefields"><label><span class="fieldlabel">Video budget</span><span class="unitinput"><input id="storageLimit" type="number" min="1" max="220" required><span>GB</span></span></label><label><span class="fieldlabel">Keep clips for</span><span class="unitinput"><input id="retentionDays" type="number" min="0" max="90" required><span>days</span></span></label></div><p class="fieldhint">Set days to 0 to keep clips until storage fills. At least 5 GB stays free inside the recording volume.</p></article></div>
-<div class="mediasavebar"><p id="mediaSaveState" role="status">Changes take effect after you save.</p><button id="saveMediaSettings">Save changes</button></div></form></section>
-<dialog id="cameraMediaEditor"><div class="cameraeditorhead"><img id="editorCameraImage" alt=""><div><p id="editorCameraKind" class="step"></p><h2 id="editorCameraName"></h2></div><button id="closeCameraMediaEditor" type="button" class="subtle" aria-label="Close camera settings">✕</button></div><div id="cameraEditorContent"></div><div class="cameraeditorfooter"><span>Changes are kept until you save video settings.</span><button id="doneCameraMediaEditor" type="button" class="secondary">Done</button></div></dialog>
-<section id="recordingLibrary" hidden><button id="closeRecordingLibrary" class="subtle">← Back to dashboard</button><p class="eyebrow">STARNEST / LOCAL VIDEO</p><div class="sectionhead libraryheading"><div><h1>Recordings.</h1><p id="libraryStorage">Loading clips…</p></div><button id="openRecordingSettings" class="secondary">Recording settings</button></div><div class="clipfilters"><label>Camera<select id="clipCamera"><option value="">All cameras</option></select></label><label><span class="fieldcaption">Activity <button id="activityInfo" type="button" class="infobutton" aria-label="About activity labels" aria-expanded="false" aria-controls="activityHelp">i</button></span><span id="activityHelp" class="activityhelp" role="note" hidden>Google identifies activities such as people, animals, and vehicles. These filters organize clips using Google’s labels. Starnest does not use AI or run on-device detection.</span><select id="clipCategory"><option value="">All activity</option></select></label><button id="refreshClips" class="subtle">Refresh</button></div><div id="clipEmpty" class="deviceempty" hidden><h3 id="clipEmptyTitle">No recordings yet</h3><p id="clipEmptyHint"></p></div><div id="clipGrid" class="clipgrid"></div><button id="loadMoreClips" class="secondary" hidden>Load more clips</button></section>
-<dialog id="clipViewer"><div class="viewerhead"><div><h2 id="viewerTitle">Recording</h2><p id="viewerTime"></p></div><button id="closeClipViewer" class="subtle" aria-label="Close recording">✕</button></div><video id="clipVideo" controls playsinline preload="metadata"></video><a id="viewerDownload" class="linkbutton secondary" download>Download clip</a></dialog>
-<dialog id="videoUnlock"><button id="closeVideoUnlock" class="subtle dialogclose" type="button" aria-label="Cancel owner sign-in">✕</button><p class="eyebrow">OWNER ACCESS</p><h2>Sign in as owner.</h2><p>One sign-in unlocks administration and private recordings. Network access alone does not grant owner access.</p><div id="videoUnlockProviders" class="unlockproviders"></div><details id="passwordSignIn"><summary>Use administrator password</summary><form id="videoUnlockForm"><label>Local administrator<input name="username" required autocomplete="username" maxlength="64"></label><label>Password<input name="password" type="password" required autocomplete="current-password" maxlength="512"></label><label>Verification code <span class="fieldhint">if enabled</span><input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="12"></label><button id="videoUnlockSubmit">Sign in with administrator login</button></form></details><p id="videoUnlockState" class="footnote" role="status"></p></dialog>
-<dialog id="videoSecurityPanel"><div class="viewerhead"><div><p class="eyebrow">OWNER SECURITY</p><h2>Sign-in &amp; recovery.</h2></div><button id="closeVideoSecurity" type="button" class="subtle" aria-label="Close recording security">✕</button></div><p>Add a passkey to sign in with your device or a security key. Starnest has no online account.</p><div id="videoSecurityProviders"></div><div class="securityprovider" id="fallbackSettings"><label class="switchrow"><span>Allow administrator password fallback</span><input id="videoPasswordFallback" type="checkbox" class="switch" role="switch" checked></label><p>Keep this on as a backup while you set up and test your passkeys. To use passkeys only, sign in with one first, then turn it off.</p>
-<form id="verifyBackup" hidden>
- <label>Local administrator<input name="username" required autocomplete="username" maxlength="64"></label>
- <label>Password<input name="password" type="password" required autocomplete="current-password" maxlength="512"></label>
- <label>Verification code (if enabled)<input name="otp" autocomplete="one-time-code" maxlength="12"></label>
- <button type="submit">Verify and enable password backup</button>
- <button type="button" id="cancelBackup" class="subtle">Cancel</button>
-</form></div><div class="recoverynotice"><strong>Keep a way back in</strong><p>Add and test a second passkey or security key. If you forget your password and have no working passkey, or lose all passkeys with password backup off, you cannot sign in through the portal. Recovery requires existing trusted administrator access to the hub; there is no online reset.</p></div><p id="passkeyAddressHint" class="footnote"></p><p class="footnote securitydisclosure">This lock protects access through the portal. See Storage &amp; retention for the current recording encryption status.</p><div class="securityactions"><button id="lockVideosNow" type="button" class="secondary">Lock owner access</button></div><p id="videoSecurityState" class="footnote" role="status"></p></dialog>
-<div id="notice" role="status" aria-live="polite" hidden></div></main><footer><span>STARNEST · 0.7.2</span><span>Administration · Home network</span></footer><script type="module" src="/app.js?v=starnest-23"></script></body></html>
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Starnest</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="alternate icon" href="/favicon.ico">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#0d0f11">
+<link rel="preload" href="/fonts/AlloVariable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/owner.css">
+<link rel="stylesheet" href="/setup.css">
+<link rel="stylesheet" href="/media.css">
+<link rel="stylesheet" href="/photo-selection.css">
+</head>
+<body class="checking-access">
+<header class="site-header">
+  <div class="shell mast">
+    <a class="brand" href="/" id="brand"><span class="brandmark" aria-hidden="true">s.</span>starnest</a>
+    <nav id="navigation" aria-label="Main" hidden>
+      <button id="overviewButton" aria-current="page"><svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>Overview</button>
+      <button id="recordingsButton" hidden><svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h12v14H3z M15 10l6-4v12l-6-4"/></svg>Recordings</button>
+      <button id="settingsButton" hidden><svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4 M11 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0"/></svg>Settings</button>
+    </nav>
+    <div class="session">
+      <span class="local"><svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3"/></svg><span id="localState" role="status">Checking connection</span></span>
+      <button id="ownerSignIn" class="subtle" hidden>Owner sign-in</button>
+      <button id="logout" class="secondary" aria-label="Sign out" title="Sign out" hidden><svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6 M14 7l5 5-5 5M9 12h10"/></svg></button>
+    </div>
+  </div>
+</header>
+<main class="shell">
+<section id="connectionGate" class="owner-page" role="status" aria-live="polite">
+  <h1>Checking connection</h1>
+  <p id="connectionHint">Looking for your hub on this network.</p>
+  <button id="connectionRetry" class="secondary" type="button" hidden>Try again</button>
+</section>
+<section id="login" class="owner-page card" aria-labelledby="logintitle" hidden>
+  <h1 id="logintitle">Sign in to Starnest</h1>
+  <p id="loginhint">Use your local owner access.</p>
+  <p id="loginAddress" class="owner-feedback" role="status" hidden></p>
+  <form id="loginform">
+    <button id="firstPasskey" type="button" hidden>Set up with a passkey</button>
+    <button id="loginPasskey" type="button" hidden>Sign in with passkey</button>
+    <fieldset id="localLoginFields" hidden disabled>
+      <label>Username<input name="username" required autocomplete="username" maxlength="64" autocapitalize="none" spellcheck="false"></label>
+      <label>Password<input name="password" type="password" required autocomplete="current-password" maxlength="512"></label>
+      <label class="switchrow"><span>Remember me for 30 days</span><input class="switch" role="switch" id="remember" name="remember" type="checkbox"></label>
+      <button id="loginbutton">Sign in</button>
+    </fieldset>
+  </form>
+  <details id="recoverAccess" class="recoveryentry" hidden>
+    <summary>Recover access</summary>
+    <p>Sign in to the hub’s terminal as an administrator. Run this command to create a one-time code.</p>
+    <code>sudo python3 /opt/starnest/scripts/create-recovery-code.py</code>
+    <form id="recoverForm">
+      <label>Recovery code<input name="code" type="password" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" aria-describedby="recoveryHint"></label>
+      <p id="recoveryHint">Use the code within 10 minutes. Then add a new passkey.</p>
+      <button type="submit" class="secondary">Recover access</button>
+    </form>
+    <p id="recoverState" class="owner-feedback" role="status"></p>
+  </details>
+</section>
+<section id="dashboard" aria-labelledby="bridgeState" hidden>
+  <div class="overview-head">
+    <div role="status">
+      <h1 id="bridgeState" tabindex="-1">Checking bridge</h1>
+      <p id="bridgeHint">Waiting for the bridge.</p>
+    </div>
+    <button id="refresh" class="subtle" aria-label="Refresh status" title="Refresh status"><svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10a8.5 8.5 0 0 0-15-4L3 9m0-6v6h6m-5 5a8.5 8.5 0 0 0 15 4l2-3m0 6v-6h-6"/></svg><span id="checked">Refresh</span></button>
+  </div>
+  <div id="setupStart" class="card" hidden>
+    <div><h2>Google Device Access</h2><p>Use the Google account that manages your home. You’ll choose which devices to share.</p></div>
+    <button id="connectStart">Connect account <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+  </div>
+  <div id="bridgeIssue" hidden>
+    <p id="issueText"></p>
+    <button id="retryBridge" class="secondary">Restart bridge</button>
+  </div>
+  <div id="connections" class="card" role="group" aria-label="Connections">
+    <button id="accountButton" class="endpoint">
+      <span class="tile"><svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18a4 4 0 1 1 0-8 6.5 6.5 0 0 1 13 1A3.5 3.5 0 0 1 18 18z"/></svg></span>
+      <span><strong id="accountLabel">Nest account</strong><span id="accountState">Configure</span></span>
+    </button>
+    <span class="wire"></span>
+    <div class="endpoint hub">
+      <span class="tile">s.</span><span><strong>Starnest</strong><span id="hubName">starnest.local</span></span>
+    </div>
+    <span class="wire"></span>
+    <button id="pairButton" class="endpoint" aria-controls="pairing" aria-expanded="false">
+      <span class="tile"><svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v10h-7v-6h-4v6H3z"/></svg></span>
+      <span><strong>Apple Home</strong><span id="pairLabel">Show pairing details</span></span>
+      <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
+  </div>
+  <div id="pairing" class="card" aria-live="polite" hidden></div>
+  <article id="accessories" aria-labelledby="devicesTitle">
+    <div class="sectionhead">
+      <h2 id="devicesTitle">Accessories</h2>
+      <a id="manageSharing" href="https://nestservices.google.com/partnerconnections" target="_blank" rel="noreferrer" hidden>Manage sharing at Google <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    </div>
+    <div class="filterbar">
+      <div id="deviceFilters" role="group" aria-label="Filter by Apple Home sharing">
+        <button type="button" data-filter="all" aria-pressed="true">All <span data-count>0</span></button>
+        <button type="button" data-filter="active" aria-pressed="false">Shared <span data-count>0</span></button>
+        <button type="button" data-filter="inactive" aria-pressed="false">Hidden <span data-count>0</span></button>
+      </div>
+      <p id="selectionStatus" role="status">Changes save automatically and briefly reconnect your devices.</p>
+    </div>
+    <div id="devices" class="devices"></div>
+  </article>
+</section>
+
+<section id="settings" hidden>
+  <button id="closeSettings" class="subtle">← Overview</button>
+  <h1 tabindex="-1">Settings</h1>
+  <div class="settings-layout">
+    <div class="card">
+      <h2>Owner access</h2>
+      <button id="videoSecurityButton" class="setting-link">Sign-in &amp; recovery <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <form id="settingsform">
+        <label class="switchrow"><span>Require sign-in to open the portal</span><input class="switch" role="switch" id="passwordRequired" type="checkbox" checked></label>
+        <p id="accessPolicyHint" class="footnote"></p>
+        <button id="saveAccess">Save access settings</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Hub</h2>
+      <button id="manageAccount" class="setting-link">Nest connection <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button id="recordingSettingsButton" class="setting-link" hidden>Recording &amp; RTSP settings <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <h3>Bridge controls</h3>
+      <p class="footnote">A restart briefly interrupts Apple Home access. Your account and pairing stay in place.</p>
+      <button id="restart" class="secondary">Restart bridge</button>
+    </div>
+  </div>
+</section>
+<section id="google" aria-labelledby="googleTitle" hidden>
+  <button id="closeGoogle" class="subtle" type="button">← Overview</button>
+  <div class="setup-layout">
+    <div class="setup-summary">
+      <p class="eyebrow" id="setupKicker">Set up Starnest</p>
+      <h1 id="googleTitle" tabindex="-1">Connect Google</h1>
+      <ol id="setupSequence" aria-label="Hub setup">
+        <li>Owner sign-in</li>
+        <li id="setupGoogleStep" aria-current="step">Google Device Access</li>
+        <li id="setupBridgeStep">Load accessories</li>
+        <li>Pair with Apple Home</li>
+      </ol>
+    </div>
+    <div class="card setup-panel">
+      <section id="existingConnection" hidden>
+        <h2>Your Nest connection</h2>
+        <p>This hub already connects to Nest. Choose what to share with Apple Home in Accessories.</p>
+        <button type="button" id="sdmOverview">Go to overview</button>
+      </section>
+      <section id="sdmManage" hidden>
+        <h2>Google Device Access</h2>
+        <p>Choose which devices Google shares with this hub. To renew access, reconnect with your existing project details.</p>
+        <a id="sdmPermissions" href="https://nestservices.google.com/partnerconnections" target="_blank" rel="noreferrer">Manage shared devices at Google ↗</a>
+        <div class="setup-actions"><button class="secondary" type="button" id="sdmReconnect">Reconnect Google</button></div>
+      </section>
+      <div id="sdmSetup">
+        <div id="setupProgress">
+          <div class="setup-line"><span class="eyebrow">Google Device Access</span><span id="stepCount">1 of 7</span></div>
+          <progress id="setupMeter" aria-label="Google Device Access" value="1" max="7"></progress>
+        </div>
+        <section id="sdmRegistration">
+          <h2 tabindex="-1">Register for Device Access</h2>
+          <p>Google charges <strong>$5 once per account</strong> to register your Nest project for Device Access. Already registered? Continue with the same account.</p>
+          <a href="https://console.nest.google.com/device-access" class="setup-link" target="_blank" rel="noreferrer">Open Device Access ↗</a>
+          <h3>Which account should I use?</h3>
+          <p>Use the personal Google account that manages your home. Workspace accounts are ineligible. You can’t transfer registration or get a refund.</p>
+          <a href="https://developers.google.com/nest/device-access/supported-devices" target="_blank" rel="noreferrer">Check supported devices ↗</a>
+        </section>
+        <section id="sdmCloud" hidden>
+          <h2 tabindex="-1">Create a Cloud project</h2>
+          <p>Use the same Google account. Keep the new project selected in each Google tab.</p>
+          <ol>
+            <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">Create a project ↗</a> in Google Cloud.</li>
+            <li>Enable the <a href="https://console.cloud.google.com/apis/library/smartdevicemanagement.googleapis.com" target="_blank" rel="noreferrer">Smart Device Management API ↗</a> and <a href="https://console.cloud.google.com/apis/library/pubsub.googleapis.com" target="_blank" rel="noreferrer">Cloud Pub/Sub API ↗</a>.</li>
+            <li>In <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noreferrer">Google Auth Platform ↗</a>, enter your app name and contact email. Set the audience to <strong>External</strong>.</li>
+          </ol>
+          <details><summary>Testing or production?</summary>
+            <p>In Testing, add yourself as a test user. Access typically expires after seven days. For ongoing use, switch to <strong>In production</strong> and reconnect.</p>
+            <p>If Google asks for scopes, add <code>https://www.googleapis.com/auth/sdm.service</code> and <code>https://www.googleapis.com/auth/pubsub</code>.</p>
+          </details>
+        </section>
+        <section id="sdmClient" hidden>
+          <h2 tabindex="-1">Create an OAuth client</h2>
+          <p>In Google Cloud, choose <strong>Create client</strong> and select <strong>Web application</strong>. Add this exact address under Authorized redirect URIs.</p>
+          <div class="setup-copy"><code id="sdmRedirect">https://www.google.com</code><button class="subtle" type="button" id="copyRedirect" aria-label="Copy redirect URI">Copy</button></div>
+          <a href="https://console.cloud.google.com/auth/clients" class="setup-link" target="_blank" rel="noreferrer">Open Google Cloud ↗</a>
+          <h3>What should I save?</h3>
+          <p>Save the client ID and secret securely before closing Google’s window. You can download the JSON file to fill both fields later.</p>
+        </section>
+        <section id="sdmProject" hidden>
+          <h2 tabindex="-1">Link your Nest project</h2>
+          <p>In Device Access, create a project using the OAuth client ID you just saved. Choose <strong>Enable events</strong> and create the project.</p>
+          <a href="https://console.nest.google.com/device-access" class="setup-link" target="_blank" rel="noreferrer">Open Device Access ↗</a>
+          <h3>Save the Device Access project ID</h3>
+          <p>Look for a long ID with four hyphens. Keep this tab open to link the event topic next.</p>
+        </section>
+        <section id="sdmEvents" hidden>
+          <h2 tabindex="-1">Set up events</h2>
+          <p>Pub/Sub delivers changes such as doorbell rings to the hub. Google Cloud usage charges may apply.</p>
+          <ol>
+            <li>In <a href="https://console.cloud.google.com/cloudpubsub/topic/list" target="_blank" rel="noreferrer">Pub/Sub ↗</a>, create a topic. In its permissions, grant this group the <strong>Pub/Sub Publisher</strong> role.</li>
+          </ol>
+          <div class="setup-copy"><code id="sdmPublisher">sdm-publisher@googlegroups.com</code><button class="subtle" type="button" id="copyPublisher" aria-label="Copy publisher group">Copy</button></div>
+          <ol start="2">
+            <li>In <a href="https://console.nest.google.com/device-access" target="_blank" rel="noreferrer">Device Access ↗</a>, edit the Pub/Sub topic. Paste its full ID, including <code>projects/…/topics/…</code>.</li>
+            <li>Choose or create a <a href="https://console.cloud.google.com/cloudpubsub/subscription/list" target="_blank" rel="noreferrer">pull subscription ↗</a> for that topic. Copy its full name.</li>
+          </ol>
+          <a href="https://developers.google.com/nest/device-access/subscribe-to-events" target="_blank" rel="noreferrer">Google’s event setup guide ↗</a>
+        </section>
+        <section id="sdmDetails" hidden>
+          <h2 tabindex="-1">Enter your project details</h2>
+          <p id="sdmReplacing" hidden>Your existing connection stays in place until the new one passes verification.</p>
+          <form id="googleform" method="post" autocomplete="off">
+            <label>Device Access project ID<input name="projectId" required spellcheck="false" autocapitalize="none" autocorrect="off" placeholder="Project UUID from Device Access"></label>
+            <div class="setup-line">
+              <span>Google Cloud</span>
+              <input type="file" accept=".json,application/json" id="sdmFile" hidden>
+              <button id="sdmImport" class="subtle" type="button">Import OAuth JSON</button>
+            </div>
+            <p class="setup-help" id="sdmImportState" role="status">Optional. Your browser reads the file locally.</p>
+            <label>OAuth client ID<input name="clientId" required spellcheck="false" autocapitalize="none" autocorrect="off" placeholder="Web application client ID"></label>
+            <label>OAuth client secret<input name="clientSecret" type="password" required spellcheck="false" autocomplete="off"></label>
+            <label>Pull subscription name<input name="subscriptionId" required spellcheck="false" autocapitalize="none" autocorrect="off" placeholder="projects/…/subscriptions/…"></label>
+            <div class="setup-actions">
+              <button type="button" class="subtle" id="sdmGuide">Review steps</button>
+              <button type="submit" id="sdmStart">Continue to authorization</button>
+            </div>
+          </form>
+        </section>
+        <section id="sdmAuthorize" hidden>
+          <h2 tabindex="-1">Authorize your home</h2>
+          <p id="sdmConsentHint">Select your home and supported devices in the new tab. Approve both device and Pub/Sub access.</p>
+          <a id="sdmConsent" class="setup-link" target="_blank" rel="noreferrer">Open Google authorization ↗</a>
+          <p>When Google’s homepage opens, copy the entire address from the address bar. Paste it here within 15 minutes. It contains a private one-time code.</p>
+          <form id="sdmFinish" method="post" autocomplete="off">
+            <label>Google return address<input name="returnUrl" type="password" required spellcheck="false" autocomplete="off" placeholder="https://www.google.com/?…"></label>
+            <button type="submit" id="sdmSave">Verify and save connection</button>
+          </form>
+          <button type="button" id="sdmAgain" class="subtle">Start authorization again</button>
+        </section>
+        <section id="sdmComplete" hidden>
+          <h2 tabindex="-1">Load accessories</h2>
+          <p id="sdmCount"></p>
+          <p>Restart the bridge to load your Nest devices. Apple Home may be unavailable for about a minute.</p>
+          <button type="button" id="sdmRestart">Restart bridge</button>
+        </section>
+        <p id="sdmFeedback" role="status" aria-live="polite" tabindex="-1"></p>
+        <div class="setup-actions" id="sdmNavigation">
+          <button type="button" class="subtle" id="sdmSkip">I have my project details</button>
+          <button type="button" class="subtle" id="sdmBack" hidden>Back</button>
+          <button type="button" id="sdmNext">Continue</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="recordingSettings" hidden aria-labelledby="videoHeading">
+  <button id="closeRecordingSettings" type="button" class="subtle">← Back to settings</button>
+  <h1 id="videoHeading" tabindex="-1">Video settings</h1>
+  <div id="mediaTabs" class="mediatabs" role="tablist" aria-label="Video settings">
+    <button id="recordingTab" type="button" role="tab" aria-selected="true" aria-controls="recordingPanel" data-tab="recording">Recording</button>
+    <button id="rtspTab" type="button" role="tab" aria-selected="false" aria-controls="rtspPanel" data-tab="rtsp" tabindex="-1">RTSP</button>
+    <button id="storageTab" type="button" role="tab" aria-selected="false" aria-controls="storagePanel" data-tab="storage" tabindex="-1">Storage</button>
+  </div>
+  <form id="mediaSettingsForm" novalidate>
+    <div id="recordingPanel" role="tabpanel" aria-labelledby="recordingTab">
+      <article class="card mediamaster">
+        <div class="mediasettinghead">
+          <h2>Local recording</h2>
+          <input id="recordingEnabled" class="switch" type="checkbox" role="switch" aria-label="Enable local recording">
+        </div>
+        <p id="recordingHint">Choose which cameras save clips on this hub.</p>
+      </article>
+      <h2 class="cameralistheading">Cameras</h2>
+      <div id="recordingCameras" class="mediacameralist"></div>
+    </div>
+    <div id="rtspPanel" role="tabpanel" aria-labelledby="rtspTab" hidden>
+      <article class="card mediamaster">
+        <div class="mediasettinghead">
+          <h2>RTSP feeds</h2>
+          <input id="rtspEnabled" class="switch" type="checkbox" role="switch" aria-label="Enable RTSP streaming">
+        </div>
+        <p id="rtspHint">Send video to a recorder on your home network.</p>
+        <details>
+          <summary>Recorder requirements</summary>
+          <p>Use RTSPS over TCP. Your recorder needs the hub’s streaming certificate. You can download it from feed details after saving.</p>
+        </details>
+      </article>
+      <h2 class="cameralistheading">Camera feeds</h2>
+      <div id="rtspCameras" class="mediacameralist"></div>
+    </div>
+    <div id="storagePanel" role="tabpanel" aria-labelledby="storageTab" hidden>
+      <article class="card storagesettings">
+        <h2>Storage &amp; retention</h2>
+        <p id="storageUsage">Checking storage…</p>
+        <progress id="storageMeter" aria-label="Storage used against saved limit"></progress>
+        <label class="switchrow"><span>Overwrite oldest clips</span><input id="autoOverwrite" class="switch" type="checkbox" role="switch" checked></label>
+        <p id="overwriteHint" class="footnote"></p>
+        <div class="storagefields">
+          <label>Storage limit (GB)<input id="storageLimit" type="number" inputmode="numeric" min="1" max="220" required></label>
+          <label>Keep clips (days)<input id="retentionDays" type="number" inputmode="numeric" min="0" max="90" required></label>
+        </div>
+        <p class="footnote">The hub keeps at least 5 GB free. Set days to 0 to use only the storage limit.</p>
+        <p id="recordingEncryption" class="footnote"></p>
+      </article>
+    </div>
+    <div class="mediasavebar">
+      <p id="mediaSaveState" role="status">Changes take effect after you save.</p>
+      <button id="saveMediaSettings" type="submit" disabled>Save changes</button>
+    </div>
+  </form>
+</section>
+<dialog id="cameraMediaEditor" aria-labelledby="editorCameraName">
+  <div class="cameraeditorhead">
+    <img id="editorCameraImage" alt="" hidden>
+    <div><p id="editorCameraKind"></p><h2 id="editorCameraName"></h2></div>
+    <button id="closeCameraMediaEditor" type="button" class="subtle">Cancel</button>
+  </div>
+  <div id="cameraEditorContent"></div>
+  <div class="cameraeditorfooter">
+    <span id="cameraEditorStatus" role="status">Save changes in Video settings to apply.</span>
+    <button id="doneCameraMediaEditor" type="button" class="secondary">Done</button>
+  </div>
+</dialog>
+<section id="recordingLibrary" hidden aria-labelledby="recordingsHeading">
+  <button id="closeRecordingLibrary" type="button" class="subtle">← Overview</button>
+  <div class="libraryheading">
+    <div>
+      <h1 id="recordingsHeading" tabindex="-1">Recordings</h1>
+      <p id="libraryStorage">Checking storage…</p>
+    </div>
+    <button id="openRecordingSettings" type="button" class="secondary">Recording settings</button>
+  </div>
+  <div class="clipfilters">
+    <div><label for="clipCamera">Camera</label><select id="clipCamera"><option value="">All cameras</option></select></div>
+    <div><label id="clipActivityLabel" for="clipCategory">Activity</label><select id="clipCategory" multiple><option value="">All activity</option></select></div>
+    <button id="refreshClips" type="button" class="subtle">Refresh</button>
+  </div>
+  <p id="libraryStatus" role="status"></p>
+  <div id="clipEmpty" class="card" hidden>
+    <h2 id="clipEmptyTitle">No recordings yet</h2>
+    <p id="clipEmptyHint"></p>
+    <button id="clipEmptyAction" type="button" class="secondary" hidden></button>
+  </div>
+  <div id="clipGrid" class="clipgrid"></div>
+  <button id="loadMoreClips" type="button" class="secondary" hidden>Load more clips</button>
+</section>
+<dialog id="clipViewer" aria-labelledby="viewerTitle">
+  <div class="viewerhead">
+    <div><h2 id="viewerTitle">Recording</h2><p id="viewerTime"></p></div>
+    <button id="closeClipViewer" type="button" class="subtle">Close</button>
+  </div>
+  <video id="clipVideo" controls playsinline preload="metadata"></video>
+  <p id="clipVideoError" role="status"></p>
+  <a id="viewerDownload" class="linkbutton secondary" download>Download clip</a>
+</dialog>
+<dialog id="videoUnlock" aria-labelledby="unlockTitle" aria-describedby="unlockIntro">
+  <div class="owner-heading">
+    <h2 id="unlockTitle">Owner sign-in</h2>
+    <button id="closeVideoUnlock" type="button" class="subtle" aria-label="Cancel owner sign-in">×</button>
+  </div>
+  <p id="unlockIntro">Choose your sign-in method.</p>
+  <div id="videoUnlockProviders"></div>
+  <details id="passwordSignIn" hidden>
+    <summary>Use administrator password</summary>
+    <form id="videoUnlockForm">
+      <label>Username<input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64"></label>
+      <label>Password<input name="password" type="password" required autocomplete="current-password" maxlength="512"></label>
+      <label>Verification code <span>if enabled</span><input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="12"></label>
+      <button id="videoUnlockSubmit">Sign in</button>
+    </form>
+  </details>
+  <p id="videoUnlockState" class="owner-feedback" role="status"></p>
+</dialog>
+<dialog id="videoSecurityPanel" aria-labelledby="ownerTitle" aria-describedby="ownerIntro">
+  <div class="owner-heading">
+    <h2 id="ownerTitle">Sign-in &amp; recovery</h2>
+    <button id="closeVideoSecurity" type="button" class="subtle" aria-label="Close sign-in settings">×</button>
+  </div>
+  <p id="ownerIntro"></p>
+  <p id="passkeyAddressHint" class="owner-feedback" hidden></p>
+  <div id="videoSecurityProviders"></div>
+  <section id="ownerApproval" hidden>
+    <p id="approvalText"></p>
+    <button id="createPasskey" type="button">Create passkey</button>
+    <button id="cancelEnrollment" type="button" class="subtle">Back</button>
+  </section>
+  <div id="fallbackSettings" hidden>
+    <label class="switchrow"><span>Administrator password backup</span><input id="videoPasswordFallback" type="checkbox" class="switch" role="switch"></label>
+    <p id="fallbackHint">Sign in with a passkey before turning off password backup.</p>
+    <form id="verifyBackup" hidden>
+      <label>Username<input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64"></label>
+      <label>Password<input name="password" type="password" required autocomplete="current-password" maxlength="512"></label>
+      <label>Verification code <span>if enabled</span><input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="12"></label>
+      <button type="submit">Verify and enable backup</button>
+      <button type="button" id="cancelBackup" class="subtle">Cancel</button>
+    </form>
+  </div>
+  <p id="videoSecurityState" class="owner-feedback" role="status"></p>
+  <button id="ownerContinue" type="button" hidden>Continue</button>
+  <button id="lockVideosNow" type="button" class="secondary">Lock owner access</button>
+</dialog>
+<dialog id="photoSelection" aria-labelledby="photoTitle" aria-describedby="photoHint"></dialog>
+<div id="notice" role="status" aria-live="polite" hidden></div>
+</main>
+<footer class="shell"><span>Starnest 1.0.0</span><span id="providerLabel">Local administration</span></footer>
+<script type="module" src="/app.js"></script>
+</body></html>

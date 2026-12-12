@@ -2,15 +2,15 @@
 
 ## Choose what gets saved
 
-After installing the optional media service, open **Settings → Recording & RTSP settings**. The **Recording**, **RTSP**, and **Storage** tabs keep these tasks separate. Camera rows show model artwork and a switch; select one camera to edit its options in a focused panel. Enable local recording and choose **Selected activity** or **Continuous** for each camera. Changes take effect after **Save changes**.
+After installing the optional media service, open **Settings → Recording & RTSP settings**. The **Recording**, **RTSP**, and **Storage** tabs keep these tasks separate. Enable **Local recording** and select a camera. Choose **Selected activity** or **Continuous**. **Cancel** discards edits in that camera panel. Choose **Done** to stage the changes, then **Save changes** to apply them on the hub.
 
-Selected activity saves a clip when any chosen category arrives from the Nest integration. People, animals, vehicles, packages, doorbell rings, general motion, and supported sound labels have distinct icons and colors. The available labels are a catalog, not a promise that every model returns every label. “All motion” includes general movement. Classification uses Google's existing event metadata; there is no extra on-device AI detector and no download of existing Google or Apple recording history.
+Selected activity saves a clip when any chosen category arrives from the Nest integration. Activity labels vary by camera. “All motion” includes general movement. Starnest uses Google’s event labels and records new video locally. It never downloads your existing Google or Apple recording history.
 
 An approximately 30-second rolling memory buffer provides up to eight seconds before and after the event. Actual segment boundaries follow camera keyframes. Late classification, camera startup, offline periods, or resource pressure can shorten pre-roll; affected clips are labelled. Overlapping event triggers merge, up to two minutes per clip. Continuous recording creates approximately one-minute clips.
 
 Cameras must remain included in Apple Home so the native integration keeps their shared connection available. Recording does not add a second Google login or change HomeKit pairing. Nest service access still needs internet connectivity.
 
-<p align="center"><img src="assets/video-settings.png" width="390" alt="Separate recording, RTSP and storage tabs with a compact demonstration camera list"></p>
+<p align="center"><img src="assets/video-settings.png" width="760" alt="Video settings with Recording, RTSP and Storage tabs"></p>
 
 *Settings preview uses demonstration devices.*
 
@@ -22,7 +22,7 @@ Recording requires a provisioned encrypted volume. Its automatic unlock key is s
 - **Automatically overwrite oldest clips** starts **on**. The oldest clips are removed first when approaching the configured budget or system reserve.
 - With overwrite **off**, automatic age deletion is also off. Recording pauses as storage approaches its limit; existing clips are preserved. Delete or download clips and free space to resume.
 - The initial budget is **220 GB**, adjustable from 1 to 220 GB. At least **5 GB** stays free inside the recording volume; pending recordings, filesystem overhead and finalization also need space, so usable clip storage is below the selected budget. The provisioner separately requires 10 GB of free system space after reserving the volume.
-- **Maximum clip age: 0** means retain until the storage limit. A positive age is enforced only while overwrite is enabled.
+- **Keep clips (days)** set to **0** means retain until the storage limit. A positive age is enforced only while overwrite is enabled.
 
 Video is copied as H.264 into MP4 without lowering source video quality; supported audio is encoded as mono AAC at 32 kbit/s. Camera bitrate, activity level, and selected cameras determine storage use. Event-only recording saves space and reduces microSD wear without another video compression pass. Continuous recording keeps camera connections active and writes much more data.
 
@@ -30,7 +30,7 @@ Video is copied as H.264 into MP4 without lowering source video quality; support
 
 Owner sign-in protects the library, thumbnails, previews, playback and downloads even when dashboard password-free access is enabled. A passkey sign-in unlocks the dashboard and recordings together. See [security](security.md).
 
-The dashboard's **Recordings** link opens the clip library. Loading older clips pauses automatic refresh until you select **Refresh** or change a filter. Filter by camera and any combination of activities (for example, People + Animals), play clips with seeking, download the original MP4, or explicitly delete a clip.
+Open **Recordings** to browse clips by day. Select **Activity** to filter events. Changes appear immediately. Choose **Done** to close the list or **Clear** to remove activity filters. Loading older clips pauses automatic refresh until you select **Refresh** or change a filter. Filter by camera and any combination of activities (for example, People + Animals), play clips with seeking, download the original MP4, or explicitly delete a clip.
 
 New event clips keep the event offset, so a detection eight seconds into a recording starts its preview at second eight. The still image is also taken near the event. Existing clips without event-offset metadata retain their original previews.
 

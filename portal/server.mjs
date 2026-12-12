@@ -7,7 +7,8 @@ import {mediaRoute} from './media.mjs';
 import {deviceInventory} from './devices.mjs';
 import {deviceAccessSetup,hasExistingAccount,sdmPlugin} from './device-access.mjs';
 import {pairingDetails} from './pairing.mjs';
-import {bridgeState,accessorySummary,deviceImages,devicePhotos} from './accessories.mjs';
+import {photoSelection} from './photo-selection.mjs';
+import {bridgeState,deviceImages,devicePhotos} from './accessories.mjs';
 import {readFile,writeFile,rename,mkdir} from 'node:fs/promises';
 import {networkInterfaces} from 'node:os';
 import {join} from 'node:path';
@@ -48,14 +49,15 @@ async function passwordFreeToken(){
 }
 const videoSecurity=await createVideoSecurity({stateDir,api});
 const inventory=await deviceInventory({stateDir,api,fail});
+const photoChoices=await photoSelection({stateDir,api,fail});
 const allowed=new Set((process.env.STARNEST_HOSTS||'starnest.local,localhost').split(','));
 const plugin='homebridge-nest-accfactory';
 const deviceAccess=deviceAccessSetup({api});
 function fail(status,message){throw Object.assign(new Error(message),{status});}
-async function api(path,method='GET',body,token){
+async function api(path,method='GET',body,token,timeout=20000){
  const headers={};if(body!==undefined)headers['Content-Type']='application/json';
  if(token)headers.Authorization=`Bearer ${token}`;
- const response=await fetch(upstream+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+ const response=await fetch(upstream+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(timeout)});
  let data;try{data=await response.json();}catch{data={};}
  if(!response.ok)fail(response.status,response.status===401?'Please sign in again.':'The bridge could not complete this request.');
  return data;
@@ -137,6 +139,7 @@ async function handler(req,res){
    const s=await session(req);
    if(path==='/api/settings'&&req.method==='GET'){const security=videoSecurity.status(req);const hasPasskeys=Object.values(security.providers).some(Boolean);return json({passwordRequired:hasPasskeys||!(await passwordFreeToken()),hasPasskeys,rememberDays:30,ownerAuthenticated:!security.locked});}
    if(!['GET','HEAD'].includes(req.method))videoSecurity.requireOwner(req);
+   if(path==='/api/photo-selection'&&req.method==='POST')return json(await photoChoices.save(await body(req),s.token));
    if(path==='/api/settings'&&req.method==='POST'){
     const b=await body(req);if(typeof b.passwordRequired!=='boolean')fail(400,'Choose an access setting.');if(!b.passwordRequired&&Object.values(videoSecurity.status(req).providers).some(Boolean))fail(400,'The dashboard requires sign-in while passkeys are enabled.');
     await api('/config-editor/ui','PUT',{key:'auth',value:b.passwordRequired?'form':'none'},s.token);
@@ -152,8 +155,19 @@ async function handler(req,res){
     const sdm=legacy?[]:await api('/config-editor/plugin/'+sdmPlugin,'GET',undefined,s.token);
     const provider=legacy?'existing':sdm.some(c=>c.refreshToken)?'sdm':null;
     const cached=Array.isArray(accessories)?accessories:[];
-    const devices=provider==='sdm'?cached.filter(a=>a.plugin===sdmPlugin || a.platform===sdmPlugin).map(a=>({...accessorySummary(a),managedByGoogle:true})):await inventory.list(cached,configs);
-    return json({bridge:bridgeState(status.status),provider,accountSaved:!!provider,accessories:devices});
+    const owner=!videoSecurity.status(req).locked;
+    const devices=provider==='sdm'?photoChoices.list(cached,owner):await inventory.list(cached,configs);
+    // Never include a PIN or setup URI in the overview. A pairing API outage
+    // must not make a healthy bridge appear to be offline.
+    let isPaired=null;
+    if(owner && bridgeState(status.status)==='up'){
+      try{
+        const value=await api('/server/pairing','GET',undefined,s.token,2500);
+        const main=Array.isArray(value)?value.find(d=>d?._main)??value[0]:value;
+        if(typeof main?.isPaired==='boolean')isPaired=main.isPaired;
+      }catch{ /* The explicit owner action can retry later. */ }
+    }
+    return json({bridge:bridgeState(status.status),provider,accountSaved:!!provider,accessories:devices,isPaired});
    }
    if(path==='/api/devices'&&req.method==='POST'){const b=await body(req);return json(await inventory.apply(b.selections,s.token));}
    if(path==='/api/pairing'&&req.method==='GET'){videoSecurity.requireOwner(req);return json(pairingDetails(await api('/server/pairing','GET',undefined,s.token)));}
@@ -191,6 +205,10 @@ async function handler(req,res){
   }
   if(req.method!=='GET'&&req.method!=='HEAD')fail(405,'Method not allowed.');
   const files={'/':['index.html','text/html'],'/favicon.svg':['favicon.svg','image/svg+xml'],'/favicon.ico':['favicon.ico','image/x-icon'],'/apple-touch-icon.png':['apple-touch-icon.png','image/png'],'/app.js':['app.js','text/javascript'],'/device-controls.js':['device-controls.js','text/javascript'],'/recordings.js':['recordings.js','text/javascript'],'/video-security.js':['video-security.js','text/javascript'],'/picker.js':['picker.js','text/javascript'],'/style.css':['style.css','text/css'],'/symbols/account.svg':['symbols/account.svg','image/svg+xml'],'/symbols/home.svg':['symbols/home.svg','image/svg+xml']};
+  for(const name of ['setup.js','photo-selection.js'])files['/'+name]=[name,'text/javascript'];
+  for(const name of ['setup.css','owner.css','media.css','photo-selection.css'])files['/'+name]=[name,'text/css'];
+  files['/fonts/AlloVariable.woff2']=['fonts/AlloVariable.woff2','font/woff2'];
+  if(path==='/fonts/AlloVariable.woff2')res.setHeader('Cache-Control','private, max-age=86400');
   const device=path.startsWith('/devices/')?path.slice(9):'';
   if(devicePhotos.has(device)){
    let image;
@@ -198,7 +216,7 @@ async function handler(req,res){
     image=await getProductPhoto(devicePhotos.get(device));
     res.setHeader('Cache-Control','private, max-age=86400');
    }catch{
-    image=await readFile(root+'devices/accessory.svg');
+    fail(503,'Product photo unavailable.');
    }
    res.writeHead(200,{'Content-Type':'image/svg+xml'});res.end(req.method==='HEAD'?undefined:image);return;
   }
