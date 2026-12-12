@@ -16,10 +16,10 @@ import tempfile
 import time
 
 
-VERSION = "0.7.2"
-DIGEST = "fced8024542c74d3eaa6c559c4a23416a361344f957743e37a7655b7907c1f33"
+VERSION = "1.0.0"
+DIGEST = "db4dea89da95f4d460a81e9e3da5cab97de37784927803ef7b9ac0a3c1ed2b58"
 # Immutable GitHub snapshot of the signed distribution, independent of the latest release alias.
-DOWNLOAD = "https://raw.githubusercontent.com/Golps/StarnestHub/3a2e93a424437b4ee52e0e926c2f67b39dc61fe7/release"
+DOWNLOAD = "https://raw.githubusercontent.com/Golps/StarnestHub/a84dd86b941762c4f56d9f7ba30fba75defdbdb5/release"
 PUBLIC_KEY = b"""-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAJzE1bZh59OOx6aKKMXa3YKlFXlKMdj/C/psC3xWL1g4=
 -----END PUBLIC KEY-----
