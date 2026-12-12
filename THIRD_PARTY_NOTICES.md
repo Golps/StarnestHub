@@ -12,3 +12,7 @@ Starnest’s original code is distributed under the [MIT License](LICENSE). The 
 - **QR Code Generator for JavaScript 1.4.4** — vendored in `portal/vendor/qrcode.cjs`; copyright Kazuhiko Arase, MIT license. The complete license is included in [portal/vendor/qrcode.LICENSE](portal/vendor/qrcode.LICENSE). QR Code is a registered trademark of DENSO WAVE INCORPORATED.
 
 The hub fetches model photographs directly from Google on first use. The source repository and signed bundle contain the model mappings, public URLs, verification hashes and framing instructions. Their source pages include [camera and doorbell specifications](https://support.google.com/googlehome/answer/9259110), [thermostat specifications](https://support.google.com/googlehome/answer/9230098) and the [Google Store](https://store.google.com/). Google retains rights in the photographs, including versions with backgrounds removed. The Starnest MIT license covers the project’s own code and artwork. The Home/Away house, weather artwork and interface symbols are project assets. Google, Nest, Apple, HomeKit and Starling are names of their respective owners. Starnest is an independent interoperability project.
+
+## Allo
+
+The local portal includes the unmodified [Allo variable webfont](https://github.com/joshpuckett/allo/tree/0a42757c6cfa40a59d55f09f85ec342d9fb77877) by Josh Puckett. The [SIL Open Font License 1.1](portal/public/fonts/OFL.txt) includes the Allo and Inter copyrights.

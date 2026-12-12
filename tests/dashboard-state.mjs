@@ -17,7 +17,8 @@ const $=id=>nodes.get(id)
 globalThis.document=Object.assign(new E(),{body:new E(),getElementById:$,createElement:()=>new E(),createElementNS:()=>new E(),createTextNode:t=>t})
 globalThis.Option=class{constructor(text,value){Object.assign(this,{text,value})}}
 globalThis.location={hostname:'starnest.local'}
-globalThis.window=Object.assign(new E(),{isSecureContext:true})
+globalThis.window=Object.assign(new E(),{isSecureContext:true,PublicKeyCredential:class{}})
+Object.defineProperty(navigator,"credentials",{value:{create(){},get(){}}})
 globalThis.IntersectionObserver=class{disconnect(){}observe(){}}
 globalThis.matchMedia=()=>new E()
 globalThis.setInterval=(f,n)=>{timers[n]=f};globalThis.setTimeout=()=>0
@@ -27,7 +28,7 @@ globalThis.fetch=async url=>{
  requests.push(url)
  if(url==='/api/setup-passkey'){setup=false;owner=true}
  if(url==='/api/video-security/lock'){owner=false}
- const s={locked:!owner,providers:{icloud:false,google:false,"security-key":false},credentials:[],passwordFallback:setup||provider==='existing',rpID:"starnest.local",passkeyAddress:"https://starnest.local",expiresAt:Date.now()+900000}
+ const s={locked:!owner,passkeyFirst:!setup&&!provider,providers:{icloud:false,google:false,"security-key":false},credentials:[],passwordFallback:setup||provider==='existing',rpID:"starnest.local",passkeyAddress:"https://starnest.local",expiresAt:Date.now()+900000}
  const routes={
  bootstrap:{setup,passwordRequired:true},"video-security/status":s,"setup-passkey":s,"video-security/lock":s,
  settings:{passwordRequired:provider!=='existing',ownerAuthenticated:owner,hasPasskeys:false},

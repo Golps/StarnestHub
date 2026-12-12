@@ -1,0 +1,82 @@
+button.choose-model.subtle {
+  min-height:44px;
+  padding:8px 0;
+  margin:4px 0 -6px;
+  text-align:start;
+  font-size:15px;
+  color:var(--mint);
+}
+#photoSelection {
+  width:min(520px,calc(100vw - 28px));
+  max-height:calc(100vh - 36px);
+  max-height:calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow:auto;
+  padding:0;
+  border:1px solid var(--line);
+  background:var(--card);
+  color:var(--ink);
+  border-radius:18px;
+  overscroll-behavior:contain;
+}
+#photoSelection .photo-form {
+  --inset:clamp(18px,4vw,28px);
+  margin:0;
+  max-height:inherit;
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  overflow-wrap:anywhere;
+}
+.photo-header {padding:var(--inset) var(--inset) 18px}
+.photo-header h2 {font-size:24px;line-height:1.2;margin:0 0 12px}
+.photo-header strong {font-size:16px;font-weight:600}
+.photo-header p,.photo-status {color:var(--dim);font-size:14px;line-height:1.5;margin:4px 0 0}
+.photo-models {
+  min-height:92px;
+  overflow:auto;
+  padding:0 var(--inset);
+  overscroll-behavior:contain;
+  border-block:1px solid var(--line);
+}
+.photo-option {
+  min-height:72px;
+  margin:0;
+  padding:10px 0;
+  display:flex;
+  gap:14px;
+  align-items:center;
+  font-size:15px;
+  font-weight:500;
+  line-height:1.35;
+  color:var(--ink);
+  cursor:pointer;
+}
+.photo-option + .photo-option {border-top:1px solid var(--line)}
+.photo-option img {object-fit:contain;flex:none}
+#photoSelection .photo-option input[type=radio] {
+  appearance:auto;
+  accent-color:var(--ink);
+  flex:none;
+  margin:0;
+  padding:0;
+  width:20px;
+  height:20px;
+  min-height:20px;
+}
+.photo-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:12px;
+  align-items:center;
+  justify-content:flex-end;
+  padding:18px var(--inset);
+}
+.photo-actions button {min-height:44px;white-space:normal}
+.photo-status {color:var(--ink);width:100%;margin:0}
+.photo-status:empty {display:none}
+@media(max-width:400px){
+  .photo-actions button {padding-inline:13px;flex:1 0 auto}
+}
+@media(max-height:480px){
+  #photoSelection .photo-form {display:block;max-height:none}
+  .photo-models {overflow:visible}
+}

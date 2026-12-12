@@ -4,7 +4,10 @@ SECURITY.md
 THIRD_PARTY_NOTICES.md
 docs/MediaMTX-LICENSE.txt
 docs/assets/connection.png
+docs/assets/dashboard-mobile.png
+docs/assets/dashboard.png
 docs/assets/device-access.png
+docs/assets/existing.png
 docs/assets/owner-security.png
 docs/assets/recordings.png
 docs/assets/video-settings.png
@@ -22,6 +25,7 @@ portal/devices.mjs
 portal/media.mjs
 portal/package.json
 portal/pairing.mjs
+portal/photo-selection.mjs
 portal/product-photos.mjs
 portal/public/app.js
 portal/public/apple-touch-icon.png
@@ -31,9 +35,17 @@ portal/public/devices/home-away.png
 portal/public/devices/weather.png
 portal/public/favicon.ico
 portal/public/favicon.svg
+portal/public/fonts/AlloVariable.woff2
+portal/public/fonts/OFL.txt
 portal/public/index.html
+portal/public/media.css
+portal/public/owner.css
+portal/public/photo-selection.css
+portal/public/photo-selection.js
 portal/public/picker.js
 portal/public/recordings.js
+portal/public/setup.css
+portal/public/setup.js
 portal/public/style.css
 portal/public/symbols/account.svg
 portal/public/symbols/home.svg

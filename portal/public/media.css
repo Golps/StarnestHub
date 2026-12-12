@@ -1,0 +1,131 @@
+/* Local recordings and camera controls. */
+:is(#recordingLibrary,#recordingSettings,#cameraMediaEditor,#clipViewer,.activitymenu) :is(h1,h2,h3,p){margin:0;overflow-wrap:anywhere}
+:is(#recordingLibrary,#recordingSettings,#cameraMediaEditor,#clipViewer,.activitymenu) p{color:var(--dim);font-size:15px;line-height:1.55}
+:is(#recordingLibrary,#recordingSettings,#cameraMediaEditor,#clipViewer,.activitymenu) :is(button,a.linkbutton,summary){min-height:44px}
+:is(#recordingLibrary,#recordingSettings,#cameraMediaEditor,#clipViewer,.activitymenu) :is(button,select,a,summary):focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+:is(#recordingLibrary,#recordingSettings,#cameraMediaEditor,#clipViewer,.activitymenu) :is(select,.pickerbutton){
+  display:block;min-height:48px;margin:7px 0 0;padding:10px 14px;border:1px solid var(--line);border-radius:10px;
+  width:100%;max-width:100%;background:var(--card);color:var(--ink);font:inherit;font-size:16px;text-align:left;
+  text-overflow:ellipsis;overflow:hidden;white-space:nowrap;cursor:pointer
+}
+#recordingSettings{max-width:940px;margin:auto}
+:is(#closeRecordingLibrary,#closeRecordingSettings).subtle{margin:0 0 10px;padding-left:0;color:var(--dim)}
+.libraryheading,.mediasettinghead,.mediasavebar,.cameraeditorhead,.cameraeditorfooter,.activitymenuhead,.activitymenufooter,#clipViewer .viewerhead,.clipactions{
+  display:flex;align-items:center;justify-content:space-between;gap:16px
+}
+#recordingLibrary #libraryStorage{margin-top:8px;font-variant-numeric:tabular-nums}
+.clipfilters{display:grid;grid-template-columns:repeat(2,minmax(0,320px)) auto;align-items:end;justify-content:start;gap:16px;margin:28px 0 20px}
+.clipfilters>div,.storagefields>label{min-width:0}
+.clipfilters label,.storagefields label,.recordingmode{display:block;font-size:14px;margin:0}
+.activitypicker{min-width:0}
+#recordingLibrary .activitypicker .pickerbutton{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.pickerbutton .pickervalue{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pickerbutton::after{content:"";flex:none;width:7px;height:7px;transform:rotate(45deg);border:solid var(--dim);border-width:0 1.5px 1.5px 0;margin:0 4px 4px}
+dialog:is(.activitymenu,#cameraMediaEditor,#clipViewer){
+  color:var(--ink);background:var(--card);border-radius:18px;border:1px solid var(--line);
+  width:min(620px,calc(100vw - 24px));max-width:none;max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);
+  padding:0;overflow:auto;overscroll-behavior:contain;margin:auto;--pad:clamp(16px,4vw,28px)
+}
+dialog:is(.activitymenu,#cameraMediaEditor,#clipViewer)::backdrop{background:rgb(0 0 0 / .7)}
+dialog.activitymenu{width:min(510px,calc(100vw - 24px))}
+.activitymenuhead,.cameraeditorhead,.cameraeditorfooter,.activitymenufooter{position:sticky;top:0;background:var(--card);z-index:1;padding:12px var(--pad);border-bottom:1px solid var(--line)}
+.activitymenuhead h2{font-size:21px}
+.activitymenufooter,.cameraeditorfooter{top:auto;bottom:0;border-top:1px solid var(--line);border-bottom:0;font-size:14px;color:var(--dim)}
+.activitychoices,.activitymenu .activityhint{padding:12px var(--pad)}
+.activitymenu .activityhint{padding-bottom:0}
+:is(#cameraMediaEditor,.activitymenu,#recordingSettings) .switchrow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;margin:0;cursor:pointer}
+:is(#cameraMediaEditor,.activitymenu,#recordingSettings) .switchrow>span,.cliptags>span{display:flex;align-items:center;gap:10px;min-width:0;overflow-wrap:anywhere}
+.categoryicon{height:18px;width:18px;flex:none;color:var(--dim)}
+.tone-people .categoryicon{color:#a7c5ea}
+.tone-animals .categoryicon{color:#cdbee7}
+.tone-packages .categoryicon{color:#e5c19e}
+.tone-doorbell .categoryicon{color:#e5b5a8}
+#clipEmpty{margin:24px 0;text-align:center;padding:clamp(24px,6vw,70px) 20px}
+#clipEmpty h2{font-size:22px}
+#clipEmpty p{margin:8px auto 0;max-width:45ch}
+#clipEmptyAction{margin-top:18px}
+.clipgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,294px),1fr));gap:20px}
+.clipgrid>article{display:contents}
+#clipGrid .clipday{grid-column:1/-1;margin-top:14px;font-size:21px}
+.clipcard{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.clipcard .clippreview{display:block;position:relative;isolation:isolate;width:100%;aspect-ratio:16/9;height:auto;overflow:hidden;border:0;border-radius:0;padding:0;background:var(--bg);color:white}
+.clipcard .clippreview:focus-visible{outline-offset:-4px!important}
+.clippreview :is(img,video){display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.clippreview video{opacity:0}
+.clippreview .previewplaying{opacity:1}
+.clippreview .playglyph{position:absolute;z-index:1;inset:0;margin:auto;display:grid;place-items:center;width:44px;height:44px;background:rgb(0 0 0 / .6);border-radius:50%;font-size:16px}
+.clipdetail{padding:20px}
+.clipdetail h3{font-size:18px}
+#clipGrid .clipmeta,#clipGrid .clipdetail p{margin-top:6px;font-size:14px;font-variant-numeric:tabular-nums}
+.cliptags{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;margin:14px 0}
+.cliptags>span{gap:6px}
+.clipactions{flex-wrap:wrap;margin-top:16px;border-top:1px solid var(--line);padding-top:10px;gap:6px}
+.clipactions .subtle{color:#f1b8b0}
+:is(.clipactions,#clipViewer) .linkbutton{display:inline-flex;align-items:center;color:var(--mint);font-weight:520}
+#loadMoreClips{margin-top:24px}
+#clipViewer{padding:var(--pad);width:min(930px,calc(100vw - 24px))}
+#clipViewer .viewerhead{margin-bottom:16px}
+#clipVideo{width:100%;max-height:58dvh;display:block;margin-bottom:10px;background:#000}
+.mediatabs{display:flex;gap:8px;margin:26px 0;border-bottom:1px solid var(--line)}
+.mediatabs [role=tab]{flex:1;max-width:170px;background:none;color:var(--dim);border:0;border-radius:0;border-bottom:2px solid transparent;padding:14px 6px}
+.mediatabs [aria-selected=true]{color:var(--mint);border-color:var(--mint)}
+#recordingSettings h2,#editorCameraName{font-size:22px}
+#recordingSettings .cameralistheading{margin:30px 0 16px}
+#recordingSettings :is(.card p,.card details){margin-top:10px;max-width:68ch}
+:is(#cameraMediaEditor,#recordingSettings) summary{color:var(--mint);cursor:pointer;font-size:14px;padding:12px 0}
+#recordingSettings .mediacameralist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:16px}
+.mediacamerarow{display:flex;align-items:center;min-width:0;gap:10px;padding:8px 20px 8px 8px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.mediacamerarow .mediacameraopen{display:flex;align-items:center;gap:18px;flex:1;min-width:0;padding:14px;white-space:normal;background:transparent;color:var(--ink);border:0;text-align:left;justify-content:flex-start}
+.mediacamerarow .mediacameraopen:hover{background:var(--bg)}
+.mediadeviceimage,#editorCameraImage{width:52px;height:62px;flex:none;object-fit:contain}
+.mediacameracopy{display:grid;gap:5px;min-width:0;font-weight:450}
+.mediacameracopy strong{font-size:17px;overflow-wrap:anywhere}
+.mediacameracopy>span{font-size:14px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mediacameracopy .cameraoptionhint{color:var(--mint)}
+.storagesettings{max-width:720px}
+#storageMeter{width:100%;height:12px;margin:18px 0;accent-color:var(--mint)}
+.storagefields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:22px 0 10px}
+.storagefields input{display:block;margin:8px 0 0;width:100%;min-width:0;font-size:16px}
+.storagefields input:disabled{opacity:.55}
+#recordingEncryption{border-top:1px solid var(--line);padding-top:18px}
+.mediasavebar{position:sticky;bottom:0;z-index:2;margin-top:24px;padding:14px 0 calc(14px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+.mediasavebar button,.cameraeditorfooter button,.activitymenufooter button{flex:none}
+#recordingSettings .warning,#cameraEditorStatus.warning,#libraryStatus.warning,#clipVideoError{color:#f1bf94}
+.cameraeditorhead>div{flex:1;min-width:0}
+#cameraEditorContent{padding:14px var(--pad) 20px}
+#cameraEditorContent .recordingmode{margin:16px 0}
+#cameraEditorContent .editoractivity{border-top:1px solid var(--line);padding-top:16px}
+#cameraEditorContent :is(.editortext,.footnote){margin:10px 0;font-size:14px}
+.categoryswitches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px}
+.morecategories{margin-top:10px}
+.rtspaddress{display:block;width:100%;margin-top:16px;font-size:16px}
+.rtspdetails{overflow-wrap:anywhere}
+.rtspdetails .inlineactions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0}
+@media(max-width:720px){
+  .libraryheading{flex-wrap:wrap}
+  .clipfilters{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  #refreshClips{grid-column:1/-1;justify-self:end}
+  .mediatabs button{font-size:14px}
+  .categoryswitches{grid-template-columns:minmax(0,1fr)}
+  .mediasavebar{bottom:var(--mobile-nav-height,0px)}
+  .mediasavebar #mediaSaveState,.cameraeditorfooter,.activitymenufooter{font-size:13px}
+  .cameraeditorhead,.cameraeditorfooter,.activitymenufooter,.mediasavebar{gap:10px}
+  .mediacamerarow{gap:6px;padding:6px 14px 6px 6px}
+  .mediacamerarow .mediacameraopen{gap:10px;padding:10px}
+  .mediadeviceimage,#editorCameraImage{width:40px;height:48px}
+}
+@media(max-width:400px){
+  .mediasavebar,.libraryheading{align-items:stretch;flex-direction:column}
+  .storagefields{grid-template-columns:1fr}
+  .mediatabs{gap:0}
+}
+@media(max-height:500px){
+  .mediasavebar,.cameraeditorfooter,.cameraeditorhead,.activitymenuhead,.activitymenufooter{position:static}
+}
+#recordingSettings label.camera-switch{display:flex;align-items:center;min-height:48px;flex:none;cursor:pointer;margin:0}
+@media(max-width:370px){
+  .mediacamerarow{padding-right:10px}
+  .mediacamerarow .mediacameraopen{gap:8px;padding:6px}
+  .mediacameracopy .cameraoptionhint{white-space:normal;overflow-wrap:anywhere}
+  #cameraMediaEditor .secondary{white-space:normal;overflow-wrap:anywhere}
+}

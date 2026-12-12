@@ -7,7 +7,7 @@ const project = {
   projectId:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
   subscriptionId:'projects/example-project/subscriptions/example-events',
 };
-function fixture() {
+function fixture({subscription={}, credentials={}, devices=[{}]}={}) {
   const saved = [], urls = [];
   let legacy = [], clock = 0, errorHost;
   async function api(path, method, body) {
@@ -24,12 +24,12 @@ function fixture() {
     if(host==='oauth2.googleapis.com'){
       assert.equal(options.body.get('code'),'synthetic-code');
       assert.equal(options.body.get('redirect_uri'),'https://www.google.com');
-      return Response.json({refresh_token:'synthetic-refresh',access_token:'synthetic-access'});
+      return Response.json({refresh_token:'synthetic-refresh',access_token:'synthetic-access',...credentials});
     }
     assert.equal(options.headers.Authorization,'Bearer synthetic-access');
-    if(host==='smartdevicemanagement.googleapis.com')return Response.json({devices:[{}]});
+    if(host==='smartdevicemanagement.googleapis.com')return Response.json({devices});
     assert.equal(host,'pubsub.googleapis.com');
-    return Response.json({name:project.subscriptionId,topic:'projects/example-project/topics/example-events'});
+    return Response.json({name:project.subscriptionId,topic:'projects/example-project/topics/example-events',...subscription});
   }
   const flow=deviceAccessSetup({api,fetchGoogle,now:()=>clock});
   async function start() {
@@ -70,4 +70,37 @@ test('existing hub connections and failed setup attempts leave configuration int
     await assert.rejects(denied.flow.finish({returnUrl:attempt.address},attempt.key,'owner'),e=>e.status===400&&!e.message.includes('synthetic private'));
     assert.deepEqual(denied.saved,[]);
   }
+});
+
+test('Device Access rejects unusable subscriptions and retired Google-hosted event topics before saving',async()=>{
+  for(const subscription of [
+    {name:'projects/example-project/subscriptions/wrong-subscription'},
+    {topic:'_deleted-topic_'}, {detached:true}, {state:'RESOURCE_ERROR'}, {bigtableConfig:{}},
+    {cloudStorageConfig:{}}, {bigqueryConfig:{}}, {pushConfig:{pushEndpoint:'https://example.org'}},
+    {topic:'projects/sdm-prod/topics/enterprise-'+project.projectId}
+  ]) {
+    const f=fixture({subscription}), {key,address}=await f.start();
+    const error=subscription.topic?.includes('sdm-prod') ? /retired/ : /active pull subscription/;
+    await assert.rejects(f.flow.finish({returnUrl:address},key,'owner'),error);
+    assert.deepEqual(f.saved,[]);
+  }
+  const f=fixture({subscription:{pushConfig:{},state:'ACTIVE'}}), {key,address}=await f.start();
+  assert.deepEqual(await f.flow.finish({returnUrl:address},key,'owner'),{devices:1});
+});
+test('missing grants or no authorized devices never replace an existing configuration',async()=>{
+  for(const failure of [{devices:[]},{credentials:{refresh_token:''}},{credentials:{access_token:null}}]){
+    const f=fixture(failure), {key,address}=await f.start();
+    await assert.rejects(f.flow.finish({returnUrl:address},key,'owner'),/offline access|no devices/);
+    assert.deepEqual(f.saved,[]);
+  }
+});
+test('a new attempt supersedes a declined request and an incomplete paste can be corrected',async()=>{
+  const f=fixture(), old=await f.start();
+  await assert.rejects(f.flow.finish({returnUrl:old.address.replace('code=synthetic-code','error=access_denied')},old.key,'owner'),/declined/);
+  const {key,url}=await f.flow.start(project,'owner',old.key);
+  await assert.rejects(f.flow.finish({returnUrl:old.address},old.key,'owner'),/expired/);
+  const current='https://www.google.com/?state='+new URL(url).searchParams.get('state');
+  await assert.rejects(f.flow.finish({returnUrl:current},key,'owner'),/missing/);
+  assert.deepEqual(f.urls,[]);
+  assert.deepEqual(await f.flow.finish({returnUrl:current+'&code=synthetic-code'},key,'owner'),{devices:1});
 });
