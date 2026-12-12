@@ -1,0 +1,113 @@
+name: Publish verified Starnest 1.0.0
+on:
+  push:
+    branches: [publish/starnest-1.0.0]
+permissions:
+  contents: write
+concurrency: publish-starnest-1.0.0
+jobs:
+  publish:
+    if: github.repository == 'Golps/StarnestHub'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_REPO: "Golps/StarnestHub"
+      TARGET: "45877d1d44525943c5c9b59b02aa0b079eca73bc"
+      INSTALLER: "82b8cb07dcef07c467f07d2f1891741010ec51c6"
+      INSTALLER_SHA: "282d99683097f5bb16df2175bef9049be41ee6f11920b32e93471f85497d75c4"
+      DIST: "a84dd86b941762c4f56d9f7ba30fba75defdbdb5"
+      BUNDLE_SHA: "db4dea89da95f4d460a81e9e3da5cab97de37784927803ef7b9ac0a3c1ed2b58"
+      CHECKSUM_SHA: "07cd510572a56235e75ddcd2a404d308f61a3dd583efc124264e1bdb44efd492"
+      SIG_SHA: "ace4639a2242e461a1f633a9bf9e6323261ff233cf65ac1b666c52986b007f76"
+      LAUNCHER_SHA: "4adffcdbbd5cce168a0ad815023c8c216b89938345576196bafceb53de5780f3"
+      KEY_SHA: "fb1dc220d2063628d0cc1f8d4cc2edd25baf91ab2c4cf02463b5b63479298fee"
+    steps:
+      - name: Verify source, installer pins and release signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" = "$TARGET"
+          base="https://raw.githubusercontent.com/$GH_REPO"
+          download() {
+            curl --fail --silent --show-error --location --retry 5 --retry-delay 4 --retry-all-errors --proto '=https' --proto-redir '=https' --max-time 90 "$1" -o "$2"
+          }
+          download "$base/$TARGET/install" pi
+          echo "$LAUNCHER_SHA  pi" | sha256sum -c -
+          grep -Fx "revision=$INSTALLER" pi
+          grep -Fx "digest=$INSTALLER_SHA" pi
+          download "$base/$INSTALLER/scripts/install.py" install.py
+          echo "$INSTALLER_SHA  install.py" | sha256sum -c -
+          for file in starnest.tar.gz starnest.sha256 starnest.sig; do
+            download "$base/$TARGET/release/$file" "$file"
+          done
+          download "$base/$TARGET/security/release-signing.pub" signing.pub
+          echo "$KEY_SHA  signing.pub" | sha256sum -c -
+          echo "$SIG_SHA  starnest.sig" | sha256sum -c -
+          echo "$CHECKSUM_SHA  starnest.sha256" | sha256sum -c -
+          echo "$BUNDLE_SHA  starnest.tar.gz" | sha256sum -c -
+          sha256sum -c starnest.sha256
+          base64 --decode starnest.sig > signature.bin
+          openssl pkeyutl -verify -pubin -inkey signing.pub -rawin -in starnest.tar.gz -sigfile signature.bin
+      - name: Publish 1.0.0 with all three verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          ## Install Starnest 1.0.0 on a fresh Pi
+          
+          Start with Raspberry Pi OS Lite on a [supported Pi](https://github.com/Golps/StarnestHub/blob/1.0.0/README.md#hardware-and-operating-system). Connect by IPv4 SSH from the computer you’ll use for setup. Run this in your home directory on the Pi.
+          
+          ```sh
+          curl -fsSLo pi https://raw.githubusercontent.com/Golps/StarnestHub/1.0.0/install && sh pi
+          ```
+          
+          The installer verifies the download and its signature automatically. Open **https://starnest.local** and match the certificate fingerprint to the one printed in the terminal before trusting it. Choose **Set up with a passkey** to begin.
+          
+          [Setup and Apple Home pairing](https://github.com/Golps/StarnestHub/blob/1.0.0/docs/installation.md#before-installing) · [See the portal](https://github.com/Golps/StarnestHub/blob/1.0.0/README.md)
+          
+          ## What changed
+          
+          - The new overview shows the bridge, Nest connection, Apple Home pairing and your accessories. Allo runs locally, and phone navigation stays at the bottom.
+          - Guided setup leads from passkey enrollment to Google authorization. Google charges $5 once to register a Device Access account. If you have project details already, skip ahead and import your Google OAuth JSON locally.
+          - Starnest displays verified product photos for 28 physical models. If Google sends only a device type, choose the exact model for its photo and name.
+          - Existing Accfactory connections keep their device controls, recording filters and video settings.
+          
+          ## Already running Starnest?
+          
+          Use the [manual update guide](https://github.com/Golps/StarnestHub/blob/1.0.0/docs/installation.md#verify-updates). Keep a recoverable backup of your existing hub. The fresh installer is for a new system only. The signing key is unchanged from 0.7.2. Hubs still on the older key can follow the [one-time verification instructions](https://github.com/Golps/StarnestHub/blob/1.0.0/docs/installation.md#signing-key-transition-for-072).
+          
+          <details>
+          <summary>Manual downloads and verification</summary>
+          
+          Download `starnest.tar.gz`, `starnest.sha256` and `starnest.sig` below. [Verify the checksum and detached Ed25519 signature](https://github.com/Golps/StarnestHub/blob/1.0.0/README.md#download-and-verify) before extraction.
+          
+          Bundle SHA-256 `db4dea89da95f4d460a81e9e3da5cab97de37784927803ef7b9ac0a3c1ed2b58`
+          
+          Public key file SHA-256 `fb1dc220d2063628d0cc1f8d4cc2edd25baf91ab2c4cf02463b5b63479298fee`
+          
+          </details>
+          
+          Automated testing used synthetic households and a virtual passkey. Physical hardware, live Google consent and Apple Home pairing still need field testing.
+          NOTES
+          gh release create 1.0.0 --repo "$GH_REPO" --target "$TARGET" --title 'Starnest 1.0.0' --notes-file notes.md --latest starnest.tar.gz starnest.sha256 starnest.sig
+      - name: Check the live installer and end-user download
+        run: |
+          set -euo pipefail
+          mkdir verify
+          cd verify
+          download() {
+            curl --fail --silent --show-error --location --retry 5 --retry-delay 4 --retry-all-errors --proto '=https' --proto-redir '=https' --max-time 90 "$1" -o "$2"
+          }
+          for file in starnest.tar.gz starnest.sha256 starnest.sig; do
+            download "https://github.com/$GH_REPO/releases/download/1.0.0/$file" "$file"
+            cmp "../$file" "$file"
+          done
+          sha256sum -c starnest.sha256
+          for ref in 1.0.0 main; do
+            download "https://raw.githubusercontent.com/$GH_REPO/$ref/install" pi
+            cmp ../pi pi
+            sh pi --help | grep -- --setup-ip
+          done
+          echo 'Live installer and release asset checks passed.'
