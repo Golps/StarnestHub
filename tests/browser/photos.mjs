@@ -30,6 +30,9 @@ export async function photos(directory) {
     }
     throw new Error('Cannot capture a real product photo for ' + name);
   }));
+  for (const {key, image, photo} of catalog) {
+    if (key.startsWith('doorbell-')) images.set('/devices/' + image, await load(photo));
+  }
   return {images, devices};
 }
 

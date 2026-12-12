@@ -105,7 +105,9 @@ Existing Accfactory hubs can also expose temperature sensors, Protect alarms, He
 
 ### Device thumbnails
 
-The hub fetches model photographs from Google, verifies each file against the catalog checksum and caches it locally. The browser requests photos from the hub. If a photo is unavailable, use the accessory’s name and model to identify it.
+All 28 physical products in the [catalog](portal/device-catalog.json) have a Google product photo. The hub checks each file against its checksum and caches it locally. The browser requests the cutouts from your hub.
+
+Starnest matches exact models automatically. When Google Device Access reports only a device type, sign in as the owner and select **Choose model** beside the accessory. Pick the matching photo and select **Save model**. Use **Change model** to update or clear it. This changes only the label and photo in Starnest.
 
 Screenshots throughout this guide show the portal running with synthetic household data and public product photographs. They include no personal sign-in information, camera footage or pairing codes.
 

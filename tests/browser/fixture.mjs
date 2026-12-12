@@ -5,7 +5,8 @@ import {readFile} from 'node:fs/promises';
 import https from 'node:https';
 import {join, extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {deviceAccessSetup} from '../../portal/device-access.mjs';
+import {deviceAccessSetup, sdmPlugin} from '../../portal/device-access.mjs';
+import {photoSelection} from '../../portal/photo-selection.mjs';
 import {createVideoSecurity} from '../../portal/video-security.mjs';
 import {pairingDetails} from '../../portal/pairing.mjs';
 import {categories, validateSettings} from '../../runtime/media-common.mjs';
@@ -22,6 +23,15 @@ const accessories = devices.map((device, i) => ({
   controls: i === 2 ? {humidity: false} :
     {motion: false, ...(/floodlight/i.test(device.model) ? {light: true} : {})},
 }));
+const cached = [{category:18, plugin:sdmPlugin, UUID:'fixture-uuid', displayName:'Front entry'}];
+const preferences = await photoSelection({
+  stateDir, fail(status, message) { throw Object.assign(Error(message), {status}); },
+  api: async path => {
+    if (path === '/server/cached-accessories') return cached;
+    if (path === '/config-editor/plugin/' + sdmPlugin) return [{refreshToken:'synthetic'}];
+    return [];
+  },
+});
 const cameras = accessories.slice(0, 2);
 const media = {
   categories, cameras, engine: {}, rtspHost: 'starnest.local', rtspPort: 8322,
@@ -87,9 +97,11 @@ async function api(req, res, path) {
     case '/api/status':
       return {
         bridge, provider, accountSaved:Boolean(provider), isPaired:paired,
-        accessories:provider === 'sdm' ? devices.map(item => ({...item, managedByGoogle:true})) :
+        accessories:scenario === 'models' ? preferences.list(cached, true) :
+          provider === 'sdm' ? devices.map(item => ({...item, managedByGoogle:true})) :
           provider === 'existing' ? accessories : [],
       };
+    case '/api/photo-selection': return preferences.save(input, 'synthetic');
     case '/api/logout':
       owner.lock(req, res);
       return {ok:true};
@@ -147,4 +159,3 @@ const server = https.createServer({key:await readFile(key),cert:await readFile(c
   }
 });
 server.listen(0,'127.0.0.1',() => console.log('https://' + rpID + ':' + server.address().port));
-

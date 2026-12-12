@@ -98,6 +98,7 @@ function clearPrivateViews(){
   sessionEpoch++;
   refreshId++;
   clearTimeout(restartTimer);
+  reconnecting=false;
   clearPairing();
   photoSelection.reset();
   googleSetup.reset();
@@ -141,7 +142,7 @@ function drawStatus(){
     accessories.filter(d=>d.homekitEnabled!==false).length+' of '+count+' shared with Apple Home';
   $('bridgeIssue').hidden=reconnecting||bridge!=='down';
   $('issueText').textContent='You can reach the hub. Restart the bridge to reconnect your accessories.';
-  $('setupStart').hidden=accountSaved;
+  $('setupStart').hidden=accountSaved||reconnecting;
   $('connections').hidden=$('accessories').hidden=!accountSaved;
   $('accountState').textContent=accountSaved?'Configured':'Connect account';
   $('hubName').textContent=location.hostname;
@@ -215,7 +216,10 @@ const googleSetup=createGoogleSetup({request,refresh,notice,close:()=>show('dash
 const videoSecurity=createVideoSecurity({
   request,notice,
   onUnlock(){ $('ownerSignIn').hidden=true; $('logout').hidden=false; },
-  onContinue:overview,
+  onContinue(){
+    if(status&&!status.accountSaved)$('connectStart').click();
+    else overview();
+  },
   onLock(){
     clearPrivateViews();
     showConnection('Owner access locked.');

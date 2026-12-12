@@ -48,10 +48,12 @@ def page_for(browser, origin, scenario, size=DESKTOP):
     errors = []
 
     def gate(route):
-        if route.request.url.startswith(origin + "/"):
+        url = route.request.url
+        # WebKit reports the embedded raster from each local SVG as a request.
+        if url.startswith((origin + "/", "data:image/png;base64,", "data:image/jpeg;base64,")):
             route.continue_()
         else:
-            errors.append(f"Non-fixture request to {urlsplit(route.request.url).hostname}")
+            errors.append(f"Non-fixture request to {urlsplit(url).scheme}://{urlsplit(url).hostname}")
             route.abort()
 
     def check(response):
@@ -142,6 +144,24 @@ def overview(browser, origin, directory):
         expect(page.locator("#bridgeIssue")).to_be_visible()
 
 
+def models(browser, origin, directory):
+    with page_for(browser, origin, "models", DUO[0]) as page:
+        page.get_by_role("button", name="Choose model for Front entry").click()
+        rotate(page, "#photoSelection")
+        choice = page.locator("#photoSelection input[value=doorbell-wired-2]")
+        choice.check()
+        page.get_by_role("button", name="Save model").click()
+        photo = page.locator("#devices img[src='/devices/doorbell-wired-2.svg']")
+        expect(photo).to_be_visible()
+        page.reload()
+        expect(photo).to_be_visible()
+        page.get_by_role("button", name="Change model for Front entry").click()
+        page.locator('#photoSelection input[value=""]').check()
+        page.get_by_role("button", name="Save model").click()
+        expect(page.get_by_role("button", name="Choose model for Front entry")).to_be_visible()
+        expect(photo).to_have_count(0)
+
+
 def connect(browser, origin, directory):
     with page_for(browser, origin, "connect") as page:
         page.locator("#connectStart").click()
@@ -225,8 +245,8 @@ def passkey(browser, origin, directory):
         page.locator('.addpasskey[data-provider="icloud"]').click()
         page.locator("#createPasskey").click()
         page.locator("#ownerContinue").click()
-        if page.locator("#google").is_visible():
-            page.locator("#closeGoogle").click()
+        page.locator("#sdmRegistration").wait_for()
+        page.locator("#closeGoogle").click()
         page.locator("#settingsButton").click()
         rotate(page, "#settings")
         page.locator("#videoSecurityButton").click()
@@ -261,7 +281,7 @@ def main(output):
                     args=["--host-resolver-rules=MAP starnest.local 127.0.0.1", "--no-proxy-server"],
                 ) if chrome else playwright.webkit.launch()
                 try:
-                    for test in [overview, connect, manage] + ([passkey] if chrome else []):
+                    for test in [overview, connect, manage, models] + ([passkey] if chrome else []):
                         print("Running", test.__name__, flush=True)
                         test(browser, origin, output if chrome else None)
                 finally:
@@ -271,4 +291,3 @@ def main(output):
 
 if __name__ == "__main__":
     main(Path(sys.argv[1]))
-

@@ -5,6 +5,18 @@ on:
 permissions:
   contents: write
 jobs:
+  plugins:
+    if: github.repository == 'Golps/StarnestHub'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm run test:policy
+      - run: npm run test:runtime
   portal:
     if: github.repository == 'Golps/StarnestHub'
     runs-on: ubuntu-24.04
@@ -34,7 +46,16 @@ jobs:
           /tmp/starnest-qa/bin/python -B tests/browser/catalog.py docs/assets/catalog-check.png
           /tmp/starnest-qa/bin/python -u -B tests/browser/capture.py docs/assets
           npm test
+          python3 -B tests/fresh-install.py
+          python3 -B tests/platform-compatibility.py
+          python3 -B tests/connectivity.py
+          python3 -B tests/recovery-cli.py
+          python3 -B tests/release-inputs.py
           npm run build
+          cp release/starnest.tar.gz /tmp/starnest-build1
+          npm run build
+          cmp /tmp/starnest-build1 release/starnest.tar.gz
+          sha256sum /tmp/starnest-build1
           /tmp/starnest-qa/bin/python -m playwright install --with-deps webkit > /tmp/webkit-log 2>&1 || { tail -n 25 /tmp/webkit-log; exit 1; }
           STARNEST_WEBKIT=1 /tmp/starnest-qa/bin/python -u -B tests/browser/capture.py /tmp/webkit-captures
       - name: Save verified design assets on the preview branch only
