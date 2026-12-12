@@ -22,7 +22,7 @@ On your setup computer, open a terminal and replace `YOUR_USER` with the usernam
 curl -fsSLo pi https://raw.githubusercontent.com/Golps/StarnestHub/main/install && sh pi
 ```
 
-The installer includes the public verification key. The command above currently installs [0.7.2](https://github.com/Golps/StarnestHub/blob/0.7.2/docs/installation.md). The portal steps below describe the 1.0.0 source.
+The installer includes the public verification key and installs [Starnest 1.0.0](https://github.com/Golps/StarnestHub/releases/tag/1.0.0).
 
 Installation requires internet access, Python 3, curl, OpenSSL 3 and sudo privileges on the Pi. The command downloads the launcher over HTTPS and runs it after the download succeeds. The launcher fetches an immutable revision of the Python installer and checks its SHA-256 before it can request sudo. The installer verifies the pinned bundle digest and the Ed25519 signature before extraction. To resume an interrupted installation, run `sh pi` again from the same directory. You can also [inspect the installer](../scripts/install.py) or [verify the release with an independently trusted key](../README.md#download-and-verify).
 
@@ -244,7 +244,7 @@ The build writes one current bundle, SHA-256 checksum, and manifest under `relea
 
 ## Verify updates
 
-If your hub still uses the 0.7.1 or earlier signing key, follow the [one-time verification steps](#signing-key-transition-for-072) before installing 0.7.2. For all other updates, use the installed key as described below.
+Starnest 1.0.0 uses the same signing key as 0.7.2. If your hub still trusts the 0.7.1 or earlier key, follow the [one-time verification steps](#signing-key-transition-for-072) before upgrading. Otherwise use the installed key as described below.
 
 Keep the previously trusted public key at `/etc/starnest/release-signing.pub`, root-owned and mode 0644. Never replace it automatically from a downloaded bundle. Check the release and signature before extracting an update.
 
