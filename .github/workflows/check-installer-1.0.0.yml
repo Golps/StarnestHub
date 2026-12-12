@@ -1,0 +1,94 @@
+name: Verify public installer 1.0.0
+on:
+  push:
+    branches: [qa/starnest-1.0.0-installer]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'Golps/StarnestHub'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_REPO: "Golps/StarnestHub"
+      TARGET: "8ac12883ec67f97ffc377ad566a9ec98f5164816"
+      INSTALLER: "82b8cb07dcef07c467f07d2f1891741010ec51c6"
+      INSTALLER_SHA: "282d99683097f5bb16df2175bef9049be41ee6f11920b32e93471f85497d75c4"
+      DIST: "a84dd86b941762c4f56d9f7ba30fba75defdbdb5"
+      BUNDLE_SHA: "db4dea89da95f4d460a81e9e3da5cab97de37784927803ef7b9ac0a3c1ed2b58"
+      CHECKSUM_SHA: "07cd510572a56235e75ddcd2a404d308f61a3dd583efc124264e1bdb44efd492"
+      SIG_SHA: "ace4639a2242e461a1f633a9bf9e6323261ff233cf65ac1b666c52986b007f76"
+      LAUNCHER_SHA: "4adffcdbbd5cce168a0ad815023c8c216b89938345576196bafceb53de5780f3"
+      KEY_SHA: "fb1dc220d2063628d0cc1f8d4cc2edd25baf91ab2c4cf02463b5b63479298fee"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 8ac12883ec67f97ffc377ad566a9ec98f5164816
+          persist-credentials: false
+      - name: Check the immutable download chain without installing system services
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base="https://raw.githubusercontent.com/$GH_REPO"
+          download() {
+            curl --fail --silent --show-error --location --retry 4 --retry-delay 3 --retry-all-errors --proto '=https' --proto-redir '=https' --max-time 90 "$1" -o "$2"
+          }
+          download "$base/$TARGET/install" pi
+          echo "$LAUNCHER_SHA  pi" | sha256sum -c -
+          grep -Fx "revision=$INSTALLER" pi
+          grep -Fx "digest=$INSTALLER_SHA" pi
+          sh -n pi
+          sh pi --help | grep -- --setup-ip
+          download "$base/$INSTALLER/scripts/install.py" install.py
+          echo "$INSTALLER_SHA  install.py" | sha256sum -c -
+          grep -Fx 'VERSION = "1.0.0"' install.py
+          grep -Fx "DIGEST = \"$BUNDLE_SHA\"" install.py
+          grep -Fx "DOWNLOAD = \"$base/$DIST/release\"" install.py
+          for asset in starnest.tar.gz starnest.sha256 starnest.sig; do
+            download "$base/$DIST/release/$asset" "$asset"
+            cmp "$asset" "$GITHUB_WORKSPACE/release/$asset"
+          done
+          echo "$BUNDLE_SHA  starnest.tar.gz" | sha256sum -c -
+          sha256sum -c starnest.sha256
+          echo "$KEY_SHA  $GITHUB_WORKSPACE/security/release-signing.pub" | sha256sum -c -
+          node "$GITHUB_WORKSPACE/scripts/verify-release.mjs" starnest.tar.gz starnest.sig "$GITHUB_WORKSPACE/security/release-signing.pub"
+          python3 -IB - <<'PY'
+          import importlib.util, os, hashlib, json, tarfile
+          from pathlib import Path
+          spec=importlib.util.spec_from_file_location("installer", "install.py")
+          installer=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(installer)
+          installer.verify(Path.cwd())
+          workspace=Path(os.environ['GITHUB_WORKSPACE'])
+          assert installer.PUBLIC_KEY==(workspace/"security/release-signing.pub").read_bytes()
+          with tarfile.open("starnest.tar.gz","r:gz") as archive:
+              files=json.loads(archive.extractfile('release.json').read())
+              assert files==json.loads((workspace/'release/release.json').read_text())
+              assert files['version']==installer.VERSION=='1.0.0'
+              assert len(files['files'])==100
+              assert archive.getnames()==list(files['files'])+['release.json']
+              assert sorted(files['files'])==(workspace/'scripts/release-inputs.txt').read_text().splitlines()
+              for name,expected in files['files'].items():
+                  assert archive.getmember(name).isfile()
+                  data=archive.extractfile(name).read()
+                  assert hashlib.sha256(data).hexdigest()==expected and data==(workspace/name).read_bytes(),name
+          print('Verified the public launcher, installer, release signature and 100 production files.')
+          PY
+      - name: Test the signed installer and portal
+        run: |
+          set -eu
+          python3 -B tests/fresh-install.py
+          python3 -B tests/release-inputs.py
+          python3 -B tests/platform-compatibility.py
+          python3 -B tests/connectivity.py
+          python3 -B tests/recovery-cli.py
+          npm test
+      - name: Rebuild in a disposable checkout and compare the manifest
+        run: |
+          set -eu
+          python3 -B scripts/build-release.py
+          git diff --exit-code -- release/release.json
+          sha256sum release/starnest.tar.gz
+          cp release/starnest.tar.gz "$RUNNER_TEMP/rebuilt.tar.gz"
+          python3 -B scripts/build-release.py
+          cmp "$RUNNER_TEMP/rebuilt.tar.gz" release/starnest.tar.gz
