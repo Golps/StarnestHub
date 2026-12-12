@@ -4,7 +4,8 @@
     "image": "camera-battery.svg",
     "models": [
       "Cam (2nd gen, battery)",
-      "Cam (battery)"
+      "Cam (battery)",
+      "Cam (outdoor or indoor, battery)"
     ],
     "photo": {
       "url": "https://lh3.googleusercontent.com/6X6dUvIDhylccMAw_SoHOI0HpLn4yMzvNEH2MDOGh1jgiKwjJsoAMl8sMpZ07LHX0A=w700",
@@ -75,7 +76,8 @@
     "image": "cam-indoor-1.svg",
     "models": [
       "Cam Indoor (1st gen)",
-      "Cam Indoor"
+      "Cam Indoor",
+      "Cam (Indoor)"
     ],
     "photo": {
       "url": "https://lh3.googleusercontent.com/jcbusKgaZNZSZMdliUArmBN36t-RgktfaQuqMx54p1SXURBBaYK0Jo1UsquPjGjJdBE=w700",
@@ -266,7 +268,8 @@
     "models": [
       "Doorbell (1st gen, wired)",
       "Hello",
-      "Doorbell (wired)"
+      "Doorbell (wired)",
+      "Doorbell (legacy)"
     ],
     "photo": {
       "url": "https://lh3.googleusercontent.com/felH_YfcyQ1urrenVIb7wpn1z_fhcjh4Mx_eIH41T4MThxgVdSqORN4sfrxQoKDMy-Y=w700",
@@ -315,20 +318,20 @@
       "Hub Max"
     ],
     "photo": {
-      "url": "https://lh3.googleusercontent.com/VeewtIjVzJcSDOvg_snG4UHbZ8tK0J8FC0oXfNA6Z9o2jfuXZ8uzHcvc2YlgURsGCA=h70",
-      "sha256": "21a92fbdc5bf97ab99b20d265e1b0e1fbf59e16c78b38605b26699af64d94d02",
+      "url": "https://lh3.googleusercontent.com/VeewtIjVzJcSDOvg_snG4UHbZ8tK0J8FC0oXfNA6Z9o2jfuXZ8uzHcvc2YlgURsGCA=h280",
+      "sha256": "e98692562b911685d9d1b83ecc4d679352160eaa5940ed1425077f4c626bf551",
       "format": "png",
       "size": [
-        100,
-        70
+        398,
+        280
       ],
       "view": [
-        5,
-        0,
-        90,
-        70
+        3,
+        3,
+        392,
+        274
       ],
-      "outline": "M9 2 L90 2 Q91 2 92 5 L93 75 L89 79 L88 97 L12 97 L12 80 L7 78Z"
+      "outline": "M9 2 L92 2 Q95 2 95.4 6 L98 77 Q98 82 94 82 L88 82 L88 96 Q88 98 85 98 L15 98 Q12 98 12 96 L12 82 L6 82 Q2 82 2 77 L5 6 Q5 2 9 2 Z"
     }
   },
   {

@@ -1,0 +1,119 @@
+/* Device Access. Keep help beside the task, with no motion between steps. */
+#google { max-width: 1080px; margin: 0 auto; }
+#google #closeGoogle { margin: 0 0 20px; }
+#google .setup-layout {
+  display: grid;
+  grid-template-columns: minmax(230px, 1fr) minmax(0, 2fr);
+  column-gap: clamp(24px, 5vw, 80px);
+  align-items: start;
+}
+#google .setup-summary { padding-top: 26px; }
+#google .setup-summary h1 { margin: 12px 0 32px; font-size: clamp(28px, 3.15vw, 38px); line-height: 1.12; }
+#setupSequence { list-style: decimal; padding-inline-start: 22px; color: var(--dim); }
+#setupSequence li { padding: 12px 0 12px 9px; line-height: 1.4; }
+#setupSequence li[aria-current] { color: var(--ink); font-weight: 620; }
+#setupSequence li[aria-current]::marker { color: var(--mint); }
+#google .setup-panel {
+  min-width: 0;
+  margin: 0;
+  padding: clamp(22px, 3.3vw, 44px);
+  overflow-wrap: anywhere;
+}
+#google .setup-line, #google .setup-actions, #google .setup-copy {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+#google .setup-line { flex-wrap: wrap; font-size: 14px; color: var(--dim); }
+#google .setup-line .eyebrow { margin: 0; }
+#setupMeter {
+  display: block;
+  width: 100%;
+  margin: 14px 0 32px;
+  height: 4px;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--line);
+  accent-color: var(--mint);
+}
+#setupMeter::-webkit-progress-bar { background: var(--line); }
+#setupMeter::-webkit-progress-value { background: var(--mint); }
+#setupMeter::-moz-progress-bar { background: var(--mint); }
+#google h2 { line-height: 1.17; margin: 0 0 18px; font-size: clamp(24px, 3.3vw, 32px); }
+#google h3 { margin: 26px 0 8px; font-size: 17px; }
+#google [tabindex="-1"]:focus { outline: none; }
+#google .setup-panel p, #google .setup-panel li {
+  margin: 10px 0;
+  color: var(--dim);
+  font-size: 16px;
+  line-height: 1.55;
+}
+#google .setup-panel strong { color: var(--ink); font-weight: 580; }
+#google .setup-panel ol { margin: 20px 0; padding-inline-start: 22px; }
+#google .setup-panel li { padding-inline-start: 5px; margin: 14px 0; }
+#google .setup-panel a { color: var(--mint); text-underline-offset: 3px; }
+#google .setup-panel .setup-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 16px;
+  min-height: 44px;
+  margin: 12px 0 8px;
+  font-size: 15px;
+  font-weight: 560;
+  color: var(--ink);
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  text-decoration: none;
+}
+#google .setup-link:hover { border-color: var(--dim); }
+#google details { margin: 22px 0 4px; }
+#google summary { min-height: 44px; font-weight: 560; cursor: pointer; }
+#google .setup-copy {
+  min-width: 0;
+  background: var(--bg);
+  margin: 18px 0 8px;
+  padding: 4px 12px 4px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+#google code { overflow-wrap: anywhere; user-select: all; font-size: 14px; }
+#google .setup-copy button { color: var(--mint); flex-shrink: 0; }
+#google .setup-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+  margin: 28px 0 0;
+  flex-wrap: wrap;
+}
+#google button { min-height: 44px; white-space: normal; max-width: 100%; }
+#google button.subtle { padding-inline: 6px; }
+#google form { display: block; margin: 0; }
+#google form label { display: block; text-align: left; margin: 18px 0; font-size: 15px; }
+#google form input { width: 100%; min-height: 46px; font-size: 16px; margin-top: 6px; }
+#google #sdmImport { color: var(--mint); }
+#google #sdmImportState { margin: 0; font-size: 14px; }
+#google #sdmAgain { margin-top: 10px; }
+#google #sdmFeedback { font-size: 15px; margin: 18px 0 0; color: var(--ink); }
+#google #sdmFeedback:empty { margin: 0; }
+#google #sdmFeedback[data-error] { color: #ffcf94; }
+#google #sdmComplete button, #google #existingConnection button { margin-top: 20px; }
+@media (max-width: 800px) {
+  #google .setup-layout { display: block; }
+  #google .setup-summary { padding: 0; }
+  #google .setup-summary h1 { margin-bottom: 22px; }
+  #setupSequence, #google .setup-summary .eyebrow { display: none; }
+  #setupMeter { margin-bottom: 22px; }
+}
+@media (max-width: 520px) {
+  #google .setup-panel { padding: 20px 16px; }
+  #google .setup-actions { flex-direction: column-reverse; align-items: stretch; gap: 4px; padding-top: 16px; margin-top: 22px; }
+  #google .setup-actions button, #google #sdmFinish button, #google #sdmAgain, #google #sdmRestart { width: 100%; }
+  #google .setup-panel .setup-link { width: 100%; justify-content: center; }
+  #google .setup-panel p, #google .setup-panel li { font-size: 15px; }
+  #google .setup-copy { padding-inline: 10px; flex-wrap: wrap; gap: 4px; }
+  #google .setup-copy code { font-size: 13px; padding-block: 8px; }
+  #google .setup-copy button { margin-left: auto; }
+}

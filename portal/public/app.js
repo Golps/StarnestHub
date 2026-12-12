@@ -1,75 +1,287 @@
 import {createDeviceControls} from './device-controls.js';
-import {createRecordings} from './recordings.js?v=3';
-import {createVideoSecurity} from './video-security.js?v=4';
-const $=id=>document.getElementById(id);let setup=false,timer,reconnectingDevices=false,deviceControls,recordingsUI,videoSecurity,checkingAccess=false,recheckTimer;
-function notice(message){$('notice').textContent=message;$('notice').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('notice').hidden=true,10000);}
-async function request(path,method='GET',body){
- const accessProbe=checkingAccess;
- if(path.startsWith('media/')&&videoSecurity)await videoSecurity.ensureUnlocked();
- let r;try{r=await fetch('/api/'+path,{method,headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});}catch(e){$('localState').textContent='Hub unreachable';$('localState').classList.remove('up');$('bridgeState').textContent='Status unavailable';$('bridgeState').classList.remove('up');$('bridgeHint').textContent='The hub could not be reached for a current status check.';showConnection('The hub could not be reached. Rechecking your connection…');scheduleRecheck();throw Error('The hub could not be reached. Check your home-network connection.');}
- $('localState').textContent='Connected locally';$('localState').classList.add('up');
- const data=await r.json();if(!r.ok){if(r.status===423&&videoSecurity&&!path.startsWith('video-security/')){await videoSecurity.ensureUnlocked(true);return request(path,method,body);}if(r.status===401&&!accessProbe&&!['login','setup'].includes(path)){showConnection('Rechecking access to your home hub…');scheduleRecheck();}throw Object.assign(Error(data.error||'Please try again.'),{status:r.status});}return data;
+import {createRecordings} from './recordings.js';
+import {createVideoSecurity} from './video-security.js';
+import {createGoogleSetup} from './setup.js';
+import {createPhotoSelection} from './photo-selection.js';
+
+const $ = id => document.getElementById(id);
+let setup=false, checking=false, retryTimer, noticeTimer, pairingGeneration=0, sessionEpoch=0;
+let status, reconnecting=false, restartTimer, lastCheck=0, refreshId=0;
+const views=['login','dashboard','google','settings','recordingLibrary','recordingSettings'];
+
+function notice(text){
+  clearTimeout(noticeTimer);
+  $('notice').textContent=text;
+  $('notice').hidden=false;
+  noticeTimer=setTimeout(()=>$('notice').hidden=true,8000);
 }
-let pairingGeneration=0;
-function clearPairing(){
- pairingGeneration++;
- $('pairing').replaceChildren();$('pairing').hidden=true;
- $('pairButton').setAttribute('aria-expanded','false');$('pairButton').textContent='Show pairing details';
+async function action(button,work){
+  if(button.disabled)return;
+  button.disabled=true;
+  try {await work();} catch(error) {notice(error.message);}
+  finally {button.disabled=false;}
 }
-function showLogin(){resetDeviceAccess();finishConnection();videoSecurity?.reset();clearPairing();deviceControls.reset();recordingsUI.reset();$('login').hidden=false;$('dashboard').hidden=true;$('google').hidden=true;$('logout').hidden=true;$('ownerSignIn').hidden=true;$('settingsButton').hidden=true;$('recordingsButton').hidden=true;$('settings').hidden=true;void request('video-security/status').then(updateSignInMethods).catch(()=>{});}
-async function refresh(){
- const [s,access]=await Promise.all([request('status'),request('settings')]);$('login').hidden=true;$('dashboard').hidden=!$('settings').hidden||!$('google').hidden||!$('recordingSettings').hidden||!$('recordingLibrary').hidden;$('logout').hidden=!access.passwordRequired&&!access.ownerAuthenticated;$('ownerSignIn').hidden=access.ownerAuthenticated===true;$('settingsButton').hidden=false;$('recordingsButton').hidden=false;
- if(!reconnectingDevices){$('bridgeState').textContent=s.bridge==='up'?'Running':s.bridge==='pending'?'Starting':s.bridge==='down'?'Needs attention':'Status unavailable';$('bridgeState').classList.toggle('up',s.bridge==='up');$('bridgeHint').textContent=s.bridge==='unknown'?'The bridge status could not be determined.':s.bridge!=='up'?'Check the bridge and refresh its status.':s.accountSaved?'Nest account configured.':'Connect Google to discover accessories.';}
- if(!access.ownerAuthenticated&&!$('pairing').hidden)clearPairing();
- const sdm=s.provider==='sdm', existing=s.provider==='existing';
- $('accountState').textContent=sdm?'Google Device Access is configured on this hub.':existing?'Your existing Nest connection is configured.':'Connect supported Nest devices using Google Device Access.';
- $('accountButton').textContent=existing?'Connection details':sdm?'Manage connection':'Connect account';
- $('existingConnection').hidden=!existing;$('sdmSetup').hidden=existing;
- $('selectionHint').textContent=sdm?'Choose which devices to share in Google’s Partner Connections Manager.':'Choose what appears in Apple Home. Switches save automatically; your devices reconnect briefly after a change.';
- $('selectionStatus').hidden=sdm;$('deviceFilters').parentElement.hidden=sdm;
- $('sdmPermissions').hidden=!sdm;
- $('recordingSettingsButton').hidden=!existing;$('recordingsButton').hidden=!existing;
- deviceControls.render(s.accessories);finishConnection();return s;
+function showConnection(hint='Looking for your hub on this network.'){
+  document.body.classList.add('checking-access');
+  $('connectionGate').hidden=false;
+  $('connectionHint').textContent=hint;
+  $('connectionRetry').hidden=true;
+}
+function finishConnection(){
+  document.body.classList.remove('checking-access');
+  $('connectionGate').hidden=true;
+  clearTimeout(retryTimer);
+}
+function scheduleRecheck(){
+  clearTimeout(retryTimer);
+  retryTimer=setTimeout(()=>void recheckAccess(),3500);
+}
+async function request(path,method='GET',body,allowUnlock=true){
+  if(path.startsWith('media/'))await videoSecurity.ensureUnlocked();
+  const epoch=sessionEpoch;
+  let response;
+  try {
+    response=await fetch('/api/'+path,{
+      method, headers:body===undefined?{}:{'Content-Type':'application/json'},
+      body:body===undefined?undefined:JSON.stringify(body)
+    });
+  } catch {
+    $('localState').textContent='Hub unreachable';
+    if(epoch===sessionEpoch && !$('dashboard').hidden){
+      clearPairing();
+      $('bridgeState').textContent='Hub unreachable';
+      $('bridgeHint').textContent='Check your local connection, then refresh.';
+      $('checked').textContent='Refresh';
+      lastCheck=0;
+    }
+    throw Error('The hub could not be reached. Check your home network and try again.');
+  }
+  $('localState').textContent='Local access';
+  const data=await response.json();
+  if(response.ok)return data;
+  if(response.status===423 && allowUnlock && !path.startsWith('video-security/')){
+    await videoSecurity.ensureUnlocked(true);
+    return request(path,method,body,false);
+  }
+  if(response.status===401 && !checking && epoch===sessionEpoch && !['login','setup'].includes(path)
+      && !path.startsWith('video-security/')){
+    clearPrivateViews();
+    showConnection('Rechecking access to your hub.');
+    scheduleRecheck();
+  }
+  throw Object.assign(Error(data.error||'Please try again.'),{status:response.status});
 }
 
-async function action(button,fn){button.disabled=true;try{await fn();}catch(e){notice(e.message);}finally{button.disabled=false;}}
-deviceControls=createDeviceControls({container:$('devices'),status:$('selectionStatus'),filters:$('deviceFilters'),save:selections=>request('devices','POST',{selections}),refresh,notify:notice,setReconnecting:(value,bridge)=>{reconnectingDevices=value;if(!value&&bridge){$('bridgeState').textContent=bridge==='up'?'Running':'Status unavailable';$('bridgeState').classList.toggle('up',bridge==='up');$('bridgeHint').textContent=bridge==='up'?'Nest account configured.':'Refresh to check the bridge connection.';}if(value){$('bridgeState').textContent='Reconnecting';$('bridgeState').classList.remove('up');$('bridgeHint').textContent='Your HomeKit changes are saved. Devices will reconnect shortly.';}}});
-videoSecurity=createVideoSecurity({request,notice,onUnlock:()=>{$('ownerSignIn').hidden=true;$('logout').hidden=false;},onLock:()=>{clearPairing();const viewing=!$('recordingLibrary').hidden||!$('recordingSettings').hidden;recordingsUI?.reset();if(viewing)$('dashboard').hidden=false;void refresh().catch(()=>{});notice('Owner access locked. Sign in again to manage settings or view private video.');}});
-recordingsUI=createRecordings({request,notice,showDashboard:()=>{$('recordingLibrary').hidden=true;$('recordingSettings').hidden=true;$('dashboard').hidden=false;}});
-$('loginform').addEventListener('submit',e=>{e.preventDefault();action($('loginbutton'),async()=>{const f=new FormData(e.target);await request(setup?'setup':'login','POST',{username:f.get('username'),password:f.get('password'),remember:f.get('remember')==='on'});e.target.reset();setup=false;$('logintitle').textContent='Sign in';$('loginhint').textContent='Sign in to manage your home connection.';$('loginbutton').textContent='Sign in';$('loginform').elements.password.autocomplete='current-password';videoSecurity.syncSession(await request('video-security/status'));await refresh();});});
-$('firstPasskey').onclick=()=>action($('firstPasskey'),async()=>{const value=await request('setup-passkey','POST',{});setup=false;videoSecurity.acceptRecovery(value);await refresh();$('videoSecurityButton').click();notice('Create a passkey to finish setup.');});
-$('recoverForm').onsubmit=event=>{event.preventDefault();const form=event.target;action(form.querySelector('button'),async()=>{try{const value=await request('video-security/recover','POST',{code:new FormData(form).get('code')});form.reset();videoSecurity.acceptRecovery(value);await refresh();$('videoSecurityButton').click();notice('Recovery verified. Add a new passkey now.');}catch(e){$('recoverState').textContent=e.message;}});};
-$('ownerSignIn').onclick=$('loginPasskey').onclick=()=>action($('ownerSignIn'),async()=>{await videoSecurity.ensureUnlocked();await refresh();});
-$('logout').onclick=()=>action($('logout'),async()=>{await request('logout','POST',{});showLogin();});
-$('refresh').onclick=()=>action($('refresh'),refresh);
-$('accountButton').onclick=()=>{$('dashboard').hidden=true;$('google').hidden=false;};
-function resetDeviceAccess(){
- $('googleform').reset();$('sdmFinish').reset();$('sdmConsent').removeAttribute('href');
- $('googleform').hidden=false;$('sdmAuthorize').hidden=true;$('sdmFeedback').textContent='';
+function navigation(section){
+  const active=section==='recordingLibrary'?'recordingsButton':
+    ['settings','recordingSettings'].includes(section)?'settingsButton':'overviewButton';
+  for(const id of ['overviewButton','recordingsButton','settingsButton']){
+    if(id===active)$(id).setAttribute('aria-current','page');
+    else $(id).removeAttribute('aria-current');
+  }
+  $('navigation').hidden=section==='login'||section==='google';
+  if(section!=='dashboard')clearPairing();
+  if(section!=='google')googleSetup.reset();
+  if(section==='settings')void readAccess().catch(error=>notice(error.message));
+  window.scrollTo?.(0,0);
+  $(section).querySelector('h1')?.focus({preventScroll:true});
 }
-$('closeGoogle').onclick=()=>{resetDeviceAccess();$('google').hidden=true;$('dashboard').hidden=false;};
-$('sdmAgain').onclick=()=>{resetDeviceAccess();$('googleform').elements.projectId.focus();};
-$('googleform').onsubmit=e=>{
- e.preventDefault();const form=e.currentTarget;
- action(form.querySelector('button'),async()=>{
-  const inputs=Object.fromEntries([...new FormData(form)].map(([key,value])=>[key,value.trim()]));
-  const result=await request('device-access/start','POST',inputs);
-  form.reset();form.hidden=true;$('sdmGuide').open=false;$('sdmConsent').href=result.url;
-  $('sdmFeedback').textContent='';$('sdmAuthorize').hidden=false;$('sdmConsent').focus();
- });
+function show(section){
+  for(const id of views)$(id).hidden=id!==section;
+  navigation(section);
+}
+function overview(){
+  show('dashboard');
+  void refresh().catch(error=>notice(error.message));
+}
+function clearPrivateViews(){
+  sessionEpoch++;
+  refreshId++;
+  clearTimeout(restartTimer);
+  clearPairing();
+  photoSelection.reset();
+  googleSetup.reset();
+  recordingsUI.reset();
+  deviceControls.reset();
+  status=undefined;
+  $('google').hidden=true;
+  $('settings').hidden=true;
+}
+function showLogin(security){
+  clearPrivateViews();
+  videoSecurity.reset();
+  $('loginform').reset();
+  $('logout').hidden=$('ownerSignIn').hidden=true;
+  $('providerLabel').textContent='Local administration';
+  videoSecurity.configureLogin(security,setup);
+  finishConnection();
+  show('login');
+}
+function clearPairing(){
+  pairingGeneration++;
+  $('pairing').replaceChildren();
+  $('pairing').hidden=true;
+  $('pairButton').setAttribute('aria-expanded','false');
+  $('pairLabel').textContent=status?.isPaired===true?'Paired':status?.isPaired===false?'Pair with Apple Home':'Show pairing details';
+}
+function drawStatus(){
+  if(!status)return;
+  const {bridge,accountSaved,accessories,provider,isPaired}=status;
+  const count=accessories.length;
+  const sdm=provider==='sdm';
+  const headings={up:'Bridge running',down:'Bridge stopped',pending:'Bridge starting',unknown:'Status unavailable'};
+  $('bridgeState').dataset.state=bridge;
+  $('bridgeState').textContent=reconnecting?'Bridge restarting':!accountSaved?'Connect your Nest devices':headings[bridge]||headings.unknown;
+  $('bridgeHint').textContent=reconnecting?'Your devices will reconnect shortly.':
+    !accountSaved?'Connect Google first, then pair the bridge with Apple Home.':
+    bridge==='down'?'Apple Home may show “No Response.”':
+    bridge==='pending'?'Waiting for your accessories.':
+    bridge!=='up'?'Refresh to check the bridge again.':
+    sdm?count+' '+(count===1?'accessory':'accessories')+' found':
+    accessories.filter(d=>d.homekitEnabled!==false).length+' of '+count+' shared with Apple Home';
+  $('bridgeIssue').hidden=reconnecting||bridge!=='down';
+  $('issueText').textContent='You can reach the hub. Restart the bridge to reconnect your accessories.';
+  $('setupStart').hidden=accountSaved;
+  $('connections').hidden=$('accessories').hidden=!accountSaved;
+  $('accountState').textContent=accountSaved?'Configured':'Connect account';
+  $('hubName').textContent=location.hostname;
+  $('pairButton').dataset.ready=String(isPaired===false);
+  if($('pairing').hidden)$('pairLabel').textContent=isPaired===true?'Paired':isPaired===false?'Pair with Apple Home':'Show pairing details';
+  $('deviceFilters').parentElement.hidden=provider!=='existing';
+  $('manageSharing').hidden=!sdm;
+  $('devices').classList.toggle('managed',sdm);
+  $('recordingsButton').hidden=$('recordingSettingsButton').hidden=provider!=='existing';
+  $('providerLabel').textContent=sdm?'Google Device Access':provider==='existing'?'Nest connection':'Local administration';
+}
+function checkedAt(){
+  if(!lastCheck)return;
+  const seconds=Math.floor((Date.now()-lastCheck)/1000);
+  $('checked').textContent=seconds<30?'Checked just now':seconds<60?'Checked '+seconds+'s ago':
+    'Checked '+Math.floor(seconds/60)+' min ago';
+}
+async function refresh(){
+  const id=++refreshId;
+  const [s,access]=await Promise.all([request('status'),request('settings')]);
+  if(id!==refreshId)return;
+  status=s;
+  lastCheck=Date.now();
+  checkedAt();
+  $('logout').hidden=!access.passwordRequired&&!access.ownerAuthenticated;
+  $('ownerSignIn').hidden=access.ownerAuthenticated;
+  $('settingsButton').hidden=false;
+  if(!access.ownerAuthenticated&&!$('pairing').hidden)clearPairing();
+  googleSetup.sync(s.provider);
+  drawStatus();
+  deviceControls.render(s.accessories);
+  if(views.filter(v=>v!=='login').every(v=>$(v).hidden))show('dashboard');
+  finishConnection();
+  return s;
+}
+async function afterRestart(){
+  clearTimeout(restartTimer);
+  clearPairing();
+  reconnecting=true;
+  drawStatus();
+  const epoch=sessionEpoch,until=Date.now()+90000;
+  const poll=async()=>{
+    if(epoch!==sessionEpoch)return;
+    let current;
+    try {current=await refresh();}catch { /* The bridge may still be starting. */ }
+    if(epoch!==sessionEpoch)return;
+    if(current?.bridge==='up'||Date.now()>=until){
+      reconnecting=false;
+      drawStatus();
+      if(current?.bridge!=='up'){
+        $('bridgeState').textContent='Check bridge status';
+        $('bridgeHint').textContent='The restart is taking longer than expected. Refresh to check again.';
+      }
+      return;
+    }
+    restartTimer=setTimeout(poll,3500);
+  };
+  restartTimer=setTimeout(poll,5000);
+}
+const photoSelection=createPhotoSelection({request,ensureOwner:()=>videoSecurity.ensureUnlocked(),refresh,notify:notice});
+const deviceControls=createDeviceControls({
+  container:$('devices'),status:$('selectionStatus'),filters:$('deviceFilters'),photoSelection,
+  save:selections=>request('devices','POST',{selections}),refresh,notify:notice,
+  setReconnecting(value,bridge){
+    reconnecting=value;
+    if(status&&bridge)status.bridge=bridge;
+    drawStatus();
+  }
+});
+const googleSetup=createGoogleSetup({request,refresh,notice,close:()=>show('dashboard'),onRestart:afterRestart});
+const videoSecurity=createVideoSecurity({
+  request,notice,
+  onUnlock(){ $('ownerSignIn').hidden=true; $('logout').hidden=false; },
+  onContinue:overview,
+  onLock(){
+    clearPrivateViews();
+    showConnection('Owner access locked.');
+    void recheckAccess();
+  }
+});
+const recordingsUI=createRecordings({request,notice,showDashboard:overview,onView:navigation});
+
+$('loginform').addEventListener('submit',event=>{
+  event.preventDefault();
+  const form=event.currentTarget;
+  void action($('loginbutton'),async()=>{
+    const f=new FormData(form);
+    await request('login','POST',{username:f.get('username'),password:f.get('password'),remember:f.get('remember')==='on'});
+    form.reset();
+    videoSecurity.syncSession(await request('video-security/status'));
+    await refresh();
+  });
+});
+async function enroll(value,intent){
+  setup=false;
+  videoSecurity.acceptRecovery(value);
+  await videoSecurity.openSecurity(intent);
+  await refresh();
+}
+$('firstPasskey').onclick=()=>action($('firstPasskey'),async()=>{
+  await enroll(await request('setup-passkey','POST',{}),'setup');
+});
+$('recoverForm').onsubmit=event=>{
+  event.preventDefault();
+  const form=event.currentTarget;
+  return action(form.querySelector('button'),async()=>{
+    try{
+      const value=await request('video-security/recover','POST',{code:new FormData(form).get('code')});
+      form.reset();
+      await enroll(value,'recovery');
+    }catch(error){$('recoverState').textContent=error.message;}
+  });
 };
-$('sdmFinish').onsubmit=e=>{
- e.preventDefault();const form=e.currentTarget;
- action(form.querySelector('button'),async()=>{
-  const returnUrl=form.elements.returnUrl.value.trim();form.reset();
-  try{
-   const saved=await request('device-access/finish','POST',{returnUrl});
-   resetDeviceAccess();$('google').hidden=true;await refresh();
-   notice('Google authorized '+saved.devices+' device'+(saved.devices===1?'':'s')+'. Restart the bridge below to load the connection.');
-  }catch(error){$('sdmFeedback').textContent=error.message;throw error;}
- });
-};
-$('restart').onclick=()=>{if(confirm('Restart the Nest connection? Accessories may be unavailable briefly.'))action($('restart'),async()=>{await request('restart','POST',{});notice('Restarting the connection. Allow a minute, then refresh.');setTimeout(()=>refresh().catch(()=>{}),15000);});};
+for(const id of ['ownerSignIn','loginPasskey']){
+  $(id).onclick=()=>action($(id),async()=>{await videoSecurity.ensureUnlocked();await refresh();});
+}
+$('logout').onclick=()=>action($('logout'),async()=>{
+  if(!recordingsUI.leave())return;
+  await request('logout','POST',{});
+  clearPrivateViews();
+  videoSecurity.reset();
+  showConnection();
+  await recheckAccess();
+});
+$('refresh').onclick=()=>action($('refresh'),refresh);
+for(const id of ['accountButton','connectStart','manageAccount']){
+  $(id).onclick=()=>action($(id),async()=>{
+    await videoSecurity.ensureUnlocked();
+    show('google');
+    googleSetup.open();
+  });
+}
+for(const id of ['restart','retryBridge']){
+  $(id).onclick=()=>action($(id),async()=>{
+    if(!confirm('Restart the bridge? Accessories may be unavailable briefly.'))return;
+    await request('restart','POST',{});
+    show('dashboard');
+    await afterRestart();
+  });
+}
 $('pairButton').onclick=()=>action($('pairButton'),async()=>{
  const target=$('pairing');
  if(!target.hidden){clearPairing();return;}
@@ -84,20 +296,76 @@ $('pairButton').onclick=()=>action($('pairButton'),async()=>{
  if(typeof main.qrDataUrl==='string'&&main.qrDataUrl.startsWith('data:image/svg+xml;base64,')){const qr=document.createElement('img');qr.className='pairqr';qr.src=main.qrDataUrl;qr.alt='HomeKit pairing QR code';qr.width=232;qr.height=232;target.append(qr);}
  const code=document.createElement('div');code.className='paircode';code.textContent=digits.slice(0,3)+'-'+digits.slice(3,5)+'-'+digits.slice(5);target.append(code);
  const hint=document.createElement('p');hint.textContent=main.isPaired?'This bridge is already paired with Apple Home.':'In Apple Home, choose Add Accessory → More options → Starnest, then enter this code.';target.append(hint);
- target.hidden=false;$('pairButton').textContent='Hide pairing details';$('pairButton').setAttribute('aria-expanded','true');
+ target.hidden=false;$('pairLabel').textContent='Hide pairing details';
+ target.scrollIntoView?.({block:'nearest'});$('pairButton').setAttribute('aria-expanded','true');
 });
-function updateSignInMethods(security){const hasPasskeys=Object.values(security.providers).some(Boolean);$('loginPasskey').hidden=!hasPasskeys;$('firstPasskey').hidden=!setup;$('localLoginFields').hidden=setup||!security.passwordFallback;$('loginbutton').classList.toggle('secondary',hasPasskeys);if(hasPasskeys)$('loginform').insertBefore($('loginPasskey'),$('localLoginFields'));}
-function showConnection(hint='Confirming access to your home hub.') {document.body.classList.add('checking-access');$('connectionGate').hidden=false;$('connectionHint').textContent=hint;$('connectionRetry').hidden=true;}
-function finishConnection(){document.body.classList.remove('checking-access');$('connectionGate').hidden=true;clearTimeout(recheckTimer);}
-function scheduleRecheck(){clearTimeout(recheckTimer);recheckTimer=setTimeout(()=>void recheckAccess(),3000);}
-async function recheckAccess(){if(checkingAccess)return;checkingAccess=true;showConnection();try{const b=await request('bootstrap');setup=b.setup;const security=await request('video-security/status');updateSignInMethods(security);videoSecurity.syncSession(security);if(setup){$('logintitle').textContent='Set up Starnest';$('loginhint').textContent='Create a passkey to protect your hub. Use the trusted local address on your setup computer.';$('loginbutton').textContent='Create account';$('loginform').elements.password.autocomplete='new-password';$('loginform').elements.password.minLength=1;showLogin();}else{try{await refresh();}catch(e){if(e.status===401&&b.passwordRequired)showLogin();else throw e;}}}catch(e){showConnection('Waiting for your home hub. We’ll check again shortly.');$('connectionRetry').hidden=false;scheduleRecheck();}finally{checkingAccess=false;}}
-$('connectionRetry').onclick=()=>void recheckAccess();window.addEventListener('online',()=>{if(!$('connectionGate').hidden)void recheckAccess();});void recheckAccess();
 
-$('settingsButton').onclick=()=>action($('settingsButton'),async()=>{const s=await request('settings');resetDeviceAccess();$('passwordRequired').checked=s.passwordRequired;$('passwordRequired').disabled=s.hasPasskeys;$('accessPolicyHint').textContent=s.hasPasskeys?'Passkeys are enabled, so everyone must sign in to open the portal.':'When switched off, your home network can open the dashboard overview. Changes to settings and access to recordings still require owner sign-in.';$('dashboard').hidden=true;$('google').hidden=true;$('recordingLibrary').hidden=true;$('recordingSettings').hidden=true;$('settings').hidden=false;});
-$('closeSettings').onclick=()=>{$('settings').hidden=true;$('dashboard').hidden=false;};
-$('settingsform').addEventListener('submit',e=>{e.preventDefault();action(e.target.querySelector('button'),async()=>{const required=$('passwordRequired').checked;await request('settings','POST',{passwordRequired:required});$('settings').hidden=true;if(required){await refresh();notice('Password protection is on. Your owner sign-in remains active.');}else{await refresh();notice('Password-free access is on for your home network.');}});});
+async function recheckAccess(){
+  if(checking)return;
+  checking=true;
+  showConnection();
+  try{
+    const bootstrap=await request('bootstrap');
+    setup=bootstrap.setup;
+    const security=await request('video-security/status');
+    if(setup){showLogin(security);return;}
+    videoSecurity.syncSession(security);
+    try{
+      await refresh();
+      await videoSecurity.resumeSetup(security);
+    }catch(error){
+      if(error.status===401 && bootstrap.passwordRequired)showLogin(security);
+      else throw error;
+    }
+  }catch{
+    showConnection('Waiting for the hub. We’ll check again shortly.');
+    $('connectionRetry').hidden=false;
+    scheduleRecheck();
+  }finally{checking=false;}
+}
+$('connectionRetry').onclick=recheckAccess;
+window.addEventListener('online',()=>{if(!$('connectionGate').hidden)void recheckAccess();});
 
-setInterval(()=>{if(!$('dashboard').hidden&&!document.hidden)refresh().catch(()=>{});},30000);
+async function readAccess(){
+  const input=$('passwordRequired');
+  input.disabled=true;
+  $('saveAccess').hidden=true;
+  const access=await request('settings');
+  input.checked=access.passwordRequired;
+  input.disabled=access.hasPasskeys;
+  $('saveAccess').hidden=access.hasPasskeys;
+  $('accessPolicyHint').textContent=access.hasPasskeys?'Passkeys are enabled. Everyone must sign in to open the portal.':
+    'When off, anyone on your home network can see the overview. Changes and recordings still require owner sign-in.';
+}
+$('settingsButton').onclick=()=>{if(recordingsUI.leave())show('settings');};
+$('overviewButton').onclick=()=>{if(recordingsUI.leave())overview();};
+$('brand').onclick=event=>{
+  event.preventDefault();
+  if($('google').hidden&&$('login').hidden&&$('connectionGate').hidden)$('overviewButton').click();
+};
+$('closeSettings').onclick=overview;
+$('settingsform').addEventListener('submit',event=>{
+  event.preventDefault();
+  void action($('saveAccess'),async()=>{
+    const required=$('passwordRequired').checked;
+    await request('settings','POST',{passwordRequired:required});
+    await refresh();
+    notice(required?'Sign-in is required to open the portal.':'Your home network can now see the overview.');
+  });
+});
+setInterval(()=>{
+  checkedAt();
+  if(!$('dashboard').hidden&&!document.hidden&&!reconnecting)void refresh().catch(()=>{
+    $('checked').textContent='Refresh';
+    lastCheck=0;
+    $('bridgeState').textContent='Status unavailable';
+    $('bridgeHint').textContent='Refresh to check the bridge again.';
+  });
+},30000);
+window.addEventListener('pagehide',()=>{clearPairing();photoSelection.reset();});
+window.addEventListener('pageshow',event=>{if(event.persisted){clearPrivateViews();void recheckAccess();}});
 
 // Dismiss only a genuine backdrop click, not a drag beginning inside a dialog.
 for(const dialog of document.querySelectorAll('dialog')){let outside=false;const beyond=event=>{const r=dialog.getBoundingClientRect();return event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom;};dialog.addEventListener('pointerdown',event=>{outside=event.target===dialog&&beyond(event);});dialog.addEventListener('click',event=>{if(outside&&event.target===dialog&&beyond(event))dialog.close();outside=false;});}
+
+void recheckAccess();

@@ -4,42 +4,405 @@ const to64=value=>btoa(String.fromCharCode(...new Uint8Array(value))).replace(/\
 function creation(options){return {...options,challenge:from64(options.challenge),user:{...options.user,id:from64(options.user.id)},excludeCredentials:options.excludeCredentials?.map(c=>({...c,id:from64(c.id)}))};}
 function assertion(options){return {...options,challenge:from64(options.challenge),allowCredentials:options.allowCredentials?.map(c=>({...c,id:from64(c.id)}))};}
 function responseJSON(credential){const r=credential.response;return {id:credential.id,rawId:to64(credential.rawId),type:credential.type,authenticatorAttachment:credential.authenticatorAttachment,clientExtensionResults:credential.getClientExtensionResults(),response:{clientDataJSON:to64(r.clientDataJSON),...(r.attestationObject?{attestationObject:to64(r.attestationObject),transports:r.getTransports?.()||[]}:{}),...(r.authenticatorData?{authenticatorData:to64(r.authenticatorData),signature:to64(r.signature),userHandle:r.userHandle?to64(r.userHandle):null}:{})}};}
-export function createVideoSecurity({request,notice,onLock,onUnlock}){
- const $=id=>document.getElementById(id);let state,expiry,pending,resolveUnlock,rejectUnlock,cancelEnrollment;
- function arm(value){state=value;clearTimeout(expiry);if(!value.locked&&value.expiresAt)expiry=setTimeout(()=>markLocked(),Math.max(0,value.expiresAt-Date.now()));}
- function markLocked(){state={...state,locked:true};clearTimeout(expiry);if($('videoSecurityPanel').open)$('videoSecurityPanel').close();onLock?.();}
- function finish(value){arm(value);$('videoUnlockForm').reset();$('videoUnlockState').textContent='';const done=resolveUnlock;resolveUnlock=rejectUnlock=undefined;$('videoUnlock').close();document.body.classList.remove('video-unlocking');pending=undefined;onUnlock?.();done?.();}
- function message(error){if(error?.name==='SecurityError')return 'Open '+(state?.passkeyAddress||'https://starnest.local')+' and make sure the hub certificate is trusted by your browser before creating a passkey.';return error?.name==='NotAllowedError'?'The passkey request was cancelled or could not be completed.':error?.message||'Please try again.';}
- async function passkey(provider){if(!navigator.credentials||!window.PublicKeyCredential)throw Error('This browser does not support passkeys.');const challenge=await request('video-security/authenticate/options','POST',{provider});const credential=await navigator.credentials.get({publicKey:assertion(challenge.options)});if(!credential)throw Error('No passkey was returned.');const value=await request('video-security/authenticate/verify','POST',{challengeId:challenge.challengeId,response:responseJSON(credential)});finish(value);}
- function unlockButtons(){const target=$('videoUnlockProviders');target.replaceChildren();for(const [provider,name]of Object.entries(names)){if(!state.providers[provider])continue;const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Unlock with '+name;button.onclick=async()=>{button.disabled=true;$('videoUnlockState').textContent='Waiting for your device…';try{await passkey(provider);}catch(e){$('videoUnlockState').textContent=message(e);}finally{button.disabled=false;}};target.append(button);}}
- function ensureUnlocked(force=false){if(pending)return pending;if(!force&&state&&!state.locked&&state.expiresAt>Date.now())return Promise.resolve();pending=(async()=>{const value=await request('video-security/status');arm(value);if(!force&&!value.locked)return;state={...value,locked:true};unlockButtons();$('passwordSignIn').hidden=!state.passwordFallback;$('passwordSignIn').open=state.passwordFallback&&!Object.values(state.providers).some(Boolean);$('videoUnlockState').textContent='';document.body.classList.add('video-unlocking');const waiting=new Promise((resolve,reject)=>{resolveUnlock=resolve;rejectUnlock=reject;});$('videoUnlock').showModal();return waiting;})().finally(()=>{pending=undefined;});return pending;}
- $('videoUnlockForm').onsubmit=async event=>{event.preventDefault();const button=$('videoUnlockSubmit');button.disabled=true;$('videoUnlockState').textContent='Verifying locally…';try{const data=new FormData(event.target);const value=await request('video-security/unlock','POST',{username:data.get('username'),password:data.get('password'),otp:data.get('otp')});finish(value);}catch(e){$('videoUnlockState').textContent=message(e);}finally{button.disabled=false;}};
- $('closeVideoUnlock').onclick=()=>$('videoUnlock').close();$('videoUnlock').addEventListener('close',()=>{document.body.classList.remove('video-unlocking');$('videoUnlockForm').reset();if(rejectUnlock){const reject=rejectUnlock;resolveUnlock=rejectUnlock=undefined;pending=undefined;reject(Error('Owner sign-in cancelled. Protected controls remain locked.'));}});
- async function secured(fn){await ensureUnlocked();try{return await fn();}catch(e){if(e.status!==423)throw e;await ensureUnlocked(true);return fn();}}
- async function enroll(provider){if(location.hostname!==state.rpID)throw Error('Open '+state.passkeyAddress+' before setting up a passkey. Numeric IP addresses cannot be used.');if(!window.isSecureContext)throw Error('Passkeys require the trusted HTTPS portal.');if(!navigator.credentials||!window.PublicKeyCredential)throw Error('This browser does not support passkeys.');const challenge=await request('video-security/register/options','POST',{provider});const credential=await new Promise((resolve,reject)=>{const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Create '+names[provider]+' passkey';const note=$('videoSecurityState');note.textContent='Ready to enroll. Select Create passkey, then approve the request on your device.';note.before(button);const controller=new AbortController();const cleanup=()=>{button.remove();cancelEnrollment=undefined;};cancelEnrollment=()=>{controller.abort();cleanup();reject(Error('Passkey setup cancelled. The method remains off.'));};button.onclick=()=>{button.disabled=true;navigator.credentials.create({publicKey:creation(challenge.options),signal:controller.signal}).then(value=>{cleanup();resolve(value);},error=>{cleanup();reject(error);});};});if(!credential)throw Error('No passkey was created.');return request('video-security/register/verify','POST',{challengeId:challenge.challengeId,response:responseJSON(credential)});}
- function providerIcon(provider){if(provider==='google'){const image=document.createElement('img');image.src='/symbols/account.svg';image.alt='';image.className='providericon';return image;}const icon=document.createElement('span');icon.className='providericon';icon.textContent=provider==='icloud'?'☁':'⚿';icon.setAttribute('aria-hidden','true');return icon;}
- async function refreshSecurity(){const value=await request('video-security/status');arm(value);if(value.locked){markLocked();return;}renderSecurity();}
- $('videoPasswordFallback').onchange=async()=>{const input=$('videoPasswordFallback');if(input.checked){input.checked=false;$('verifyBackup').hidden=false;$('verifyBackup').elements.username.focus();return;}if(!input.checked&&!confirm('Turn off password backup? If you lose all your passkeys, you cannot sign in through the portal. Add and test a second passkey or security key first. Recovery requires existing trusted administrator access to the hub.')){input.checked=state.passwordFallback;return;}input.disabled=true;try{await secured(()=>request('video-security/password-fallback','POST',{enabled:input.checked}));await refreshSecurity();}catch(e){input.checked=state.passwordFallback;$('videoSecurityState').textContent=message(e);}finally{input.disabled=false;}};
- function clearBackup(){$('verifyBackup').reset();$('verifyBackup').hidden=true;}
+
+// Keep enrollment and the browser credential prompt separate. Safari needs a
+// fresh user gesture after the asynchronous options request.
+export function createVideoSecurity({request,notice,onLock,onUnlock,onContinue}){
+ const $=id=>document.getElementById(id);
+ const settings=$('videoSecurityPanel'),unlock=$('videoUnlock');
+ const feedback=$('videoSecurityState'),unlockFeedback=$('videoUnlockState');
+ let state,expiry,pending,resolveUnlock,rejectUnlock,unlockAbort,enrollment,mode='';
+ const hasKeys=value=>Object.values(value.providers).some(Boolean);
+ const needsKey=value=>value.passkeyFirst&&!hasKeys(value)&&!value.passwordFallback;
+ const post=(action,body={})=>request('video-security/'+action,'POST',body);
+ function arm(value){
+  state=value;
+  clearTimeout(expiry);
+  if(!value.locked&&value.expiresAt)expiry=setTimeout(markLocked,Math.max(0,value.expiresAt-Date.now()));
+ }
+ function markLocked(){
+  arm({...state,locked:true,credentials:[]});
+  mode='';
+  cancelEnrollment();
+  if(settings.open)settings.close();
+  onLock?.();
+ }
+ function message(error){
+  if(error?.name==='SecurityError')return 'Check that your browser trusts the hub certificate at '+(state?.passkeyAddress||'https://starnest.local')+'.';
+  if(error?.name==='NotAllowedError')return 'Passkey request cancelled or timed out. Try again with your device unlocked.';
+  if(error?.name==='InvalidStateError')return 'A passkey is already registered here. Try a different device or security key.';
+  return error?.message||'Please try again.';
+ }
+ function passkeyReady(target,value){
+  target.replaceChildren();
+  target.hidden=false;
+  if(location.hostname!==value.rpID){
+   const link=document.createElement('a');
+   link.href=value.passkeyAddress;
+   link.textContent=value.rpID;
+   target.append(document.createTextNode('Open '),link,document.createTextNode(' to use passkeys or recover access.'));
+  }else if(!window.isSecureContext){
+   target.textContent='Trust the hub’s HTTPS certificate before using a passkey.';
+  }else if(!window.PublicKeyCredential||!navigator.credentials?.create||!navigator.credentials?.get){
+   target.textContent='Use a browser and device that support passkeys.';
+  }else target.hidden=true;
+  return target.hidden;
+ }
+ function configureLogin(value,setup){
+  const keys=hasKeys(value),ready=passkeyReady($('loginAddress'),value);
+  $('logintitle').textContent=setup?'Set up Starnest':'Sign in to Starnest';
+  $('loginhint').textContent=setup?'Create a passkey on this computer to manage your hub. You’ll connect Google next.':
+   needsKey(value)?'Passkey setup wasn’t finished. Use a recovery code to continue.':
+   keys?'Use a passkey saved on your device or security key.':'Use your local administrator account.';
+  $('firstPasskey').hidden=!setup;
+  $('firstPasskey').disabled=!ready;
+  $('loginPasskey').hidden=setup||!keys;
+  $('loginPasskey').disabled=!ready;
+  const fields=$('localLoginFields');
+  fields.hidden=fields.disabled=setup||!value.passwordFallback;
+  $('loginbutton').classList.toggle('secondary',keys);
+  $('loginbutton').textContent=keys?'Sign in with password':'Sign in';
+  $('recoverAccess').hidden=setup||location.hostname!==value.rpID;
+  if(!setup&&needsKey(value))$('recoverAccess').open=true;
+  if(!setup&&!keys&&value.passwordFallback)$('loginAddress').hidden=true;
+ }
+ function finish(value){
+  arm(value);
+  const done=resolveUnlock;
+  resolveUnlock=rejectUnlock=undefined;
+  unlock.close();
+  onUnlock?.();
+  done?.();
+ }
+ function unlockButtons(){
+  const target=$('videoUnlockProviders');
+  target.replaceChildren();
+  $('unlockIntro').textContent=hasKeys(state)?'Choose your sign-in method.':'Sign in to manage this hub.';
+  if(needsKey(state))$('unlockIntro').textContent='Use Recover access on the sign-in page to finish setting up your passkey.';
+  if(!hasKeys(state)||!passkeyReady($('unlockIntro'),state))return;
+  $('unlockIntro').hidden=false;
+  $('unlockIntro').textContent='Choose where you saved your passkey.';
+  for(const [provider,name] of Object.entries(names)){
+   if(!state.providers[provider])continue;
+   const button=document.createElement('button');
+   button.type='button';
+   button.className='secondary';
+   button.textContent=name;
+   button.onclick=()=>tryUnlock(async signal=>{
+    const challenge=await post('authenticate/options',{provider});
+    if(signal.aborted)return;
+    const credential=await navigator.credentials.get({publicKey:assertion(challenge.options),signal});
+    if(signal.aborted)return;
+    if(!credential)throw Error('No passkey was returned.');
+    return post('authenticate/verify',{challengeId:challenge.challengeId,response:responseJSON(credential)});
+   });
+   target.append(button);
+  }
+ }
+ async function tryUnlock(fn){
+  if(unlockAbort)return;
+  const controller=new AbortController();
+  unlockAbort=controller;
+  const controls=unlock.querySelectorAll('button:not(#closeVideoUnlock)');
+  for(const button of controls)button.disabled=true;
+  unlockFeedback.textContent='Verifying owner access…';
+  try{
+   const value=await fn(controller.signal);
+   if(!controller.signal.aborted&&unlock.open)finish(value);
+  }catch(e){
+   if(!controller.signal.aborted)unlockFeedback.textContent=message(e);
+  }finally{
+   if(unlockAbort===controller)unlockAbort=undefined;
+   for(const button of controls)button.disabled=false;
+  }
+ }
+ function ensureUnlocked(force=false){
+  if(pending)return pending;
+  if(!force&&state&&!state.locked&&state.expiresAt>Date.now())return Promise.resolve();
+  pending=(async()=>{
+   const value=await request('video-security/status');
+   arm(value);
+   if(!force&&!value.locked)return;
+   state={...value,locked:true};
+   unlockButtons();
+   $('passwordSignIn').hidden=!state.passwordFallback;
+   $('passwordSignIn').open=state.passwordFallback&&!hasKeys(state);
+   unlockFeedback.textContent='';
+   document.body.classList.add('video-unlocking');
+   return new Promise((resolve,reject)=>{
+    resolveUnlock=resolve;
+    rejectUnlock=reject;
+    unlock.showModal();
+   });
+  })().finally(()=>{pending=undefined;});
+  return pending;
+ }
+ $('videoUnlockForm').onsubmit=event=>{
+  event.preventDefault();
+  const data=Object.fromEntries(new FormData(event.currentTarget));
+  event.currentTarget.reset();
+  return tryUnlock(()=>post('unlock',data));
+ };
+ $('closeVideoUnlock').onclick=()=>unlock.close();
+ unlock.addEventListener('close',()=>{
+  unlockAbort?.abort();
+  document.body.classList.remove('video-unlocking');
+  $('videoUnlockForm').reset();
+  rejectUnlock?.(Error('Owner sign-in cancelled. Protected controls remain locked.'));
+  resolveUnlock=rejectUnlock=undefined;
+ });
+ async function secured(fn){
+  await ensureUnlocked();
+  try{return await fn();}catch(e){
+   if(e.status!==423)throw e;
+   if(needsKey(state))throw Error('Setup expired. Lock owner access and use Recover access to create a new passkey.');
+   await ensureUnlocked(true);
+   return fn();
+  }
+ }
+ function clearBackup(){
+  $('verifyBackup').reset();
+  $('verifyBackup').hidden=true;
+ }
+ function cancelEnrollment(){
+  enrollment?.controller.abort();
+  enrollment=undefined;
+  $('ownerApproval').hidden=true;
+ }
+ async function refreshSecurity(){
+  const value=await request('video-security/status');
+  arm(value);
+  if(value.locked){markLocked();return;}
+  renderSecurity();
+ }
+ function setFeedback(text){
+  if(mode==='setup'&&text.startsWith('Setup expired'))$('lockVideosNow').hidden=false;
+  feedback.textContent=text;
+  if(text)feedback.scrollIntoView?.({block:'nearest'});
+ }
+ async function chooseProvider(provider){
+  if(enrollment)return;
+  const task={provider,controller:new AbortController()};
+  enrollment=task;
+  feedback.textContent='';
+  clearBackup();
+  $('videoSecurityProviders').hidden=true;
+  $('fallbackSettings').hidden=true;
+  $('ownerApproval').hidden=false;
+  $('ownerIntro').textContent=names[provider];
+  $('approvalText').textContent='Preparing your passkey…';
+  $('createPasskey').disabled=true;
+  try{
+   const challenge=await secured(()=>post('register/options',{provider}));
+   if(enrollment!==task)return;
+   task.challenge=challenge;
+   $('approvalText').textContent=provider==='security-key'?'Connect your security key. Follow the prompt to verify with its PIN or biometric sensor.':'Approve the prompt on your device. Your browser chooses which password manager offers to save the passkey.';
+   $('createPasskey').disabled=false;
+   $('createPasskey').focus();
+  }catch(e){
+   if(enrollment!==task)return;
+   cancelEnrollment();
+   renderSecurity();
+   setFeedback(message(e));
+  }
+ }
+ $('cancelEnrollment').onclick=()=>{
+  const provider=enrollment?.provider;
+  cancelEnrollment();
+  renderSecurity();
+  settings.querySelector('[data-provider="'+provider+'"]')?.focus();
+ };
+ $('createPasskey').onclick=async()=>{
+  const task=enrollment;
+  if(!task?.challenge)return;
+  const {controller,challenge}=task;
+  $('createPasskey').disabled=true;
+  $('approvalText').textContent='Follow the prompt on your device.';
+  try{
+   const credential=await navigator.credentials.create({publicKey:creation(challenge.options),signal:controller.signal});
+   if(enrollment!==task)return;
+   if(!credential)throw Error('No passkey was created.');
+   $('cancelEnrollment').disabled=true;
+   const value=await post('register/verify',{challengeId:challenge.challengeId,response:responseJSON(credential)});
+   if(enrollment!==task)return;
+   cancelEnrollment();
+   arm(value);
+   if(mode){
+    $('ownerTitle').textContent='Passkey saved';
+    $('ownerIntro').textContent='You can sign in with '+names[task.provider]+'. Add a second passkey later in Sign-in & recovery.';
+    $('ownerContinue').hidden=false;
+    $('closeVideoSecurity').hidden=false;
+    $('ownerContinue').focus();
+   }else{
+    renderSecurity();
+    setFeedback('Passkey added to '+names[task.provider]+'.');
+   }
+  }catch(e){
+   if(enrollment!==task)return;
+   cancelEnrollment();
+   renderSecurity();
+   setFeedback(e.status===423&&needsKey(state)?'Setup expired. Lock owner access and use Recover access.':message(e));
+  }finally{$('cancelEnrollment').disabled=false;}
+ };
+
+ async function editMethod(control,action){
+  control.disabled=true;
+  feedback.textContent='';
+  try{
+   await secured(action);
+   await refreshSecurity();
+  }catch(error){
+   if(state&&!state.locked)renderSecurity();
+   setFeedback(message(error));
+  }finally{control.disabled=false;}
+ }
+ function renderProvider(provider,name,ready){
+  const credentials=(state.credentials||[]).filter(c=>c.provider===provider);
+  const group=document.createElement('article');
+  group.className='securityprovider';
+  if(credentials.length){
+   const row=document.createElement('label');
+   row.className='switchrow';
+   const toggle=document.createElement('input');
+   toggle.type='checkbox';
+   toggle.className='switch';
+   toggle.setAttribute('role','switch');
+   toggle.checked=state.providers[provider];
+   toggle.onchange=()=>{
+    const enabled=toggle.checked;
+    return editMethod(toggle,()=>post('provider',{provider,enabled}));
+   };
+   row.append(document.createTextNode(name),toggle);
+   group.append(row);
+  }
+  for(const credential of credentials){
+   const line=document.createElement('div');
+   line.className='securitycredential';
+   const title=document.createElement('span');
+   const date=credential.created?new Date(credential.created).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'';
+   title.textContent=date?'Added '+date:credential.label;
+   const remove=document.createElement('button');
+   remove.type='button';
+   remove.className='subtle';
+   remove.textContent='Remove';
+   remove.setAttribute('aria-label','Remove '+name+' '+title.textContent);
+   remove.onclick=()=>{
+    if(confirm('Remove this passkey from Starnest? Devices using this method will need to sign in again.')){
+     return editMethod(remove,()=>post('remove',{id:credential.id}));
+    }
+   };
+   line.append(title,remove);
+   group.append(line);
+  }
+  const add=document.createElement('button');
+  add.type='button';
+  add.className='subtle addpasskey';
+  add.dataset.provider=provider;
+  add.textContent=credentials.length?'Add another':name;
+  add.setAttribute('aria-label','Add '+name+' passkey');
+  add.disabled=!ready;
+  add.onclick=()=>chooseProvider(provider);
+  group.append(add);
+  $('videoSecurityProviders').append(group);
+ }
+ function renderSecurity(){
+  clearBackup();
+  $('ownerTitle').textContent=mode==='setup'?'Create your passkey':mode==='recovery'?'Add a new passkey':'Sign-in & recovery';
+  $('ownerIntro').textContent=mode==='setup'?'Choose where to save your passkey. Finish within five minutes to keep access to this hub.':
+   mode==='recovery'?'Choose a sign-in method you can still use. Remove lost passkeys after you test the new one.':
+   'Add and test a second passkey. If you lose access, you’ll need an administrator terminal on the hub.';
+  $('closeVideoSecurity').hidden=mode==='setup';
+  $('ownerContinue').hidden=true;
+  $('lockVideosNow').hidden=!!mode;
+  $('fallbackSettings').hidden=state.passkeyFirst===true||!!mode;
+  $('videoPasswordFallback').checked=state.passwordFallback;
+  $('fallbackHint').textContent=state.passwordFallback?'Sign in with a passkey before turning off password backup.':'Verify your local administrator login to turn this on.';
+  const ready=passkeyReady($('passkeyAddressHint'),state);
+  const target=$('videoSecurityProviders');
+  target.replaceChildren();
+  target.hidden=false;
+  for(const [provider,name] of Object.entries(names))renderProvider(provider,name,ready);
+  if(mode==='setup'&&state.expiresAt-Date.now()<=600000){
+   target.hidden=true;
+   $('ownerIntro').textContent='Setup expired. Lock owner access, then use Recover access on the sign-in page.';
+   $('lockVideosNow').hidden=false;
+  }
+ }
+ const fallback=$('videoPasswordFallback');
+ fallback.onchange=async()=>{
+  if(fallback.checked){
+   fallback.checked=false;
+   $('verifyBackup').hidden=false;
+   $('verifyBackup').elements.username.focus();
+   return;
+  }
+  if(!confirm('Turn off password backup? Test a second passkey first. If you lose all passkeys, recovery requires administrator access to the hub’s terminal.')){
+   fallback.checked=state.passwordFallback;
+   return;
+  }
+  await editMethod(fallback,()=>post('password-fallback',{enabled:false}));
+ };
  $('cancelBackup').onclick=clearBackup;
  $('verifyBackup').onsubmit=async event=>{
   event.preventDefault();
-  const form=event.currentTarget,button=form.querySelector('button');
-  button.disabled=true;
-  try{
-   const data=Object.fromEntries(new FormData(form));form.reset();
-   await secured(()=>request('video-security/password-fallback','POST',{enabled:true,...data}));
-   await refreshSecurity();$('videoSecurityState').textContent='Password backup verified and enabled.';
-  }catch(error){$('videoSecurityState').textContent=message(error);}
-  finally{button.disabled=false;}
+  const form=event.currentTarget;
+  const data=Object.fromEntries(new FormData(form));
+  form.reset();
+  await editMethod(form.querySelector('button'),()=>post('password-fallback',{enabled:true,...data}));
+  if(state?.passwordFallback&&!state.locked)setFeedback('Password backup verified and enabled.');
  };
- $('videoSecurityPanel').addEventListener('close',clearBackup);
- function renderSecurity(){clearBackup();$('fallbackSettings').hidden=state.passkeyFirst===true;$('videoPasswordFallback').checked=state.passwordFallback;const target=$('videoSecurityProviders');target.replaceChildren();for(const[provider,name]of Object.entries(names)){const group=document.createElement('article');group.className='securityprovider';const feedback=document.createElement('p');feedback.className='footnote';feedback.setAttribute('role','alert');const row=document.createElement('label');row.className='switchrow';const copy=document.createElement('span');copy.append(providerIcon(provider),document.createTextNode(name));const toggle=document.createElement('input');toggle.type='checkbox';toggle.className='switch';toggle.setAttribute('role','switch');toggle.setAttribute('aria-label','Enable '+name);toggle.checked=state.providers[provider];const credentials=(state.credentials||[]).filter(c=>c.provider===provider);toggle.onchange=async()=>{const checked=toggle.checked;toggle.disabled=true;$('videoSecurityState').textContent='';try{await secured(()=>checked&&!credentials.length?enroll(provider):request('video-security/provider','POST',{provider,enabled:checked}));await refreshSecurity();}catch(e){toggle.checked=state.providers[provider];feedback.textContent=message(e);$('videoSecurityState').textContent=message(e);}finally{toggle.disabled=false;}};row.append(copy,toggle);const hint=document.createElement('p');hint.textContent=provider==='security-key'?'Use a security key with a PIN or biometric check.':'Use a passkey stored by your device or password manager.';if(!credentials.length&&location.hostname!==state.rpID){toggle.disabled=true;const link=document.createElement('a');link.href=state.passkeyAddress;link.textContent='Open '+state.rpID;feedback.append(document.createTextNode('Passkey setup needs the secure local hostname. '),link);}group.append(row,hint,feedback);
- for(const credential of credentials){const line=document.createElement('div');line.className='securitycredential';const title=document.createElement('span');title.textContent=credential.label;const remove=document.createElement('button');remove.type='button';remove.className='subtle';remove.textContent='Remove';remove.onclick=async()=>{if(!confirm('Remove this passkey from owner access?'))return;remove.disabled=true;try{await secured(()=>request('video-security/remove','POST',{id:credential.id}));await refreshSecurity();}catch(e){$('videoSecurityState').textContent=message(e);remove.disabled=false;}};line.append(title,remove);group.append(line);}if(credentials.length){const add=document.createElement('button');add.type='button';add.className='subtle';add.textContent='Add another';add.onclick=async()=>{add.disabled=true;try{await secured(()=>enroll(provider));await refreshSecurity();}catch(e){$('videoSecurityState').textContent=message(e);}finally{add.disabled=false;}};group.append(add);}target.append(group);}
- const hint=$('passkeyAddressHint');hint.replaceChildren();hint.append(document.createTextNode('Passkeys use the trusted local address '));const address=document.createElement('a');address.href=state.passkeyAddress;address.textContent=state.rpID;hint.append(address,document.createTextNode(state.passkeyFirst?'. This hub has no administrator password. Add a second passkey for recovery.':'. The administrator password can be used on an IP address when password backup is enabled.'));
+ async function openSecurity(intent=''){
+  if(settings.open)return;
+  await ensureUnlocked();
+  mode=intent;
+  if(!intent){
+   await refreshSecurity();
+   if(!state||state.locked)return;
+  }else renderSecurity();
+  feedback.textContent='';
+  settings.showModal();
  }
- $('videoSecurityButton').onclick=async()=>{try{await ensureUnlocked();await refreshSecurity();if(state.locked)return;$('videoSecurityState').textContent='';$('videoSecurityPanel').showModal();}catch(e){notice(message(e));}};
- $('videoSecurityPanel').addEventListener('close',()=>cancelEnrollment?.());
- $('closeVideoSecurity').onclick=()=>$('videoSecurityPanel').close();$('lockVideosNow').onclick=async()=>{try{await request('video-security/lock','POST',{});markLocked();notice('Owner access is locked.');}catch(e){notice(message(e));}};
- return {ensureUnlocked,markLocked,syncSession:arm,acceptRecovery(value){arm(value);},reset(){state=undefined;clearTimeout(expiry);if($('videoUnlock').open)$('videoUnlock').close();if($('videoSecurityPanel').open)$('videoSecurityPanel').close();}};
+ $('videoSecurityButton').onclick=()=>openSecurity().catch(e=>notice(message(e)));
+ $('ownerContinue').onclick=()=>{
+  mode='';
+  settings.close();
+  onContinue?.();
+ };
+ $('closeVideoSecurity').onclick=()=>settings.close();
+ settings.addEventListener('cancel',event=>{
+  if(mode==='setup'&&needsKey(state))event.preventDefault();
+ });
+ settings.addEventListener('close',()=>{
+  clearBackup();
+  cancelEnrollment();
+  if(mode==='setup'&&state&&!state.locked&&needsKey(state)){
+   renderSecurity();
+   settings.showModal();
+   return;
+  }
+  mode='';
+  $('videoSecurityProviders').replaceChildren();
+ });
+ $('lockVideosNow').onclick=async()=>{
+  try{await post('lock');markLocked();}catch(e){setFeedback(message(e));}
+ };
+ return {
+  ensureUnlocked,markLocked,configureLogin,openSecurity,
+  resumeSetup(value){if(!value.locked&&needsKey(value))return openSecurity('setup');},
+  syncSession:arm,
+  acceptRecovery(value){arm(value);},
+  reset(){
+   state=undefined;
+   mode='';
+   clearTimeout(expiry);
+   cancelEnrollment();
+   if(unlock.open)unlock.close();
+   if(settings.open)settings.close();
+   $('recoverForm').reset();
+   $('recoverAccess').open=false;
+   $('recoverState').textContent='';
+   $('loginform').reset();
+  }
+ };
 }
+

@@ -3,6 +3,10 @@ const catalog=JSON.parse(readFileSync(new URL('./device-catalog.json',import.met
 const modelKey=value=>value.trim().replace(/^(?:google\s+)?nest\s+/i,'').toLowerCase();
 const modelImages=new Map(catalog.flatMap(entry=>entry.models.map(model=>[modelKey(model),entry.image])));
 export const devicePhotos=new Map(catalog.filter(entry=>entry.photo).map(entry=>[entry.image,entry.photo]));
+// Public labels and local, checksum-verified photo routes only.
+export const photoModels=catalog.filter(entry=>entry.photo).map(({key,models,image})=>({
+ key,model:models[0],image:'/devices/'+image
+}));
 export const deviceImages=new Set(['accessory.svg',...catalog.filter(entry=>!entry.photo).map(entry=>entry.image)]);
 export const deviceImage=model=>'/devices/'+(modelImages.get(modelKey(String(model)))||'accessory.svg');
 const infoService='0000003E-',modelCharacteristic='00000021-';

@@ -1,5 +1,5 @@
 // Each device owns its own disclosure and switches. Saves use the existing guarded API.
-export function createDeviceControls({container,status,filters,save,refresh,notify,setReconnecting}) {
+export function createDeviceControls({container,status,filters,save,refresh,notify,setReconnecting,photoSelection}) {
   let busy=false, signature='', generation=0, reconnectTimer, restoreControl, activeDevice;
   const expanded=new Set();
   let filter='all',latest=[];
@@ -11,7 +11,7 @@ export function createDeviceControls({container,status,filters,save,refresh,noti
       const value=button.dataset.filter;
       button.setAttribute('aria-pressed',String(value===filter));button.disabled=busy;
       button.querySelector('[data-count]').textContent=counts[value];
-      button.setAttribute('aria-label',(value==='all'?'All devices':value==='active'?'Active devices':'Inactive devices')+' ('+counts[value]+')');
+      button.setAttribute('aria-label',(value==='all'?'All devices':value==='active'?'Shared devices':'Hidden devices')+' ('+counts[value]+')');
     }
   }
   function chooseFilter(value) {if(busy)return;filter=value;render(latest);}
@@ -21,6 +21,7 @@ export function createDeviceControls({container,status,filters,save,refresh,noti
     status.textContent=text;status.dataset.state=state;
     for(const item of container.querySelectorAll('.device')) {
       const feedback=item.querySelector('.devicesavefeedback');
+      if(!feedback)continue;
       feedback.hidden=item.dataset.device!==activeDevice;feedback.textContent=text;feedback.dataset.state=state;
     }
   }
@@ -72,6 +73,7 @@ export function createDeviceControls({container,status,filters,save,refresh,noti
   }
   function render(accessories) {
     if(busy)return;
+    if(accessories.some(a=>a.managedByGoogle))filter='all';
     latest=accessories;filterState();
     const next=JSON.stringify({accessories,filter});
     if(signature===next)return;
@@ -79,12 +81,12 @@ export function createDeviceControls({container,status,filters,save,refresh,noti
     const active=focused?.closest?.('[data-control]')?.dataset.control||(focused===document.body?restoreControl:undefined);
     signature=next;container.replaceChildren();
     if(!accessories.length) {
-      const empty=document.createElement('p');empty.textContent='Your accessories will appear here after account setup.';container.append(empty);return;
+      const empty=document.createElement('p');empty.textContent='No accessories found yet. Check which devices you shared, then refresh.';container.append(empty);return;
     }
     const visible=accessories.filter(device=>filter==='all'||(filter==='active')===(device.homekitEnabled!==false));
     if(!visible.length) {
       const empty=document.createElement('div');empty.className='deviceempty';
-      const title=document.createElement('h3');title.textContent=filter==='active'?'No active devices':'No inactive devices';
+      const title=document.createElement('h3');title.textContent=filter==='active'?'No shared devices':'No hidden devices';
       const hint=document.createElement('p');hint.textContent=filter==='active'?'None of your devices are included in Apple Home.':'Every device is currently included in Apple Home.';
       const all=document.createElement('button');all.type='button';all.className='secondary';all.textContent='Show all devices';all.onclick=()=>{chooseFilter('all');filterButtons[0].focus({preventScroll:true});};
       empty.append(title,hint,all);container.append(empty);
@@ -93,17 +95,23 @@ export function createDeviceControls({container,status,filters,save,refresh,noti
       const state={enabled:accessory.homekitEnabled!==false,options:{...(accessory.controls||{})}};
       const item=document.createElement('article');item.className='device';item.dataset.device=accessory.id;
       const header=document.createElement('div');header.className='deviceheader';
-      const picture=document.createElement('img');Object.assign(picture,{className:'devicepicture',src:accessory.image||'/devices/accessory.svg',alt:'',width:72,height:72,loading:'lazy'});
+      if(accessory.image?.startsWith('/devices/') && !['accessory.svg','home-away.png','weather.png'].includes(accessory.image.slice(9))) {
+        const picture=document.createElement('img');
+        picture.onerror=()=>{picture.hidden=true;};
+        Object.assign(picture,{className:'devicepicture',alt:'',width:86,height:86,loading:'lazy',src:accessory.image});
+        header.append(picture);
+      }
       const detail=document.createElement('div');detail.className='devicedetail';
       const name=document.createElement('h3');name.textContent=accessory.name;
       const model=document.createElement('p');model.textContent=accessory.model||'Nest accessory';detail.append(name,model);
+      photoSelection?.appendTo(detail,accessory);
       if(accessory.managedByGoogle){
-        header.append(picture,detail);item.append(header);container.append(item);continue;
+        header.append(detail);item.append(header);container.append(item);continue;
       }
       const inclusion=document.createElement('label');inclusion.className='deviceinclusion switchrow';
       const inclusionText=document.createElement('span');inclusionText.className='inclusion';
       const enabled=switchInput('Include '+accessory.name+' in Apple Home',state.enabled,'enabled');
-      inclusion.append(inclusionText,enabled);header.append(picture,detail,inclusion);item.append(header);
+      inclusion.append(inclusionText,enabled);header.append(detail,inclusion);item.append(header);
       const available=Object.entries(accessory.capabilities||{}).filter(([,supported])=>supported).map(([key])=>key);
       const extraInputs=[];
       function switchInput(label,checked,key) {
@@ -115,11 +123,15 @@ export function createDeviceControls({container,status,filters,save,refresh,noti
         for(const input of extraInputs) {input.dataset.unavailable=String(!accessory.id||!state.enabled);input.closest('.optionrow').classList.toggle('unavailable',!state.enabled);}
         availability();
       }
-      enabled.addEventListener('change',()=>{state.enabled=enabled.checked;update();void apply(accessory.id,state);});
+      enabled.addEventListener('change',()=>{if(!enabled.checked && /cam|doorbell/i.test(accessory.model||'') &&
+          !confirm('Remove '+accessory.name+' from Apple Home? If you add it again, you may need to restore its room and recording settings.')){
+          enabled.checked=true;return;
+        }
+        state.enabled=enabled.checked;update();void apply(accessory.id,state);});
       if(available.length) {
         const menu=document.createElement('button');menu.type='button';menu.className='deviceOptionsToggle';menu.dataset.control=accessory.id+'-options';menu.setAttribute('aria-controls','device-options-'+accessory.id);
         const menuCopy=document.createElement('span');menuCopy.className='optionstitle';menuCopy.textContent='HomeKit options';
-        const count=document.createElement('span');count.className='optionssummary';count.textContent=available.length+' optional control'+(available.length===1?'':'s');
+        const count=document.createElement('span');count.className='optionssummary';count.textContent=available.length+' control'+(available.length===1?'':'s');
         const arrow=document.createElement('span');arrow.className='disclosure';arrow.setAttribute('aria-hidden','true');arrow.textContent='⌄';menu.append(menuCopy,count,arrow);
         const panel=document.createElement('div');panel.className='deviceoptions';panel.id='device-options-'+accessory.id;
         const inner=document.createElement('div');inner.className='deviceoptionsinner';const controls=document.createElement('div');controls.className='devicecontrols';inner.append(controls);panel.append(inner);
@@ -145,8 +157,7 @@ export function createDeviceControls({container,status,filters,save,refresh,noti
           if(open)expanded.add(accessory.id);else expanded.delete(accessory.id);
         }
         menu.onclick=()=>expand(menu.getAttribute('aria-expanded')!=='true');expand(expanded.has(accessory.id));item.append(menu,panel);
-      } else {
-        const note=document.createElement('p');note.className='devicekind';note.textContent=/home\/away|presence/i.test(accessory.model||'')?'Presence sensor · Reports whether your home is occupied.':'Ready to use in Apple Home.';item.append(note);
+
       }
       const feedback=document.createElement('p');feedback.className='devicesavefeedback';feedback.hidden=true;feedback.setAttribute('aria-hidden','true');item.append(feedback);
       container.append(item);update();

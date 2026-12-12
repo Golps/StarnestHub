@@ -23,23 +23,7 @@ jobs:
             curl --retry 3 -fsSL https://raw.githubusercontent.com/joshpuckett/allo/0a42757c6cfa40a59d55f09f85ec342d9fb77877/fonts/webfonts/AlloVariable.woff2 -o "$file"
           fi
           echo '6f873691c49c329152b4d146b5b1e12ca0f7b4e5cf6a1a1e91bb45a4cb25794e  portal/public/fonts/AlloVariable.woff2' | sha256sum -c -
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs';
-          import {createHash} from 'node:crypto';
-          const cat=JSON.parse(fs.readFileSync('portal/device-catalog.json'))
-          const p=cat.find(m=>m.key==='hub-max').photo
-          p.url=p.url.replace('=h70','=h280')
-          const bytes=Buffer.from(await (await fetch(p.url)).arrayBuffer())
-          p.sha256=createHash('sha256').update(bytes).digest('hex')
-          p.size=[bytes.readUInt32BE(16),bytes.readUInt32BE(20)]
-          console.log('Candidate for visual verification',p.sha256,p.size,bytes.subarray(0,8).toString('hex'))
-          p.view=[0,0,...p.size]
-          delete p.outline
-          fs.writeFileSync('portal/device-catalog.json',JSON.stringify(cat))
-          NODE
-          python3 -m venv /tmp/starnest-qa
-          /tmp/starnest-qa/bin/pip -q install playwright==1.56.0
-          /tmp/starnest-qa/bin/python -u -B tests/browser/catalog.py docs/assets/catalog-check.png || test -s docs/assets/catalog-check.png
+          node scripts/check-product-photos.mjs
       - name: Check layouts and capture real screens
         if: hashFiles('tests/browser/capture.py') != ''
         env:
@@ -47,10 +31,14 @@ jobs:
         run: |
           python3 -m venv /tmp/starnest-qa
           /tmp/starnest-qa/bin/pip -q install playwright==1.56.0
-          /tmp/starnest-qa/bin/python -B tests/browser/capture.py docs/assets
+          /tmp/starnest-qa/bin/python -B tests/browser/catalog.py docs/assets/catalog-check.png
+          /tmp/starnest-qa/bin/python -u -B tests/browser/capture.py docs/assets
           npm test
           npm run build
+          /tmp/starnest-qa/bin/python -m playwright install --with-deps webkit > /tmp/webkit-log 2>&1 || { tail -n 25 /tmp/webkit-log; exit 1; }
+          STARNEST_WEBKIT=1 /tmp/starnest-qa/bin/python -u -B tests/browser/capture.py /tmp/webkit-captures
       - name: Save verified design assets on the preview branch only
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
