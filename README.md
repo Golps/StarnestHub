@@ -109,6 +109,13 @@ All 28 physical products in the [catalog](portal/device-catalog.json) have a Goo
 
 Starnest matches exact models automatically. When Google Device Access reports only a device type, sign in as the owner and select **Choose model** beside the accessory. Pick the matching photo and select **Save model**. Use **Change model** to update or clear it. This changes only the label and photo in Starnest.
 
+<details>
+<summary>See how to match a doorbell on mobile</summary>
+
+<img src="docs/assets/model-selection.png" width="445" alt="Starnest model picker showing four generations and types of Nest Doorbell">
+
+</details>
+
 Screenshots throughout this guide show the portal running with synthetic household data and public product photographs. They include no personal sign-in information, camera footage or pairing codes.
 
 ### HomeKit Secure Video

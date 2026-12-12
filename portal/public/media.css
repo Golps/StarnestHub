@@ -18,7 +18,7 @@
 .clipfilters>div,.storagefields>label{min-width:0}
 .clipfilters label,.storagefields label,.recordingmode{display:block;font-size:14px;margin:0}
 .activitypicker{min-width:0}
-.activitypicker .pickerbutton{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#recordingLibrary .activitypicker .pickerbutton{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .pickerbutton .pickervalue{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pickerbutton::after{content:"";flex:none;width:7px;height:7px;transform:rotate(45deg);border:solid var(--dim);border-width:0 1.5px 1.5px 0;margin:0 4px 4px}
 dialog:is(.activitymenu,#cameraMediaEditor,#clipViewer){

@@ -49,8 +49,8 @@ def page_for(browser, origin, scenario, size=DESKTOP):
 
     def gate(route):
         url = route.request.url
-        # WebKit reports the embedded raster from each local SVG as a request.
-        if url.startswith((origin + "/", "data:image/png;base64,", "data:image/jpeg;base64,")):
+        # WebKit also routes in-memory blob URLs while it renders local assets.
+        if url.startswith((origin + "/", "blob:", "data:image/png;base64,", "data:image/jpeg;base64,")):
             route.continue_()
         else:
             errors.append(f"Non-fixture request to {urlsplit(url).scheme}://{urlsplit(url).hostname}")
@@ -121,8 +121,18 @@ def capture(page, directory, name, active, photos=0):
         assert all(paths) and len(set(paths)) == photos and "/devices/accessory.svg" not in paths, paths
     if directory:
         page.evaluate("window.scrollTo(0,0)")
-        page.screenshot(path=directory / (name + ".png"), full_page=not page.locator("dialog[open]").count(),
-                        animations="disabled", caret="hide")
+        viewport = page.viewport_size
+        if name == "dashboard-mobile":
+            # A full-page screenshot otherwise pins the bottom navigation
+            # partway down the page, over the first product.
+            page.set_viewport_size(dict(viewport, height=page.evaluate("document.documentElement.scrollHeight")))
+            check_layout(page, active)
+        try:
+            page.screenshot(path=directory / (name + ".png"), full_page=not page.locator("dialog[open]").count(),
+                            animations="disabled", caret="hide")
+        finally:
+            if page.viewport_size != viewport:
+                page.set_viewport_size(viewport)
         print("Captured", name, flush=True)
 
 
@@ -148,6 +158,9 @@ def models(browser, origin, directory):
     with page_for(browser, origin, "models", DUO[0]) as page:
         page.get_by_role("button", name="Choose model for Front entry").click()
         rotate(page, "#photoSelection")
+        page.set_viewport_size(dict(zip(("width", "height"), DUO[2])))
+        capture(page, directory, "model-selection", "#photoSelection", 4)
+        page.set_viewport_size(dict(zip(("width", "height"), DUO[0])))
         choice = page.locator("#photoSelection input[value=doorbell-wired-2]")
         choice.check()
         page.get_by_role("button", name="Save model").click()

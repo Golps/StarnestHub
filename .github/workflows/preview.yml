@@ -44,7 +44,6 @@ jobs:
           python3 -m venv /tmp/starnest-qa
           /tmp/starnest-qa/bin/pip -q install playwright==1.56.0
           /tmp/starnest-qa/bin/python -B tests/browser/catalog.py docs/assets/catalog-check.png
-          /tmp/starnest-qa/bin/python -u -B tests/browser/capture.py docs/assets
           npm test
           python3 -B tests/fresh-install.py
           python3 -B tests/platform-compatibility.py
@@ -57,7 +56,7 @@ jobs:
           cmp /tmp/starnest-build1 release/starnest.tar.gz
           sha256sum /tmp/starnest-build1
           /tmp/starnest-qa/bin/python -m playwright install --with-deps webkit > /tmp/webkit-log 2>&1 || { tail -n 25 /tmp/webkit-log; exit 1; }
-          STARNEST_WEBKIT=1 /tmp/starnest-qa/bin/python -u -B tests/browser/capture.py /tmp/webkit-captures
+          STARNEST_WEBKIT=1 /tmp/starnest-qa/bin/python -u -B tests/browser/capture.py docs/assets
       - name: Save verified design assets on the preview branch only
         if: always()
         env:

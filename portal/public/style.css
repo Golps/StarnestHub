@@ -87,7 +87,7 @@ html:has(dialog[open]) { overflow:hidden; }
 #navigation button { background:transparent; color:var(--dim); border:0; padding:0 2px; height:83px; gap:10px; font-weight:470; border-radius:0; }
 #navigation [aria-current=page] { color:var(--mint); box-shadow: inset 0 -2px currentColor; }
 .checking-access #navigation,.checking-access .session button { display:none!important; }
-footer.shell { font-size:13px; padding:23px 0 max(28px,env(safe-area-inset-bottom)); border-top:1px solid var(--line); color:var(--dim); }
+footer.shell { font-size:13px; padding-block:23px max(28px,env(safe-area-inset-bottom)); border-top:1px solid var(--line); color:var(--dim); }
 footer span:last-child { text-align:right; }
 #notice { position:fixed; left:50%; bottom:calc(22px + var(--mobile-nav-height)); transform:translateX(-50%); width:max-content; max-width:min(530px,90vw); padding:14px 20px; background:#30353a; color:var(--ink); border:1px solid #52585c; border-radius:12px; z-index:20; overflow-wrap:anywhere; font-size:15px; pointer-events:none; }
 .overview-head { align-items:flex-end; }
