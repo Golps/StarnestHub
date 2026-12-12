@@ -5,8 +5,8 @@ umask 077
 work=$(mktemp -d)
 trap 'rm -f -- "$work/install.py"; rmdir -- "$work"' EXIT
 trap 'exit 1' HUP INT TERM
-revision=418ae0272f2f33363b93009a1637ae1dc08356eb
-digest=bc753856db8e9ca3b2b87b6b02ef229da70c0fc65996955e29004121a221b944
+revision=82b8cb07dcef07c467f07d2f1891741010ec51c6
+digest=282d99683097f5bb16df2175bef9049be41ee6f11920b32e93471f85497d75c4
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
     --retry 3 --max-time 120 -o "$work/install.py" \
     "https://raw.githubusercontent.com/Golps/StarnestHub/$revision/scripts/install.py"
