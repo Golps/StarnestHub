@@ -1,10 +1,16 @@
 # Starnest Community Edition
 
-Starnest runs on a Raspberry Pi or another compatible Linux computer and connects supported Google Nest devices to Apple Home through Homebridge. Use the local portal to set up the bridge and manage access. After pairing, open Apple Home on your phone to check a camera or adjust a thermostat.
+Starnest is an **open-source, self-hosted alternative to Starling Home Hub**. It uses Homebridge to bring supported Google Nest devices into Apple Home.
 
 [Install](#install-on-a-fresh-pi) · [Hardware](#hardware-and-operating-system) · [Supported devices](#supported-devices) · [Set up Google](#google-account-connection) · [Update a hub](docs/installation.md#verify-updates)
 
 ![Starnest overview showing the Nest account, local bridge, Apple Home pairing and three Nest accessories](docs/assets/dashboard.png)
+
+## Coming from Starling Home Hub?
+
+[Starling Home Hub](https://support.starlinghome.io/hc/en-us/articles/4414981280407-How-do-I-set-up-Starling-Home-Hub) is a dedicated device that connects to your router over Ethernet. With Starnest, you install and maintain the bridge on [hardware you control](#hardware-and-operating-system), such as a Raspberry Pi. You can inspect or modify the [MIT-licensed code](LICENSE) and use the [local web dashboard](#use-the-dashboard-on-your-phone) to check bridge status, manage sign-in and pair with Apple Home.
+
+Starnest is independent of Starling. Device and feature support differ, so [check your models](#supported-devices) before switching. New installations use [Google Device Access](#google-account-connection) and require Google authorization and an internet connection to Google’s cloud services.
 
 ## Install on a fresh Pi
 
