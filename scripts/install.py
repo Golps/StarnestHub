@@ -16,9 +16,9 @@ import time
 
 
 VERSION = "1.1.0"
-DIGEST = "12380b3423c3a347a83b6000b8e5e931c2712d4d82ec9b6850d859759e4de677"
+DIGEST = "4196a58ed0e24f047aff9163c14371c78240afc97ebdabf68ebbf3e0c2b0396f"
 # Immutable GitHub snapshot of the distribution, independent of the latest release alias.
-DOWNLOAD = "https://raw.githubusercontent.com/Golps/StarnestHub/59b5a5763175c6f5f1e25bd3f63ab1f0442d028c/release"
+DOWNLOAD = "https://raw.githubusercontent.com/Golps/StarnestHub/9371a0cf5778804991edaeb8eed24594b0f4bc74/release"
 APP = Path("/opt/starnest")
 CONFIG = Path("/etc/starnest")
 STATE = Path("/var/lib/starnest-installer")
