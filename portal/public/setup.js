@@ -34,7 +34,7 @@ export function createGoogleSetup({request, refresh, notice, close, onRestart}) 
   const feedback = $('sdmFeedback');
   const steps = ['sdmRegistration','sdmCloud','sdmClient','sdmProject','sdmEvents',
     'sdmDetails','sdmAuthorize','sdmComplete'];
-  const editable = ['sdmStart','sdmSave','sdmAgain','sdmGuide','sdmImport','sdmRestart','closeGoogle'];
+  const editable = ['sdmReconnect','sdmChange','sdmStart','sdmSave','sdmAgain','sdmGuide','sdmImport','sdmRestart','closeGoogle'];
   let step = 0, provider, epoch = 0, busy = false;
 
   function setBusy(active) {
@@ -52,6 +52,8 @@ export function createGoogleSetup({request, refresh, notice, close, onRestart}) 
   function reset() {
     epoch++;
     setBusy(false);
+    $('renewForm').reset();
+    $('renewState').textContent = '';
     details.reset();
     finish.reset();
     consent.removeAttribute('href');
@@ -76,7 +78,7 @@ export function createGoogleSetup({request, refresh, notice, close, onRestart}) 
       if (id === current) $(id).setAttribute('aria-current','step');
       else $(id).removeAttribute('aria-current');
     }
-    $('setupProgress').hidden = step === 7;
+    $('setupProgress').hidden = step === 7 || provider === 'sdm' && step === 6;
     $('stepCount').textContent = (step + 1) + ' of 7';
     $('setupMeter').value = Math.min(step+1,7);
     $('sdmNavigation').hidden = step >= 5;
@@ -92,7 +94,7 @@ export function createGoogleSetup({request, refresh, notice, close, onRestart}) 
     }
     $(steps[step]).querySelector('h2').focus();
   }
-  function open() {
+  function open(reconnect = false) {
     reset();
     const legacy = provider === 'existing', saved = provider === 'sdm';
     const last = resume();
@@ -102,6 +104,8 @@ export function createGoogleSetup({request, refresh, notice, close, onRestart}) 
     $('sdmManage').hidden = !saved;
     $('setupSequence').hidden = legacy || saved;
     $('sdmSetup').hidden = true;
+    $('renewGoogle').open = legacy && reconnect;
+    if (reconnect && saved && last < 6) return renew();
     if (legacy) remember(0);
     if (!legacy && (!saved || last >= 6)) {
       if (saved && last === 7) $('sdmCount').textContent = 'Google connection saved.';
@@ -115,6 +119,26 @@ export function createGoogleSetup({request, refresh, notice, close, onRestart}) 
     try { await work(() => current === epoch); }
     catch (error) { if (current === epoch) message(error.message || 'Please try again.', true); }
     finally { if (current === epoch) setBusy(false); }
+  }
+  function authorize(result) {
+    const url = new URL(result.url);
+    if (url.origin !== 'https://nestservices.google.com' || url.username || url.password)
+      throw Error('The authorization link could not be verified. Try again.');
+    consent.href = url.href;
+    show(6);
+  }
+  // A saved project needs only Google's approval, not its details again.
+  function renew() {
+    return submit(async active => {
+      try {
+        const result = await request('device-access/start','POST',{saved:true});
+        if (active()) authorize(result);
+      } catch (error) {
+        if (!active()) return;
+        show(5);
+        throw error;
+      }
+    });
   }
   function copy(button, target) {
     $(button).onclick = async () => {
@@ -140,7 +164,8 @@ export function createGoogleSetup({request, refresh, notice, close, onRestart}) 
   };
   $('sdmBack').onclick = () => show(step-1);
   $('sdmNext').onclick = () => show(step+1);
-  $('sdmSkip').onclick = $('sdmReconnect').onclick = () => show(5);
+  $('sdmSkip').onclick = $('sdmChange').onclick = () => show(5);
+  $('sdmReconnect').onclick = renew;
   $('sdmGuide').onclick = () => {
     details.elements.clientSecret.value = '';
     $('sdmImportState').textContent = 'Optional. Your browser reads the file locally.';
@@ -171,18 +196,15 @@ export function createGoogleSetup({request, refresh, notice, close, onRestart}) 
       const input = Object.fromEntries(fields.map(key => [key,details.elements[key].value.trim()]));
       const result = await request('device-access/start','POST',input);
       if (!active()) return;
-      const url = new URL(result.url);
-      if (url.origin !== 'https://nestservices.google.com' || url.username || url.password)
-        throw Error('The authorization link could not be verified. Try again.');
       details.elements.clientSecret.value = '';
       $('sdmImportState').textContent = 'Optional. Your browser reads the file locally.';
-      consent.href = url.href;
-      show(6);
+      authorize(result);
     });
   };
   $('sdmAgain').onclick = () => {
     finish.reset();
     consent.removeAttribute('href');
+    if (provider === 'sdm') return renew();
     show(5);
     message('Enter the client secret again or import your OAuth JSON to start a new attempt.');
   };
@@ -213,6 +235,25 @@ export function createGoogleSetup({request, refresh, notice, close, onRestart}) 
       try { await (onRestart ? onRestart() : refresh()); }
       catch { notice('Restart requested. Refresh the overview to check the bridge.'); }
     });
+  };
+  $('renewForm').onsubmit = async event => {
+    event.preventDefault();
+    if (busy) return;
+    const current = epoch, form = $('renewForm');
+    const session = {issueToken:form.elements.issueToken.value.trim(), cookie:form.elements.cookie.value.trim()};
+    busy = $('renewSave').disabled = true;
+    $('renewState').textContent = 'Saving…';
+    try {
+      await request('google','POST',session);
+      await request('restart','POST',{});
+      if (current !== epoch) return;
+      leave();
+      await onRestart?.();
+    } catch (error) {
+      if (current === epoch) $('renewState').textContent = error.message;
+    } finally {
+      busy = $('renewSave').disabled = false;
+    }
   };
   window.addEventListener('pagehide',reset);
   return {open, reset, sync(value) { provider = value; }};

@@ -390,6 +390,9 @@ export function createVideoSecurity({request,notice,onLock,onUnlock,onContinue})
   ensureUnlocked,markLocked,configureLogin,openSecurity,
   resumeSetup(value){if(!value.locked&&needsKey(value))return openSecurity('setup');},
   syncSession:arm,
+  async extend(){
+   if(state&&!state.locked&&!pending&&!enrollment)arm(await post('extend'));
+  },
   acceptRecovery(value){arm(value);},
   reset(){
    state=undefined;

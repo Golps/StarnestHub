@@ -1,7 +1,7 @@
 // Bound unauthenticated work as well as authenticated playback on small hubs.
 export function requestGuard({now=Date.now,maxPeers=1024,maxActive=48,perPeer=12,burst=90,perMinute=180}={}){
  const peers=new Map();let active=0;
- return (req,res)=>{
+ const guard=(req,res)=>{
   const time=now(),key=req.socket.remoteAddress||'unknown';
   for(const [id,p]of peers)if(!p.active&&time-p.last>60000)peers.delete(id);
   let p=peers.get(key);
@@ -13,6 +13,11 @@ export function requestGuard({now=Date.now,maxPeers=1024,maxActive=48,perPeer=12
   let released=false;const release=()=>{if(released)return;released=true;p.active--;active--;res.off('finish',release);res.off('close',release);};
   res.once('finish',release);res.once('close',release);
  };
+ // A page of clips needs far more requests than the allowance for strangers.
+ // Give the token back once a request proves to be the owner's. The limits on
+ // simultaneous requests still apply.
+ guard.refund=req=>{const p=peers.get(req.socket.remoteAddress||'unknown');if(p)p.tokens=Math.min(burst,p.tokens+1);};
+ return guard;
 }
 export function limitConnections(server,{total=64,perPeer=16}={}){
  const peers=new Map();let count=0;server.maxConnections=total;

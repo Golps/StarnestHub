@@ -34,7 +34,13 @@ export function deviceAccessSetup({api, fetchGoogle = fetch, now = Date.now}) {
   }
   async function start(input, token, previous) {
     await checkExisting(token);
-    const {clientId, clientSecret, projectId, subscriptionId} = input;
+    let project = input;
+    if (input.saved === true) {
+      // Renewing access needs only Google's approval. The saved secret stays on the hub.
+      const configs = await api(configPath, 'GET', undefined, token);
+      project = Array.isArray(configs) && configs.length === 1 ? configs[0] : {};
+    }
+    const {clientId, clientSecret, projectId, subscriptionId} = project;
     if (typeof clientId !== 'string' || !/^[a-zA-Z0-9-]{1,180}\.apps\.googleusercontent\.com$/.test(clientId))
       reject(400, 'Enter the Web application OAuth client ID from Google Cloud.');
     if (typeof clientSecret !== 'string' || !/^[\x21-\x7e]{1,512}$/.test(clientSecret))

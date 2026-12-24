@@ -19,10 +19,12 @@ docs/performance.md
 docs/recording.md
 docs/security.md
 portal/accessories.mjs
+portal/backup.mjs
 portal/bridge-auth.mjs
 portal/device-access.mjs
 portal/device-catalog.json
 portal/devices.mjs
+portal/hub-health.mjs
 portal/media.mjs
 portal/package.json
 portal/pairing.mjs
@@ -38,6 +40,8 @@ portal/public/favicon.ico
 portal/public/favicon.svg
 portal/public/fonts/AlloVariable.woff2
 portal/public/fonts/OFL.txt
+portal/public/hub.css
+portal/public/hub.js
 portal/public/index.html
 portal/public/media.css
 portal/public/owner.css
@@ -54,6 +58,7 @@ portal/public/video-security.js
 portal/recovery.mjs
 portal/request-limits.mjs
 portal/server.mjs
+portal/state-file.mjs
 portal/vendor/qrcode.LICENSE
 portal/vendor/qrcode.cjs
 portal/vendor/webauthn.LICENSE
@@ -84,10 +89,13 @@ scripts/install-portal.sh
 scripts/install-runtime.sh
 scripts/install-streaming-tls.sh
 scripts/install-video-security.sh
+scripts/portal-certificate.sh
 scripts/prepare-plugin-packages.py
 scripts/provision-recordings-vault.sh
 scripts/recordings-vault.sh
 scripts/refresh-bridge-auth.py
+scripts/restore-backup.mjs
+scripts/update.py
 scripts/verify-release.mjs
 security/release-signing.pub
 systemd/starnest-bridge-auth.service
@@ -98,3 +106,5 @@ systemd/starnest-media.service
 systemd/starnest-portal.service
 systemd/starnest-recordings-vault.conf
 systemd/starnest-recordings-vault.service
+systemd/starnest-update.path
+systemd/starnest-update.service

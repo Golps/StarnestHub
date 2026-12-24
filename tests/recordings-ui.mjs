@@ -151,3 +151,38 @@ test('Library groups clips by local day and ignores responses after the owner lo
   assert.equal($('clipGrid').children.length,0);
   assert.equal($('recordingLibrary').hidden,true);
 });
+
+test('The viewer steps through every page, and deleting keeps the loaded list in place',async()=>{
+  const $=fixture();
+  globalThis.confirm=()=>true;
+  $('clipVideo').play=async()=>{};
+  const page=Array.from({length:3},(_,i)=>({id:String(i).padStart(32,'0'),name:'Camera '+i,mode:'events',
+    categories:[],bytes:1024,startedAt:Date.now()-i*1000,endedAt:Date.now()-i*1000+500}));
+  const calls=[];
+  const api=createRecordings({notice:assert.fail,request:async(path,method='GET')=>{
+    calls.push(method+' '+path);
+    if(path==='media/status')return {storage:{clips:3,usedBytes:3072},settings:{recordingEnabled:true},categories:{},cameras:[]};
+    if(method==='DELETE')return {ok:true};
+    return path.includes('cursor=')?{clips:page.slice(2),nextCursor:null}:{clips:page.slice(0,2),nextCursor:page[1].id};
+  }});
+  await api.openLibrary();
+  const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  $('clipGrid').querySelector('.clippreview').onclick();
+  assert.equal($('newerClip').disabled,true);
+  for(const name of ['Camera 1','Camera 2']){
+    $('olderClip').onclick();
+    await settle();
+    assert.equal($('viewerTitle').textContent,name);
+  }
+  assert.equal($('olderClip').disabled,true);
+  await $('viewerDelete').onclick();
+  assert.equal($('clipViewer').open,false);
+  assert.equal($('clipGrid').querySelectorAll('.clipcard').length,2);
+  assert.match($('libraryStorage').textContent,/^2 clips/);
+  assert.equal(calls.filter(call=>call==='GET media/status').length,1);
+  $('clipDay').value='2026-03-08';
+  await $('clipDay').onchange();
+  const day=new URLSearchParams(calls.at(-1).split('?')[1]);
+  assert.equal(Number(day.get('from')),new Date(2026,2,8).getTime());
+  assert.equal(Number(day.get('until')),new Date(2026,2,9).getTime());
+});

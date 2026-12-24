@@ -1,0 +1,26 @@
+/* Updates, backup, certificate trust and connection notices. */
+.hubline,.hubactions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.hubactions{justify-content:flex-start;margin-top:4px;gap:12px 20px}
+.settings-layout #updateState{margin:14px 0 12px}
+#backupForm label{display:block;margin-top:14px}
+#backupForm button{margin-top:18px}
+.settings-layout #backupForm .footnote{margin:6px 0 0}
+.settings-layout #backupState:not(:empty){margin-top:14px;color:var(--ink)}
+.hubsteps code,#certificateNotice code{
+  display:block;margin-top:10px;padding:12px 14px;border-radius:10px;background:var(--bg);
+  font-size:13px;line-height:1.55;overflow-wrap:anywhere;user-select:all
+}
+.hubsteps #hubExpiry{margin:10px 0 14px}
+.hubsteps details{border-top:1px solid var(--line)}
+.hubsteps summary{min-height:44px;padding:13px 0;font-size:15px}
+.hubsteps ol{margin:0 0 16px;padding-inline-start:20px;color:var(--dim);font-size:15px}
+.hubsteps li{margin:10px 0;padding-inline-start:4px}
+.hubsteps li strong{color:var(--ink)}
+#phoneRenewal,#certificateNotice{color:var(--warning);font-size:15px}
+#certificateNotice{margin-top:22px}
+#trustHub{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+#trustHub summary{padding:12px 0}
+#bridgeIssue p{max-width:70ch}
+#bridgeIssue button{flex:none}
+#renewGoogle{margin-top:26px;border-top:1px solid var(--line);padding-top:10px}
+#renewForm{display:grid;gap:16px;margin-top:20px}

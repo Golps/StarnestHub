@@ -2,11 +2,13 @@
 
 Starnest is an **open-source, self-hosted alternative to Starling Home Hub**. It uses Homebridge to bring supported Google Nest devices into Apple Home.
 
-[Install](#install-on-a-fresh-pi) · [Hardware](#hardware-and-operating-system) · [Supported devices](#supported-devices) · [Set up Google](#google-account-connection) · [Update a hub](docs/installation.md#verify-updates)
+[Install](#install-on-a-fresh-pi) · [Hardware](#hardware-and-operating-system) · [Supported devices](#supported-devices) · [Set up Google](#google-account-connection) · [Update a hub](docs/installation.md#update-a-hub)
 
 ![Starnest overview showing the Nest account, local bridge, Apple Home pairing and three Nest accessories](docs/assets/dashboard.png)
 
 ## Coming from Starling Home Hub?
+
+Starling [stopped selling its hub in September 2025](https://www.addtohomekit.com/blog/starling-home-hub/) and supports existing ones for as long as it can. Starnest is a way to keep Nest devices in Apple Home on hardware you can replace yourself.
 
 [Starling Home Hub](https://support.starlinghome.io/hc/en-us/articles/4414981280407-How-do-I-set-up-Starling-Home-Hub) is a dedicated device that connects to your router over Ethernet. With Starnest, you install and maintain the bridge on [hardware you control](#hardware-and-operating-system), such as a Raspberry Pi. You can inspect or modify the [MIT-licensed code](LICENSE) and use the [local web dashboard](#use-the-dashboard-on-your-phone) to check bridge status, manage sign-in and pair with Apple Home.
 
@@ -16,7 +18,7 @@ Starnest is independent of Starling. Device and feature support differ, so [chec
 
 The public installer installs [Starnest 1.0.0](https://github.com/Golps/StarnestHub/releases/tag/1.0.0) with the portal shown here.
 
-Use a spare card with Raspberry Pi OS Lite and enable SSH in Raspberry Pi Imager. Keep your setup computer and Pi on the same home network. For a working Starnest hub, use the [update procedure](docs/installation.md#verify-updates) to preserve your account and Apple Home pairing.
+Use a spare card with Raspberry Pi OS Lite and enable SSH in Raspberry Pi Imager. Keep your setup computer and Pi on the same home network. For a working Starnest hub, use the [update procedure](docs/installation.md#update-a-hub) to preserve your account and Apple Home pairing.
 
 Connect from your setup computer with `ssh -4 YOUR_USER@PI_IPV4`. Run this command in your home directory on the Pi.
 
@@ -56,7 +58,7 @@ New installations use Google Device Access. If your hub already uses Nest Accfac
 
 Start with a supported Nest device that already works in Google Home. One person in the household registers the personal Google account that manages the home. [Google’s registration fee](https://developers.google.com/nest/device-access/get-started) is non-refundable and applies once per registering account. Google Cloud may charge separately for Pub/Sub usage.
 
-The 1.0.0 guide walks you through a Google Cloud project for sign-in and events, then a Device Access project that links your Nest home. Have those details already? Choose **I have my project details**. You can import the web client’s OAuth JSON file locally to fill in the client ID and secret.
+The guide walks you through a Google Cloud project for sign-in and events, then a Device Access project that links your Nest home. Have those details already? Choose **I have my project details**. You can import the web client’s OAuth JSON file locally to fill in the client ID and secret.
 
 ![Google setup in Starnest showing the redirect address to copy into Google Cloud](docs/assets/device-access.png)
 
@@ -70,7 +72,8 @@ Select **Verify and save connection**. Starnest checks device discovery and the 
 
 Open **https://starnest.local** on your home network. Verify the portal certificate on each new device before trusting it.
 
-- **Bridge running** tells you that Homebridge is running. To check a device end to end, open it in Apple Home.
+- **Bridge running** tells you that Homebridge is running. From 1.1.0, the overview also names lost internet, Google outages and expired Google access, and offers the next step. To check a device end to end, open it in Apple Home.
+- **Settings** checks for updates, downloads an encrypted backup and shows how to [trust the hub on an iPhone](docs/installation.md#use-the-portal-on-an-iphone-or-ipad).
 - **Apple Home** provides pairing details for the owner. Keep the setup code private.
 - **Manage sharing at Google** opens your device permissions. After changing the selection, use **Settings → Restart bridge**.
 - If Google rejects an existing Device Access sign-in, use **Settings → Nest connection → Reconnect Google**. To remove your grant, use [Partner Connections](https://nestservices.google.com/partnerconnections).
@@ -109,6 +112,10 @@ Google Device Access supports selected Nest thermostats, doorbells, cameras incl
 
 Existing Accfactory hubs can also expose temperature sensors, Protect alarms, Heat Links, Nest × Yale locks, Home/Away and weather accessories. Support depends on the integration and Google’s services. A model appearing in the [catalog](portal/device-catalog.json) does not guarantee that Google will still connect it.
 
+### Google’s changes on January 25, 2027
+
+Google [retires the Nest app that day](https://developers.google.com/nest/device-access/release-notes) and moves its older cameras to WebRTC streaming. Still images and sound events stop for the migrated cameras. Check that your devices work in the Google Home app before that date. First and second generation Nest Learning Thermostats and Dropcam have already lost support. Hubs that use the Accfactory integration with a legacy Nest account may stop connecting when Google ends that access. Its developer [tracks the change here](https://github.com/n0rt0nthec4t/homebridge-nest-accfactory/issues/358).
+
 ### Device thumbnails
 
 All 28 physical products in the [catalog](portal/device-catalog.json) have a Google product photo. The hub checks each file against its checksum and caches it locally. The browser requests the cutouts from your hub.
@@ -146,7 +153,7 @@ Camera streams still need an internet connection. [Recording and playback](docs/
 
 ## Download and verify
 
-The fresh installer handles verification. For manual installation, download `starnest.tar.gz`, `starnest.sha256` and `starnest.sig` from the same [published release](https://github.com/Golps/StarnestHub/releases/latest). Save the files together under their original names and leave the archive compressed. If you’re updating a hub, use its [installed verifier and trusted key](docs/installation.md#verify-updates).
+The fresh installer handles verification. For manual installation, download `starnest.tar.gz`, `starnest.sha256` and `starnest.sig` from the same [published release](https://github.com/Golps/StarnestHub/releases/latest). Save the files together under their original names and leave the archive compressed. If you’re updating a hub, use its [installed verifier and trusted key](docs/installation.md#update-a-hub).
 
 **Check the archive.** Run the command for your system in the download folder.
 
@@ -183,9 +190,9 @@ Accfactory shares simultaneous snapshot requests and can reuse images for up to 
 
 | Component | Version |
 |---|---|
-| Starnest source | **1.0.0** |
+| Starnest source | **1.1.0** |
 | Public installer | **1.0.0** |
-| Google Nest SDM for Homebridge | 1.1.25-starnest.1 |
+| Google Nest SDM for Homebridge | 1.1.25-starnest.2 |
 | Homebridge’s bundled Node.js | ARMv7 supports 22. ARM64 and amd64 support 22, 24 or 26. |
 | Nest Accfactory | 0.4.4 |
 | FFmpeg for Homebridge | 2.2.2 |
@@ -201,11 +208,7 @@ Use Node.js 22 or newer, Python 3 and OpenSSL. The portal uses Node’s built-in
 npm test
 npm run test:policy
 npm run test:runtime
-python3 tests/fresh-install.py
-python3 tests/platform-compatibility.py
-python3 tests/connectivity.py
-python3 tests/recovery-cli.py
-python3 tests/release-inputs.py
+npm run test:system
 npm run build
 ```
 

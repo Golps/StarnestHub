@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch for an update requested by the Starnest owner
+
+[Path]
+PathExists=/var/lib/starnest-portal/update-requested
+
+[Install]
+WantedBy=multi-user.target

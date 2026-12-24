@@ -16,7 +16,7 @@ Open **https://starnest.local** and trust the hub's existing certificate before 
 
 ## Sessions and fallback
 
-Owner sessions expire after 15 minutes and are locked on portal restart. They use random, server-side session identifiers in secure, HttpOnly, SameSite cookies. Challenges expire after three minutes and are single-use; origin, relying-party identity, signature, counter and user-verification checks are enforced. Security changes require an owner verification from the last five minutes. Disabling a method or removing a key revokes its active sessions.
+Owner sessions expire after 15 minutes without activity, after eight hours at most, and on portal restart. Only use of the page or a playing clip counts as activity. They use random, server-side session identifiers in secure, HttpOnly, SameSite cookies. Challenges expire after three minutes and are single-use; origin, relying-party identity, signature, counter and user-verification checks are enforced. Security changes require an owner verification from the last five minutes. Disabling a method or removing a key revokes its active sessions.
 
 Existing installations can retain an explicit local administrator login as fallback. Enabling password backup requires a successful administrator password check. On older hubs, sign in with the administrator password before removing the last active passkey. New passkey-first setups do not create a usable administrator password; use a second passkey or the trusted local recovery process instead. The dashboard's password-free mode cannot produce an owner session. If password fallback is enabled, its strength depends on the administrator password: a one-character password provides little protection against guessing.
 
@@ -25,6 +25,18 @@ For stronger protection, enroll and test passkeys on the devices you intend to u
 ## Local bridge delegation
 
 Homebridge's own login remains enabled and its administration API stays on loopback. A root-owned timer refreshes a four-minute local service token every two minutes, using the existing Homebridge signing key without copying it into the portal. The token lives in a protected memory-backed runtime directory and is never returned to the browser. The portal uses it only after owner verification. No administrator password is stored for passkey sign-in.
+
+## Updates from the portal
+
+The owner can start an update after a sign-in from the last five minutes. The portal has no rights to install anything. It writes an empty request file, and a root service then runs the [updater](installation.md#update-a-hub). The updater accepts only the latest GitHub release, signed with the key already on the hub, with a higher version than the installed one. A compromised portal could trigger that update, but could not choose or change what is installed.
+
+## Backups
+
+The backup is encrypted on the hub with AES-256-GCM and a key derived from your passphrase with scrypt. The bridge prepares its own part as a temporary file on the hub. The backup holds everything needed to take over the hub, including the Google refresh token, the HomeKit identity and the portal’s private key. Treat the file and its passphrase like the hub itself. Saved sessions and recovery codes are left out.
+
+## Portal certificate
+
+The certificate is its own authority because iPhone and iPad offer full trust only to authorities. It is limited to `starnest.local` and the hub’s address, so a stolen hub key can’t vouch for other sites on devices that trust it. The public certificate can be downloaded before sign-in, because a phone needs it before it can open the portal safely. Always compare its fingerprint with a computer that already trusts the hub or with the installer’s output. Hubs installed with 1.0.0 have an unrestricted certificate until you [renew it](installation.md#renew-the-portal-certificate).
 
 ## Encryption boundaries
 
@@ -36,6 +48,6 @@ External streaming is separately enabled and uses password-protected RTSPS over 
 
 ## Availability and release integrity
 
-The portal permits up to 64 TCP connections overall and 16 per address, with 48 simultaneous requests overall and 12 per address. Each address has a burst allowance of 90 requests replenished at 180 requests per minute. Idle connections time out. Password attempts remain limited to 12 per ten minutes per address; address records and saved sessions are bounded. These limits reduce resource exhaustion but do not prevent a hostile network from denying service.
+The portal permits up to 64 TCP connections overall and 16 per address, with 48 simultaneous requests overall and 12 per address. Each address has a burst allowance of 90 requests replenished at 180 requests per minute. Signed-in owner requests for recordings don’t use up that allowance. Idle connections time out. Password attempts remain limited to 12 per ten minutes per address; address records and saved sessions are bounded. These limits reduce resource exhaustion but do not prevent a hostile network from denying service.
 
-Releases are signed with Ed25519. For an upgrade from 0.7.1 or earlier, independently verify the [new signing identity](installation.md#signing-key-transition-for-072) first. Verify against the public key already trusted on the hub, not a replacement supplied with an untrusted update. First installation of the public key requires a trusted administrator channel. The private signing key stays off the hub and repository. Signatures do not provide automatic updates, version rollback prevention, secure boot, or protection after root compromise.
+Releases are signed with Ed25519. For an upgrade from 0.7.1 or earlier, independently verify the [new signing identity](installation.md#signing-key-transition-for-072) first. Verify against the public key already trusted on the hub, not a replacement supplied with an untrusted update. First installation of the public key requires a trusted administrator channel. The private signing key stays off the hub and repository. The updater refuses older versions. Signatures do not provide automatic updates, secure boot, or protection after root compromise.

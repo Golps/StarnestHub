@@ -2,7 +2,7 @@ import {categoryIcon,categoryStyle,makeActivityPicker} from './picker.js';
 
 export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
  const $=id=>document.getElementById(id);
- let browsingOlder=false,snapshot,draft,clips=[],cursor=null,loading=false,librarySignature='',generation=0,clipRequest=0;
+ let viewing,browsingOlder=false,snapshot,draft,clips=[],cursor=null,loading=false,librarySignature='',generation=0,clipRequest=0;
  let dirty=false,saving=false,baseline,returnTo='settings',editingCamera,editTicket=0;
  const editor=$('cameraMediaEditor');
  const activityPicker=makeActivityPicker($('clipCategory'));
@@ -51,7 +51,10 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
  document.addEventListener('visibilitychange',updatePreviews);reducedMotion.addEventListener('change',updatePreviews);
  const common=['person','vehicle','animal','package-delivered','package-retrieved','doorbell','motion'];
  const bytes=value=>value>=1e9?(value/1e9).toFixed(1)+' GB':value>=1e6?(value/1e6).toFixed(1)+' MB':Math.round(value/1024)+' KB';
- const date=value=>new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
+ const date=value=>new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'medium'}).format(new Date(value));
+ // Local calendar days, which are 23 or 25 hours long when the clocks change.
+ const midnight=(value,offset=0)=>{const day=new Date(value);return new Date(day.getFullYear(),day.getMonth(),day.getDate()+offset).getTime();};
+ const dayInput=value=>{const day=new Date(value),two=n=>String(n).padStart(2,'0');return day.getFullYear()+'-'+two(day.getMonth()+1)+'-'+two(day.getDate());};
 
  function hideOthers(section){
    if(section!=='recordingLibrary'){clearPreviews();librarySignature='';}
@@ -493,6 +496,9 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
    $('libraryStatus').textContent=text;
    $('libraryStatus').classList.toggle('warning',warning);
  }
+ function showStorage(){
+   $('libraryStorage').textContent=clipCount(snapshot.storage.clips)+' · '+bytes(snapshot.storage.usedBytes)+' used';
+ }
  async function openLibrary(){
    if(!leave({pending:true}))return;
    const epoch=generation;
@@ -510,7 +516,8 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
    for(const[key,name]of Object.entries(snapshot.categories))category.append(new Option(name,key));
    for(const option of category.options)option.selected=selectedCategories.includes(option.value);
    activityPicker.sync();
-   $('libraryStorage').textContent=clipCount(snapshot.storage.clips)+' · '+bytes(snapshot.storage.usedBytes)+' used';
+   showStorage();
+   $('clipDay').max=dayInput(Date.now());
    await loadClips(false);
  }
  async function loadClips(more=false){
@@ -523,6 +530,11 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
      const query=new URLSearchParams();
      if($('clipCamera').value)query.set('camera',$('clipCamera').value);
      for(const option of $('clipCategory').selectedOptions)if(option.value)query.append('category',option.value);
+     if($('clipDay').value){
+       const chosenDay=new Date($('clipDay').value+'T00:00');
+       query.set('from',midnight(chosenDay));
+       query.set('until',midnight(chosenDay,1));
+     }
      if(more&&cursor)query.set('cursor',cursor);
      const result=await request('media/clips?'+query);
      if(epoch!==generation||ticket!==clipRequest)return;
@@ -545,7 +557,7 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
    }finally{if(ticket===clipRequest){loading=false;button.disabled=false;}}
  }
  function clearFilters(){
-   $('clipCamera').value='';
+   $('clipCamera').value=$('clipDay').value='';
    for(const option of $('clipCategory').options)option.selected=false;
    activityPicker.sync();
    $('clipCamera').focus();
@@ -554,18 +566,18 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
  function emptyState(){
    $('clipEmpty').hidden=clips.length>0;
    if(clips.length)return;
-   const filtered=$('clipCamera').value||[...$('clipCategory').selectedOptions].some(o=>o.value);
+   const filtered=$('clipCamera').value||$('clipDay').value||[...$('clipCategory').selectedOptions].some(o=>o.value);
    const enabled=snapshot.settings.recordingEnabled;
    const ready=enabled&&snapshot.settings.cameras?.some(row=>row.record);
    $('clipEmptyTitle').textContent=filtered?'No matching clips':!enabled?'Local recording is off':ready?'No recordings yet':'Choose cameras to record';
-   $('clipEmptyHint').textContent=filtered?'Try another camera or activity.':ready?'Clips appear here when your cameras save video.':enabled?'Choose a camera and its recording mode in Recording settings.':'Turn on local recording and choose which cameras save video on your hub.';
+   $('clipEmptyHint').textContent=filtered?'Try another day, camera or activity.':ready?'Clips appear here when your cameras save video.':enabled?'Choose a camera and its recording mode in Recording settings.':'Turn on local recording and choose which cameras save video on your hub.';
    const action=$('clipEmptyAction');
    action.hidden=!filtered&&ready;
    action.textContent=filtered?'Clear filters':'Open recording settings';
    action.onclick=filtered?clearFilters:$('openRecordingSettings').onclick;
  }
  function renderClips(){
-   const signature=JSON.stringify({clips,camera:$('clipCamera').value,category:[...$('clipCategory').selectedOptions].map(o=>o.value),enabled:snapshot.settings.recordingEnabled});
+   const signature=JSON.stringify({clips,today:midnight(Date.now()),camera:$('clipCamera').value,day:$('clipDay').value,category:[...$('clipCategory').selectedOptions].map(o=>o.value),enabled:snapshot.settings.recordingEnabled});
    if(librarySignature===signature)return;
    librarySignature=signature;
    clearPreviews();
@@ -574,6 +586,7 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
    emptyState();
    let previousDay;
    const dayFormat=new Intl.DateTimeFormat(undefined,{dateStyle:'long'});
+   const near={[midnight(Date.now())]:'Today, ',[midnight(Date.now(),-1)]:'Yesterday, '};
    const timeFormat=new Intl.DateTimeFormat(undefined,{timeStyle:'medium'});
    for(const clip of clips){
      const entry=document.createElement('article');
@@ -581,7 +594,7 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
      if(day!==previousDay){
        const heading=document.createElement('h2');
        heading.className='clipday';
-       heading.textContent=day;
+       heading.textContent=(near[midnight(clip.startedAt)]||'')+day;
        entry.append(heading);
        previousDay=day;
      }
@@ -656,18 +669,7 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
      remove.type='button';
      remove.className='subtle';
      remove.textContent='Delete';
-     remove.onclick=async()=>{
-       if(!confirm('Delete this recording permanently?'))return;
-       const epoch=generation;
-       remove.disabled=true;
-       try{
-         await request('media/clips/'+clip.id,'DELETE');
-         if(epoch===generation)await openLibrary();
-       }catch(e){
-         if(epoch===generation)notice(e.message);
-         remove.disabled=false;
-       }
-     };
+     remove.onclick=()=>deleteClip(clip,remove);
      actions.append(download,remove);
      detail.append(title,time,tags,meta,actions);
      card.append(play,detail);
@@ -675,17 +677,48 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
      target.append(entry);
      }
  }
+ async function deleteClip(clip,button,done){
+   if(!confirm('Delete this recording permanently?'))return;
+   const epoch=generation;
+   button.disabled=true;
+   try{
+     await request('media/clips/'+clip.id,'DELETE');
+     if(epoch!==generation)return;
+     done?.();
+     // Stay at the same place in a long list.
+     clips=clips.filter(row=>row.id!==clip.id);
+     snapshot.storage.clips--;
+     snapshot.storage.usedBytes-=clip.storageBytes||clip.bytes;
+     showStorage();
+     renderClips();
+   }catch(e){if(epoch===generation)notice(e.message);}
+   finally{button.disabled=false;}
+ }
+ // Clips are listed newest first.
+ async function step(offset){
+   let index=clips.findIndex(row=>row.id===viewing)+offset;
+   if(index===clips.length&&cursor)await loadClips(true);
+   index=clips.findIndex(row=>row.id===viewing)+offset;
+   if($('clipViewer').open&&viewing&&clips[index])openClip(clips[index]);
+ }
  function openClip(clip){
+   viewing=clip.id;
+   const index=clips.indexOf(clip);
+   $('newerClip').disabled=index<=0;
+   $('olderClip').disabled=index===clips.length-1&&!cursor;
+   $('viewerDelete').onclick=()=>deleteClip(clip,$('viewerDelete'),()=>$('clipViewer').close());
+   $('clipVideoError').textContent='';
    $('viewerTitle').textContent=clip.name;
    $('viewerTime').textContent=date(clip.startedAt);
    const video=$('clipVideo');
    video.src='/api/media/clips/'+clip.id+'/video';
    $('viewerDownload').href='/api/media/clips/'+clip.id+'/video?download=1';
-   $('clipViewer').showModal();
+   if(!$('clipViewer').open)$('clipViewer').showModal();
    updatePreviews();
    void video.play().catch(()=>{});
  }
  function closeVideo(){
+   viewing=undefined;
    $('clipVideoError').textContent='';
    $('viewerDownload').removeAttribute('href');
    const video=$('clipVideo');
@@ -700,7 +733,9 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
  };
  $('recordingsButton').onclick=$('refreshClips').onclick=()=>openLibrary().catch(e=>notice(e.message));
  $('closeRecordingLibrary').onclick=()=>{if(leave())showDashboard();};
- for(const id of ['clipCamera','clipCategory'])$(id).onchange=()=>loadClips(false);
+ $('olderClip').onclick=()=>void step(1);
+ $('newerClip').onclick=()=>void step(-1);
+ for(const id of ['clipDay','clipCamera','clipCategory'])$(id).onchange=()=>loadClips(false);
  $('loadMoreClips').onclick=()=>loadClips(true);
  setInterval(()=>{
    if(!loading&&!browsingOlder&&!$('recordingLibrary').hidden&&!$('clipViewer').open&&!document.hidden)void loadClips(false);
@@ -715,6 +750,7 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
    clips=[];
    cursor=null;
    closeVideo();
+   $('clipDay').value='';
    for(const id of ['recordingCameras','rtspCameras','clipGrid','clipCamera','clipCategory','cameraEditorContent'])$(id).replaceChildren();
    activityPicker.sync();
    $('editorCameraImage').removeAttribute('src');

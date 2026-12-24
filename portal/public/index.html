@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/owner.css">
 <link rel="stylesheet" href="/setup.css">
 <link rel="stylesheet" href="/media.css">
+<link rel="stylesheet" href="/hub.css">
 <link rel="stylesheet" href="/photo-selection.css">
 </head>
 <body class="checking-access">
@@ -61,6 +62,15 @@
     </form>
     <p id="recoverState" class="owner-feedback" role="status"></p>
   </details>
+  <details id="trustHub" class="hubsteps">
+    <summary>Trust this hub on iPhone or iPad</summary>
+    <p>Do this once to use passkeys without a browser warning.</p>
+    <ol>
+          <li>On the phone, open this page in Safari and <a href="/starnest-local.crt">download the certificate</a>. Choose <strong>Allow</strong>.</li>
+          <li>Open <strong>Settings → Profile Downloaded</strong>. Tap <strong>More Details</strong> and compare the SHA-256 fingerprint with the one in the portal’s Settings on a computer you already trust, or in the installer’s output. If it matches, tap <strong>Install</strong>.</li>
+          <li>Open <strong>Settings → General → About → Certificate Trust Settings</strong> and turn on <strong>Starnest local portal</strong>.</li>
+        </ol>
+  </details>
 </section>
 <section id="dashboard" aria-labelledby="bridgeState" hidden>
   <div class="overview-head">
@@ -77,7 +87,9 @@
   <div id="bridgeIssue" hidden>
     <p id="issueText"></p>
     <button id="retryBridge" class="secondary">Restart bridge</button>
+    <button id="fixConnection" hidden>Reconnect Google</button>
   </div>
+  <p id="certificateNotice" hidden></p>
   <div id="connections" class="card" role="group" aria-label="Connections">
     <button id="accountButton" class="endpoint">
       <span class="tile"><svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18a4 4 0 1 1 0-8 6.5 6.5 0 0 1 13 1A3.5 3.5 0 0 1 18 18z"/></svg></span>
@@ -133,6 +145,45 @@
       <p class="footnote">A restart briefly interrupts Apple Home access. Your account and pairing stay in place.</p>
       <button id="restart" class="secondary">Restart bridge</button>
     </div>
+    <div class="card">
+      <h2>Updates &amp; backup</h2>
+      <div class="hubline"><span id="hubVersion">Starnest</span><button id="checkUpdates" class="secondary">Check for updates</button></div>
+      <p id="updateState" class="footnote" role="status" hidden></p>
+      <div class="hubactions"><button id="installUpdate" hidden>Install update</button><a id="releaseNotes" target="_blank" rel="noreferrer" hidden>What’s new ↗</a></div>
+      <h3>Back up this hub</h3>
+      <p class="footnote">Saves your Google connection, Apple Home pairing, passkeys and certificate in one encrypted file, so a replacement hub can take over. Recordings aren’t included.</p>
+      <form id="backupForm" autocomplete="off">
+        <label>Backup passphrase<input name="passphrase" type="password" required minlength="12" maxlength="256" autocomplete="new-password" aria-describedby="backupHint"></label>
+        <p id="backupHint" class="footnote">At least 12 characters.</p>
+        <label>Repeat passphrase<input name="again" type="password" required maxlength="256" autocomplete="new-password"></label>
+        <button id="saveBackup" class="secondary">Download backup</button>
+        <p id="backupState" class="footnote" role="status"></p>
+      </form>
+    </div>
+    <div class="card hubsteps">
+      <h2>Trust on your devices</h2>
+      <p class="footnote">Trust this hub’s certificate once on each device to open the portal without a warning and use passkeys.</p>
+      <p id="phoneRenewal" hidden>iPhone and iPad don’t accept this older certificate. Renew it from the hub’s terminal first.<code>sudo bash /opt/starnest/scripts/portal-certificate.sh --renew</code></p>
+      <h3>Fingerprint</h3>
+      <code id="hubFingerprint"></code>
+      <p id="hubExpiry" class="footnote"></p>
+      <details>
+        <summary>iPhone or iPad</summary>
+        <ol>
+          <li>On the phone, open this page in Safari and <a href="/starnest-local.crt">download the certificate</a>. Choose <strong>Allow</strong>.</li>
+          <li>Open <strong>Settings → Profile Downloaded</strong>. Tap <strong>More Details</strong> and compare the SHA-256 fingerprint with the one above. If it matches, tap <strong>Install</strong>.</li>
+          <li>Open <strong>Settings → General → About → Certificate Trust Settings</strong> and turn on <strong>Starnest local portal</strong>.</li>
+        </ol>
+      </details>
+      <details>
+        <summary>Mac</summary>
+        <ol>
+          <li><a href="/starnest-local.crt">Download the certificate</a> and open it to add it to your login keychain.</li>
+          <li>In Keychain Access, open <strong>Starnest local portal</strong> and compare the SHA-256 fingerprint.</li>
+          <li>Under <strong>Trust</strong>, set <strong>Secure Sockets Layer (SSL)</strong> to <strong>Always Trust</strong>.</li>
+        </ol>
+      </details>
+    </div>
   </div>
 </section>
 <section id="google" aria-labelledby="googleTitle" hidden>
@@ -153,12 +204,28 @@
         <h2>Your Nest connection</h2>
         <p>This hub already connects to Nest. Choose what to share with Apple Home in Accessories.</p>
         <button type="button" id="sdmOverview">Go to overview</button>
+        <details id="renewGoogle">
+          <summary>Reconnect your Google account</summary>
+          <p>Use this if Google signed the hub out. You need Safari on a Mac with <strong>Settings → Advanced → Show features for web developers</strong> turned on.</p>
+          <ol>
+            <li>In a private Safari window, choose <strong>Develop → Show Web Inspector → Network</strong> and turn on <strong>Preserve Log</strong>.</li>
+            <li>Go to <a href="https://home.nest.com" target="_blank" rel="noreferrer">home.nest.com ↗</a> and choose <strong>Sign in with Google</strong>.</li>
+            <li>Filter the requests by <code>issueToken</code> and select <strong>iframerpc</strong>. Copy its full URL and its request cookie.</li>
+          </ol>
+          <p>Close the window without signing out. Signing out ends the hub’s access too.</p>
+          <form id="renewForm" method="post" autocomplete="off">
+            <label>Request URL<input name="issueToken" type="password" required spellcheck="false" autocomplete="off" placeholder="https://accounts.google.com/…"></label>
+            <label>Request cookie<input name="cookie" type="password" required spellcheck="false" autocomplete="off" placeholder="Includes SIDCC="></label>
+            <button type="submit" id="renewSave">Save and restart bridge</button>
+          </form>
+          <p id="renewState" role="status"></p>
+        </details>
       </section>
       <section id="sdmManage" hidden>
         <h2>Google Device Access</h2>
-        <p>Choose which devices Google shares with this hub. To renew access, reconnect with your existing project details.</p>
+        <p>Choose which devices Google shares with this hub. Reconnect to renew access. Your project details stay saved.</p>
         <a id="sdmPermissions" href="https://nestservices.google.com/partnerconnections" target="_blank" rel="noreferrer">Manage shared devices at Google ↗</a>
-        <div class="setup-actions"><button class="secondary" type="button" id="sdmReconnect">Reconnect Google</button></div>
+        <div class="setup-actions"><button type="button" id="sdmReconnect">Reconnect Google</button><button class="subtle" type="button" id="sdmChange">Use a different project</button></div>
       </section>
       <div id="sdmSetup">
         <div id="setupProgress">
@@ -339,6 +406,7 @@
     <button id="openRecordingSettings" type="button" class="secondary">Recording settings</button>
   </div>
   <div class="clipfilters">
+    <div><label for="clipDay">Day</label><input id="clipDay" type="date"></div>
     <div><label for="clipCamera">Camera</label><select id="clipCamera"><option value="">All cameras</option></select></div>
     <div><label id="clipActivityLabel" for="clipCategory">Activity</label><select id="clipCategory" multiple><option value="">All activity</option></select></div>
     <button id="refreshClips" type="button" class="subtle">Refresh</button>
@@ -359,7 +427,12 @@
   </div>
   <video id="clipVideo" controls playsinline preload="metadata"></video>
   <p id="clipVideoError" role="status"></p>
-  <a id="viewerDownload" class="linkbutton secondary" download>Download clip</a>
+  <div class="vieweractions">
+    <button id="olderClip" type="button" class="secondary">← Older</button>
+    <button id="newerClip" type="button" class="secondary">Newer →</button>
+    <a id="viewerDownload" class="linkbutton secondary" download>Download</a>
+    <button id="viewerDelete" type="button" class="subtle">Delete</button>
+  </div>
 </dialog>
 <dialog id="videoUnlock" aria-labelledby="unlockTitle" aria-describedby="unlockIntro">
   <div class="owner-heading">
@@ -410,6 +483,6 @@
 <dialog id="photoSelection" aria-labelledby="photoTitle" aria-describedby="photoHint"></dialog>
 <div id="notice" role="status" aria-live="polite" hidden></div>
 </main>
-<footer class="shell"><span>Starnest 1.0.0</span><span id="providerLabel">Local administration</span></footer>
+<footer class="shell"><span id="footerVersion">Starnest</span><span id="providerLabel">Local administration</span></footer>
 <script type="module" src="/app.js"></script>
 </body></html>

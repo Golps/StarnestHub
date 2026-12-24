@@ -48,5 +48,17 @@ try{
  await assert.rejects(first.route(freshReq,freshRes,'/api/video-security/password-fallback',{enabled:true}),e=>e.status===400);
  await assert.rejects(first.route(freshReq,freshRes,'/api/video-security/remove',{id:first.status(freshReq).credentials[0].id}),e=>e.status===400);
  assert.equal(first.status(freshReq).providers.icloud,true);
+ // Activity keeps an owner signed in, but never past eight hours and never for security changes.
+ const active=makeReq(),activeRes=makeRes();pending=await first.route(active,activeRes,'/api/video-security/authenticate/options',{provider:'icloud'});
+ await first.route(active,activeRes,'/api/video-security/authenticate/verify',{challengeId:pending.challengeId,response:authentication(pending.options.challenge,2)});
+ const signedIn=clock;let extended;
+ await assert.rejects(first.route(makeReq(),makeRes(),'/api/video-security/extend',{}),e=>e.status===423);
+ for(let n=0;n<47;n++){clock+=10*60*1000;extended=await first.route(active,activeRes,'/api/video-security/extend',{});assert.equal(extended.locked,false);}
+ assert.equal(extended.expiresAt,signedIn+8*60*60*1000);
+ await assert.rejects(first.route(active,activeRes,'/api/video-security/register/options',{provider:'icloud'}),e=>e.status===423);
+ clock=signedIn+8*60*60*1000;await assert.rejects(first.route(active,activeRes,'/api/video-security/extend',{}),e=>e.status===423);
+ const unfinishedRoot=join(root,'unfinished');await import('node:fs/promises').then(fs=>fs.mkdir(unfinishedRoot));
+ const unfinished=await createVideoSecurity({stateDir:unfinishedRoot,api,now:()=>clock}),setupReq=makeReq();await unfinished.startPasskeySetup(setupReq,makeRes());
+ const until=unfinished.status(setupReq).expiresAt;clock+=60000;assert.equal((await unfinished.route(setupReq,makeRes(),'/api/video-security/extend',{})).expiresAt,until);
  console.log('Recording lock: defaults, administrator verification, required user verification, valid passkeys, origin checks, replay/counter rejection, revocation, freshness, expiry and restart locking passed.');
 }finally{await rm(root,{recursive:true,force:true});}

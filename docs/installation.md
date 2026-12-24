@@ -2,7 +2,7 @@
 
 ## Before installing
 
-This walkthrough uses a new Raspberry Pi, a setup computer with a terminal, and an iPhone or iPad for Apple Home. You need internet access, a supported Nest device already working in Google Home, and the personal Google account that manages that home. Connect all three local devices to the same home LAN. Use an Apple Home owner account or a resident account with permission to add accessories. Existing Starnest owners should follow [Verify updates](#verify-updates).
+This walkthrough uses a new Raspberry Pi, a setup computer with a terminal, and an iPhone or iPad for Apple Home. You need internet access, a supported Nest device already working in Google Home, and the personal Google account that manages that home. Connect all three local devices to the same home LAN. Use an Apple Home owner account or a resident account with permission to add accessories. Existing Starnest owners should follow [Update a hub](#update-a-hub).
 
 [Install on the Pi](#install-the-current-bundle) · [Trust the portal and enroll a passkey](#first-connection) · [Connect Google](#connect-google-device-access) · [Pair in Apple Home](#pair-and-select-devices)
 
@@ -28,7 +28,7 @@ Installation requires internet access, Python 3, curl, OpenSSL 3 and sudo privil
 
 Over direct IPv4 SSH, the installer uses the setup computer’s address for first enrollment. From a keyboard attached to the Pi it asks for the IPv4 address of the computer that will open the portal. Find that address in the computer’s network settings or the router’s device list. If you’ll open the browser on the Pi itself, enter the Pi’s LAN IPv4 address.
 
-Expect a sudo prompt if required, a verified-bundle message, then the portal address and certificate fingerprint. Keep that terminal output visible and continue to [First connection](#first-connection). The first install can take several minutes. If a step fails, resolve the reported error and rerun the same command from the same setup computer. Existing Homebridge or Starnest systems use the [update guide](#verify-updates).
+Expect a sudo prompt if required, a verified-bundle message, then the portal address and certificate fingerprint. Keep that terminal output visible and continue to [First connection](#first-connection). The first install can take several minutes. If a step fails, resolve the reported error and rerun the same command from the same setup computer. Existing Homebridge or Starnest systems use the [update guide](#update-a-hub).
 
 ### Manual installation
 
@@ -114,6 +114,16 @@ Trust the matching certificate for HTTPS in the browser you will use. On macOS w
 2. Select **Set up with a passkey**. Choose **iCloud Keychain**, **Google Password Manager** or **Hardware security key**. Select **Create passkey** and complete the browser prompt. Finish setup within five minutes. Your browser or device decides where the credential is stored.
 3. Confirm your credential appears, then choose **Continue**. Test **Sign in with passkey** in another browser session before closing the setup session. Keep your Pi’s SSH login available for [owner recovery](security.md#sessions-and-fallback).
 
+### Use the portal on an iPhone or iPad
+
+From Starnest 1.1.0, the sign-in page and **Settings → Trust on your devices** have these steps and the certificate. A hub that started on 1.0.0 needs a [renewed certificate](#renew-the-portal-certificate) first.
+
+1. Open **https://starnest.local** in Safari on the phone and download the certificate from the sign-in page.
+2. Open **Settings → Profile Downloaded → More Details** and compare the SHA-256 fingerprint with the one in the portal’s Settings on your setup computer. If it matches, tap **Install**.
+3. Open **Settings → General → About → Certificate Trust Settings** and turn on **Starnest local portal**. [Apple’s instructions](https://support.apple.com/102390)
+
+The certificate can vouch only for this hub’s name and address. It can’t be used to impersonate other sites.
+
 ## Connect Google Device Access
 
 If the Google guide isn’t open, select **Connect account** on the overview. Use one personal Google account throughout and leave the portal open. The guide remembers the step in this tab. If you reload, enter your project details again when prompted. Google Cloud handles sign-in and events. A separate Device Access project ties those credentials to the Nest devices you choose.
@@ -173,7 +183,7 @@ In Starnest, fill in these four values. **Import OAuth JSON** reads the web clie
 | The subscription cannot be read | Use the full pull subscription name and check the granting account’s Pub/Sub permissions. |
 | Live video works but rings or motion are missing | Check that the topic in Device Access matches the subscription’s topic and that Google has the publisher grant. |
 
-Renew expired authorization through **Settings → Nest connection → Reconnect Google**. Change sharing or revoke access in [Google Partner Connections](https://nestservices.google.com/partnerconnections). After changing device selection, use **Settings → Restart bridge**.
+When Google ends the hub’s access, the overview shows **Google sign-in needed**. Select **Reconnect Google** there or in **Settings → Nest connection**. Your project details stay saved, so you only approve access again and paste the new return address. If this happens every seven days, your Cloud project is still in Testing. Change sharing or revoke access in [Google Partner Connections](https://nestservices.google.com/partnerconnections). After changing device selection, use **Settings → Restart bridge**.
 
 Device Access uses its own Homebridge platform. The local recorder, RTSP feeds and per-accessory switches are available only for existing Accfactory connections. HomeKit Secure Video depends on the camera, event delivery, Apple Home settings and hub capacity.
 
@@ -242,27 +252,73 @@ npm run build
 
 The build writes one current bundle, SHA-256 checksum, and manifest under `release/`. Rebuilding identical inputs produces identical archive bytes. The source-hash-checked camera policy must be reviewed before upgrading its pinned plugin version.
 
-## Verify updates
+<a id="verify-updates"></a>
 
-Starnest 1.0.0 uses the same signing key as 0.7.2. If your hub still trusts the 0.7.1 or earlier key, follow the [one-time verification steps](#signing-key-transition-for-072) before upgrading. Otherwise use the installed key as described below.
+## Update a hub
 
-Keep the previously trusted public key at `/etc/starnest/release-signing.pub`, root-owned and mode 0644. Never replace it automatically from a downloaded bundle. Check the release and signature before extracting an update.
+From Starnest 1.1.0, open **Settings → Updates & backup → Check for updates**, then **Install update**. Apple Home and the portal are unavailable for a few minutes. Sign in again when the portal returns. The hub asks GitHub for the latest release only when you select the button.
+
+The portal can’t install anything itself. It leaves a request, and a system service downloads the latest release, checks its signature against the key already on the hub, refuses anything that isn’t newer, and then installs it. If a step fails or the hub loses power, the previous version comes back with its plugins and settings. Homebridge itself comes from its own package repository and stays at the version that was installed.
+
+You can do the same over SSH.
 
 ```sh
-sha256sum -c starnest.sha256 &&
-  /opt/homebridge/bin/node /opt/starnest/scripts/verify-release.mjs starnest.tar.gz starnest.sig
+sudo python3 -I /opt/starnest/scripts/update.py --check
+sudo python3 -I /opt/starnest/scripts/update.py
 ```
 
-Stop if either check fails. A signature does not prevent deliberate installation of an older release. Updates are manual.
+The version you replaced stays in `/var/lib/starnest-maintenance/before-update-…` until the next update.
 
-1. Make a private, recoverable backup of the application and [state directories](#runtime-paths), including pairing data and vault recovery material.
-2. Extract the verified archive into a clean staging directory. During a maintenance window, stop any local recorder and replace only the application tree in `/opt/starnest`.
-3. Rerun the runtime, portal and video-security installers. If the media service is installed, rerun its installer and restart `starnest-media`. Preserve the vault, its independent recovery material and the streaming identity in `/etc/starnest-media`. Never reprovision an existing vault.
-4. Check service health, portal sign-in and one real accessory before retiring the previous application tree. If an update fails, restore the previous application and its matching configuration from the backup.
+### Update from 1.0.0
+
+Starnest 1.0.0 has no updater. Run this on the hub once a newer release is published. It checks the release with the verifier and key the hub already has, takes the updater from that verified release, and runs it.
+
+```sh
+(
+  set -eu
+  cd "$(mktemp -d)"
+  for name in starnest.tar.gz starnest.sha256 starnest.sig; do
+    curl -fsSLO "https://github.com/Golps/StarnestHub/releases/latest/download/$name"
+  done
+  /opt/homebridge/bin/node /opt/starnest/scripts/verify-release.mjs starnest.tar.gz starnest.sig
+  tar -xzf starnest.tar.gz scripts/update.py
+  sudo python3 -I scripts/update.py --from .
+)
+```
+
+If your hub still trusts the 0.7.1 or earlier key, follow the [one-time verification steps](#signing-key-transition-for-072) first. Keep the trusted public key at `/etc/starnest/release-signing.pub`, owned by root with mode 0644. Never replace it from a downloaded bundle.
 
 For local builds, `npm run build` produces an unsigned archive. Signing requires a separately protected Ed25519 private key via `STARNEST_RELEASE_SIGNING_KEY` and `npm run sign`.
 
 Media installations moving from a release before 0.5.6 must run `bash /opt/starnest/scripts/install-streaming-tls.sh` as root and restart `starnest-media`. The script creates a separate streaming certificate without changing portal trust. External recorders must use the RTSPS address and trust that certificate. It is valid for ten years. Plan ahead to update recorder trust when renewing it. Your camera selections, recording settings and HomeKit pairing can stay in place.
+
+## Back up and move to a new hub
+
+From Starnest 1.1.0, open **Settings → Updates & backup**, enter a passphrase of at least 12 characters, and select **Download backup**. The encrypted file holds your Google connection, Apple Home pairing, passkeys, device choices and the portal certificate. Store the passphrase somewhere safe. Without it, nobody can open the file. Recordings, recorder settings, the recordings vault and signed-in browsers are not included.
+
+To replace a failed card or move to other hardware:
+
+1. **Turn off the old hub.** Two hubs with the same Apple Home identity interfere with each other.
+2. [Install Starnest](#install-the-current-bundle) on the new hub. You can skip the portal setup. The restore command needs Starnest 1.1.0 or later.
+3. Copy the backup to the hub and run the restore command there.
+
+```sh
+scp starnest-YYYY-MM-DD.backup YOUR_USER@PI_IPV4:
+ssh -4 YOUR_USER@PI_IPV4
+sudo /opt/homebridge/bin/node /opt/starnest/scripts/restore-backup.mjs starnest-YYYY-MM-DD.backup
+```
+
+The new hub takes over the old one’s name, certificate and pairing, so your passkeys, trusted devices, rooms and automations keep working. The files it replaced stay in `/var/lib/starnest-maintenance/before-restore-…`.
+
+## Renew the portal certificate
+
+New hubs create a certificate that is valid for 820 days. Hubs installed with 1.0.0 have one for 365 days that iPhone and iPad don’t accept. The overview warns you a month before it expires. Renewing means trusting the new certificate on every device again, so Starnest never does it by itself.
+
+```sh
+sudo bash /opt/starnest/scripts/portal-certificate.sh --renew
+```
+
+The command prints the new fingerprint. If the hub’s address changed, it also adds the current one. Passkeys keep working after you trust the new certificate.
 
 ### Signing key transition for 0.7.2
 
@@ -283,6 +339,6 @@ The SHA-256 fingerprints below cover the exact public PEM file bytes. For refere
 /opt/homebridge/bin/node /opt/starnest/scripts/verify-release.mjs starnest.tar.gz starnest.sig starnest-0.7.2.pub
 ```
 
-4. Follow the [maintenance and backup steps above](#verify-updates) using the bundle you just verified. Only after checking the upgraded hub, install the verified public key for future updates with `sudo install -o root -g root -m 0644 starnest-0.7.2.pub /etc/starnest/release-signing.pub`. If rolling back, restore the old key with the old application and state. Never install a key from inside an unverified archive.
+4. Extract `scripts/update.py` from the bundle you just verified. Replace `/etc/starnest/release-signing.pub` with the verified public key after keeping a copy of the old one, then run the updater with `--from` as shown [above](#update-from-100). The command to install the key is `sudo install -o root -g root -m 0644 starnest-0.7.2.pub /etc/starnest/release-signing.pub`. If rolling back, restore the old key with the old application and state. Never install a key from inside an unverified archive.
 
 </details>

@@ -9,12 +9,12 @@ const project = {
 };
 function fixture({subscription={}, credentials={}, devices=[{}]}={}) {
   const saved = [], urls = [];
-  let legacy = [], clock = 0, errorHost;
+  let legacy = [], clock = 0, errorHost, existing;
   async function api(path, method, body) {
     if (path.endsWith('homebridge-nest-accfactory')) return legacy;
     assert.equal(path, '/config-editor/plugin/'+sdmPlugin);
     if (method==='POST') saved.push(body);
-    return [{platform:sdmPlugin, customField:true}];
+    return [{platform:sdmPlugin, customField:true, ...existing}];
   }
   async function fetchGoogle(url, options) {
     const host=new URL(url).hostname;
@@ -40,7 +40,7 @@ function fixture({subscription={}, credentials={}, devices=[{}]}={}) {
     assert.match(auth.searchParams.get('scope'),/sdm\.service.*pubsub/);
     return {key,address:'https://www.google.com/?code=synthetic-code&state='+auth.searchParams.get('state')};
   }
-  return {flow,start,saved,urls,expire(){clock+=16*60000;},legacy(){legacy=[{accounts:[{type:'google'}]}];},deny(host){errorHost=host;}};
+  return {flow,start,saved,urls,configure(value){existing=value;},expire(){clock+=16*60000;},legacy(){legacy=[{accounts:[{type:'google'}]}];},deny(host){errorHost=host;}};
 }
 test('SDM validates access and saves only the new platform, without disclosing tokens',async()=>{
   const f=fixture(), {key,address}=await f.start();
@@ -103,4 +103,15 @@ test('a new attempt supersedes a declined request and an incomplete paste can be
   await assert.rejects(f.flow.finish({returnUrl:current},key,'owner'),/missing/);
   assert.deepEqual(f.urls,[]);
   assert.deepEqual(await f.flow.finish({returnUrl:current+'&code=synthetic-code'},key,'owner'),{devices:1});
+});
+
+test('reconnecting reuses the saved project without returning its secret',async()=>{
+  const f=fixture();
+  await assert.rejects(f.flow.start({saved:true},'owner'),e=>e.status===400);
+  f.configure(project);
+  const {key,url}=await f.flow.start({saved:true,projectId:'ignored'},'owner');
+  assert(!url.includes(project.clientSecret));assert(url.includes(project.projectId));
+  const address='https://www.google.com/?code=synthetic-code&state='+new URL(url).searchParams.get('state');
+  assert.deepEqual(await f.flow.finish({returnUrl:address},key,'owner'),{devices:1});
+  assert.equal(f.saved[0][0].clientSecret,project.clientSecret);
 });

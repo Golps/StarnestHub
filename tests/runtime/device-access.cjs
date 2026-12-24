@@ -180,3 +180,62 @@ test('installed camera streamer negotiates H.264 and Opus with a loopback WebRTC
   assert.equal(stopped,'fixture-session');
   assert.deepEqual(errors,[]);
 });
+
+// Launch and event delivery both happen once upstream. A household outage must not leave them stopped.
+test('installed plugin finds devices once Google becomes reachable', {timeout:10000}, async () => {
+  const {Platform} = load('./Platform');
+  const lines = [];
+  const log = {debug(){},warn(){},info(line){lines.push(line);},error(line){lines.push(line);}};
+  const platform = Object.create(Platform.prototype);
+  let attempts = 0;
+  Object.assign(platform,{log,config:{},accessories:[],discoveryDelay:10,
+    api:{hap:{uuid:{generate:name=>name}}},
+    smartDeviceManagement:{async list_devices(){return ++attempts < 3 ? undefined : [];}}});
+  await platform.discoverDevices();
+  assert.equal(attempts,1);
+  for(let i=0;i<100 && attempts<3;i++) await delay(20);
+  await delay(200);
+  assert.equal(attempts,3,'Discovery stops after it succeeds');
+  assert.deepEqual(lines,['Connected to Google Device Access (0 devices).']);
+});
+
+test('installed plugin resumes events and catches up after Google refuses the subscription', {timeout:20000}, async t => {
+  const grpc = load('@grpc/grpc-js');
+  const proto = load('@grpc/proto-loader').fromJSON(load('@google-cloud/pubsub/build/protos/protos.json'));
+  const grpcServer = new grpc.Server();
+  let refuse = true, open = 0;
+  grpcServer.addService(grpc.loadPackageDefinition(proto).google.pubsub.v1.Subscriber.service, {
+    StreamingPull(call) {
+      call.on('error',()=>{});
+      call.on('end',()=>call.end());
+      if(refuse) call.emit('error',{code:grpc.status.UNAUTHENTICATED,details:'synthetic refusal'});
+      else open++;
+      call.on('data',()=>{});
+    },
+    Acknowledge(call,reply){reply(null,{});},
+  });
+  const port = await new Promise((resolve,reject) => grpcServer.bindAsync('127.0.0.1:0',grpc.ServerCredentials.createInsecure(),(err,p)=>err?reject(err):resolve(p)));
+  process.env.PUBSUB_EMULATOR_HOST = '127.0.0.1:' + port;
+  t.after(() => { grpcServer.forceShutdown(); delete process.env.PUBSUB_EMULATOR_HOST; });
+  const {SmartDeviceManagement} = load('./sdm/Api');
+  const lines = [];
+  const log = {debug(){},warn(){},info(line){lines.push(line);},error(...args){assert.equal(args.length,1);lines.push(args[0]);}};
+  const client = new SmartDeviceManagement(config,log);
+  t.after(async()=>{await client.subscription.close(); await client.pubSubClient.close();});
+  let name = 'Before', offline = false;
+  client.smartdevicemanagement = {enterprises:{devices:{async list(){
+    if(offline){offline=false;throw Object.assign(Error('invalid_grant'),{code:400});}
+    return {data:{devices:[{name:deviceName,type:'sdm.devices.types.CAMERA',traits:{[infoTrait]:{customName:name}}}]}};
+  }}}};
+  const [camera] = await client.list_devices();
+  name = 'After'; offline = true;
+  client.resumedAt = Date.now(); client.resumeDelay = 10;
+  for(let i=0;i<300 && !lines.some(line=>/^Could not reconnect/.test(line));i++) await delay(20);
+  refuse = false;
+  for(let i=0;i<300 && !open;i++) await delay(20);
+  assert.ok(open,'The subscription opened again');
+  assert.equal((await camera.getTrait(infoTrait)).customName,'After');
+  assert.match(lines[0],/^Google event delivery stopped: /);
+  assert.equal(lines[1],'Could not reconnect to Google: HTTP 400: invalid_grant');
+  assert.equal(lines.at(-1),'Reconnected to Google Device Access.');
+});

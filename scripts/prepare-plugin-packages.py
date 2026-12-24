@@ -13,9 +13,11 @@ import tarfile
 import tempfile
 import urllib.request
 
+# Raise a package's local revision whenever its prepared contents change, so npm
+# replaces the copy that an existing hub already has.
 PACKAGES = {
-    "homebridge-google-nest-sdm": ("1.1.25", "ipMBmrep/Y+a7ESdHw5kdXBP/5gjvIb2d48nnmx0Z1sbLA8XLGPCI/n1XH1xnpRAY9saP69wSxgT9A0XQmsDbQ=="),
-    "ffmpeg-for-homebridge": ("2.2.2", "A1bmqv9BTrpGZPCQ0XpWk4gmzheBGEv3eFQDKBKA74hwG/tJdt6JqcF+jlmlp5s/OqRdDrEsyveL2T+GvNf/fA=="),
+    "homebridge-google-nest-sdm": ("1.1.25", "ipMBmrep/Y+a7ESdHw5kdXBP/5gjvIb2d48nnmx0Z1sbLA8XLGPCI/n1XH1xnpRAY9saP69wSxgT9A0XQmsDbQ==", 2),
+    "ffmpeg-for-homebridge": ("2.2.2", "A1bmqv9BTrpGZPCQ0XpWk4gmzheBGEv3eFQDKBKA74hwG/tJdt6JqcF+jlmlp5s/OqRdDrEsyveL2T+GvNf/fA==", 1),
 }
 
 
@@ -25,7 +27,7 @@ def replace_once(data, old, new):
     return data.replace(old, new)
 
 
-def prepare(name, version, integrity, output):
+def prepare(name, version, integrity, revision, output):
     url = f"https://registry.npmjs.org/{name}/-/{name}-{version}.tgz"
     with urllib.request.urlopen(url, timeout=60) as response:
         data = response.read()
@@ -40,15 +42,16 @@ def prepare(name, version, integrity, output):
         # The upstream binary downloader uses its npm version to select the release.
         manifest["dependencies"]["tar"] = "8.1.7"
     else:
-        manifest["version"] = version + "-starnest.1"
+        manifest["version"] = f"{version}-starnest.{revision}"
         deps = manifest["dependencies"]
         del deps["ip"]  # No runtime import in the verified distribution.
         del deps["googleapis"]
         del deps["ffmpeg-for-homebridge"]
         manifest["peerDependencies"] = {"ffmpeg-for-homebridge": "2.2.2"}
         deps.update({"@googleapis/smartdevicemanagement": "12.0.1", "@google-cloud/pubsub": "6.5.0", "werift": "0.29.3"})
+        policy = runpy.run_path(str(Path(__file__).with_name("apply-device-access-policy.py")))
         path = "package/dist/sdm/Api.js"
-        api = replace_once(files[path], b'require("googleapis")', b'require("@googleapis/smartdevicemanagement")')
+        api = replace_once(policy["api"](files[path]), b'require("googleapis")', b'require("@googleapis/smartdevicemanagement")')
         api = replace_once(api, b"new google.Auth.OAuth2Client(", b"new google.auth.OAuth2(")
         # Reuse the same refreshable OAuth client for SDM and event delivery.
         # Pub/Sub 6 accepts GoogleAuth; the old untyped credentials option is deprecated.
@@ -64,8 +67,7 @@ def prepare(name, version, integrity, output):
                 }"""
         files[path] = replace_once(api, old, b"auth: new google.auth.GoogleAuth({authClient: this.oauth2Client, projectId: config.gcpProjectId || config.projectId})")
         path = "package/dist/Platform.js"
-        policy = runpy.run_path(str(Path(__file__).with_name("apply-device-access-policy.py")))
-        files[path] = policy["redact"](files[path])
+        files[path] = policy["platform"](files[path])
     slug = "ffmpeg" if name == "ffmpeg-for-homebridge" else "sdm"
     shrinkwrap = (Path(__file__).resolve().parents[1] / "runtime" / f"{slug}-npm-shrinkwrap.json").read_bytes()
     locked = json.loads(shrinkwrap)["packages"][""]
@@ -76,7 +78,7 @@ def prepare(name, version, integrity, output):
     files["package/package.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
     # Stable, versioned paths allow Homebridge's npm prefix to retain its own
     # unrelated plugins and configuration across installs. Keep upstream notices.
-    target = output / f"{name}-{version}-starnest.1.tgz"
+    target = output / f"{name}-{version}-starnest.{revision}.tgz"
     with tempfile.NamedTemporaryFile(dir=output, delete=False) as raw:
         temp = Path(raw.name)
         try:
@@ -97,8 +99,8 @@ def main():
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    for name, (version, integrity) in PACKAGES.items():
-        prepare(name, version, integrity, args.output)
+    for name, (version, integrity, revision) in PACKAGES.items():
+        prepare(name, version, integrity, revision, args.output)
 
 
 if __name__ == "__main__":

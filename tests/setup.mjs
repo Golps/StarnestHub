@@ -35,6 +35,7 @@ function fixture(request) {
   for (const k of ['clientId','clientSecret','projectId','subscriptionId'])
     $('googleform').elements[k]={value:''};
   $('sdmFinish').elements.returnUrl={value:''};
+  for (const k of ['issueToken','cookie']) $('renewForm').elements[k]={value:''};
   globalThis.window = {addEventListener(){}};
   globalThis.document = {getElementById:$};
   globalThis.sessionStorage = {
@@ -103,7 +104,7 @@ test('existing connections stay intact and a late response cannot restore cleare
   setup.sync('sdm');
   setup.open();
   assert.equal($('sdmManage').hidden,false);
-  $('sdmReconnect').onclick();
+  $('sdmChange').onclick();
   assert.equal($('sdmDetails').hidden,false);
   $('googleform').elements.clientSecret.value=web.client_secret;
   const pending=$('googleform').submit();
@@ -112,4 +113,39 @@ test('existing connections stay intact and a late response cannot restore cleare
   await pending;
   assert.equal($('sdmConsent').href,undefined);
   assert.equal($('googleform').elements.clientSecret.value,'');
+});
+
+test('reconnecting uses the saved project, and asks for details only when that is not possible',async()=>{
+  const url='https://nestservices.google.com/partnerconnections/example/auth';
+  const sent=[];
+  let saved=true;
+  const {$,setup}=fixture(async(path,method,body)=>{
+    sent.push(body);
+    if(!saved)throw Error('Enter the OAuth client secret from Google Cloud.');
+    return {url};
+  });
+  setup.sync('sdm');
+  await setup.open(true);
+  assert.deepEqual(sent,[{saved:true}]);
+  assert.equal($('sdmAuthorize').hidden,false);
+  assert.equal($('sdmConsent').href,url);
+  saved=false;
+  await $('sdmAgain').onclick();
+  assert.equal($('sdmDetails').hidden,false);
+  assert.match($('sdmFeedback').textContent,/client secret/);
+});
+
+test('an existing Google session is renewed on the hub and cleared from the page',async()=>{
+  const sent=[];
+  const {$,setup,calls}=fixture(async(path,method,body)=>{sent.push([path,body]);return {};});
+  setup.sync('existing');
+  setup.open(true);
+  assert.equal($('renewGoogle').open,true);
+  const fields=$('renewForm').elements;
+  fields.issueToken.value=' https://accounts.google.com/o/oauth2/iframerpc ';
+  fields.cookie.value='SIDCC=synthetic';
+  await $('renewForm').submit();
+  assert.deepEqual(sent,[['google',{issueToken:'https://accounts.google.com/o/oauth2/iframerpc',cookie:'SIDCC=synthetic'}],['restart',{}]]);
+  assert.equal(fields.cookie.value,'');
+  assert.deepEqual(calls,['close','restart']);
 });

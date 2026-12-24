@@ -8,5 +8,5 @@ python3 -B "$scripts/prepare-plugin-packages.py" .starnest-packages
 # Relative file specs remain valid across symlink aliases and prefix moves.
 npm install --omit=dev --save-exact --no-audit --no-fund \
   homebridge-nest-accfactory@0.4.4 \
-  ./.starnest-packages/homebridge-google-nest-sdm-1.1.25-starnest.1.tgz \
+  ./.starnest-packages/homebridge-google-nest-sdm-1.1.25-starnest.2.tgz \
   ./.starnest-packages/ffmpeg-for-homebridge-2.2.2-starnest.1.tgz

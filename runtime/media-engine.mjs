@@ -10,7 +10,7 @@ const GB=1000000000,MiB=1024*1024;
 const bufferBudget=40*MiB;
 export function segmentTime(name){const match=/^(\d{10,})-(\d{6})\.mp4$/.exec(name);return match?Number(match[1])*1000+Number(match[2])/1000:NaN;}
 export function selectedCategories(selected,observed){return normalCategories(observed).filter(value=>selected.includes(value));}
-export async function atomicJSON(file,value){const tmp=file+'.tmp';await writeFile(tmp,JSON.stringify(value,null,2)+'\n',{mode:0o600});await rename(tmp,file);}
+export async function atomicJSON(file,value){const tmp=file+'.tmp';await writeFile(tmp,JSON.stringify(value,null,2)+'\n',{mode:0o600,flush:true});await rename(tmp,file);}
 function localNetworks(){return ['127.0.0.1/32',...Object.values(networkInterfaces()).flat().filter(i=>i.family==='IPv4'&&!i.internal&&i.cidr).map(i=>i.cidr)];}
 export function mtxConfig({settings,cameras,credentials,bufferRoot,port,nodeBinary,demandScript,tlsPort=8322,tlsKey='/etc/starnest-media/tls/key.pem',tlsCert='/etc/starnest-media/tls/cert.pem'}) {
  const paths={}, readers=[];
@@ -193,9 +193,10 @@ export class MediaEngine {
   }finally{this.pruning=false;}
  }
  async removeClip(id){await this.ensureVault();if(!clipId(id)||!this.clips.has(id))throw Object.assign(Error('Clip not found'),{status:404});const row=this.clips.get(id);await unlink(join(this.recordingsDir,id+'.mp4'));await unlink(join(this.recordingsDir,id+'.json'));await unlink(join(this.recordingsDir,id+'.jpg')).catch(()=>{});await unlink(join(this.recordingsDir,id+'.preview.mp4')).catch(()=>{});this.clips.delete(id);this.clipsRevision++;if(this.error.includes('Storage limit'))this.error='';return row;}
- list({camera,category,cursor,limit=30}={}) {
+ list({camera,category,cursor,from,until,limit=30}={}) {
+  if([from,until].some(time=>time!==undefined&&!Number.isSafeInteger(time)))throw Error('Invalid day filter');
   if(camera&&!cameraId(camera))throw Error('Invalid camera filter');const selected=Array.isArray(category)?category:category?[category]:[];if(selected.length>20||selected.some(key=>!Object.hasOwn(categories,key)&&key!=='continuous'))throw Error('Invalid category filter');
-  let rows=[...this.clips.values()].filter(c=>(!camera||c.cameraId===camera)&&(!selected.length||selected.some(key=>key==='continuous'?c.mode==='continuous':c.categories.includes(key))));
+  let rows=[...this.clips.values()].filter(c=>(!camera||c.cameraId===camera)&&!(c.startedAt<from)&&!(c.startedAt>=until)&&(!selected.length||selected.some(key=>key==='continuous'?c.mode==='continuous':c.categories.includes(key))));
   rows.sort((a,b)=>b.startedAt-a.startedAt||b.id.localeCompare(a.id));
   if(cursor){const index=rows.findIndex(c=>c.id===cursor);if(index>=0)rows=rows.slice(index+1);else rows=[];}
   const page=rows.slice(0,Math.min(limit,50));return {clips:page,nextCursor:rows.length>page.length?page.at(-1).id:null,revision:this.clipsRevision};

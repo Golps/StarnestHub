@@ -1,0 +1,14 @@
+[Unit]
+Description=Install the latest signed Starnest release
+After=network-online.target
+
+# The portal can only ask for an update. The script decides what is installed:
+# the newest release signed with the key this hub already trusts.
+[Service]
+Type=oneshot
+ExecStartPre=/bin/rm -f /var/lib/starnest-portal/update-requested
+ExecStart=/usr/bin/python3 -I -B /opt/starnest/scripts/update.py
+RuntimeDirectory=starnest-update
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=1h

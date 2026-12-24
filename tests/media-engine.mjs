@@ -32,6 +32,7 @@ try {
  await engine.prune();assert.equal(engine.clips.size,2,'Overwrite off must preserve existing clips');
  engine.settings.autoOverwrite=true;await engine.prune();assert.equal(engine.clips.size,1);assert.ok(engine.clips.has('2'.repeat(32)),'Oldest clip must be overwritten first');
  assert.equal(engine.list({category:['vehicle','person']}).clips.length,1);assert.equal(engine.list({category:['vehicle','animal']}).clips.length,0);assert.throws(()=>engine.list({category:['person','invalid']}));assert.equal(engine.list({category:'vehicle'}).clips.length,0);assert.equal(engine.list({category:'person'}).clips.length,1);assert.equal(engine.list({camera:other}).clips.length,0);
+ {const {startedAt}=engine.list().clips[0],shown=filter=>engine.list(filter).clips.length;assert.equal(shown({from:startedAt,until:startedAt+1}),1);assert.equal(shown({from:startedAt+1}),0);assert.equal(shown({until:startedAt}),0);assert.throws(()=>shown({from:NaN}),/day filter/);}
  await assert.rejects(engine.openClip('../private'));await assert.rejects(engine.configure({...settings,cameras:[{...settings.cameras[0],id:other}]}));
 }finally{await engine.close();await rm(dir,{recursive:true,force:true});}
 console.log('Recording defaults, category gating, event deduplication, overwrite-off preservation, oldest-first retention, filters and byte ranges passed.');

@@ -1,22 +1,31 @@
 import {consumeRecoveryCode} from './recovery.mjs';
 import {randomBytes,createHash} from 'node:crypto';
-import {readFile,writeFile,rename} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
+import {writeState} from './state-file.mjs';
 import {join} from 'node:path';
 import {isIP} from 'node:net';
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from './vendor/webauthn.mjs';
 const providers=['icloud','google','security-key'];
 const digest=value=>createHash('sha256').update(value).digest('hex');
-const lifetime=15*60*1000,freshness=5*60*1000;
+// Ownership lasts while someone is using the portal. Security changes still need
+// a sign-in from the last five minutes, which activity never extends.
+const lifetime=15*60*1000,longest=8*60*60*1000,freshness=5*60*1000;
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
 export async function createVideoSecurity({stateDir,api,now=Date.now,rpID=process.env.STARNEST_PASSKEY_RPID||'starnest.local',originScheme='https'}){
  if(originScheme!=='https'&&!(originScheme==='http'&&rpID==='localhost'))throw Error('Passkeys require HTTPS.');
  const file=join(stateDir,'video-security.json');let state={version:1,passwordFallback:true,userId:randomBytes(32).toString('base64url'),providers:Object.fromEntries(providers.map(p=>[p,false])),credentials:[]};
  try{const saved=JSON.parse(await readFile(file,'utf8'));if(saved.version!==1||typeof saved.userId!=='string'||!Array.isArray(saved.credentials)||!providers.every(p=>typeof saved.providers?.[p]==='boolean'))throw Error('Invalid recording security state');state={passwordFallback:true,...saved};}catch(e){if(e.code!=='ENOENT')throw e;}
  const sessions=new Map(),challenges=new Map(),attempts=new Map();let saves=Promise.resolve();
- async function save(){const data=JSON.stringify(state,null,2)+'\n';saves=saves.catch(()=>{}).then(async()=>{await writeFile(file+'.tmp',data,{mode:0o600});await rename(file+'.tmp',file);});return saves;}
+ async function save(){const data=JSON.stringify(state,null,2)+'\n';saves=saves.catch(()=>{}).then(()=>writeState(file,data));return saves;}
  function clean(){for(const [key,value]of sessions)if(value.expires<=now())sessions.delete(key);for(const[key,value]of challenges)if(value.expires<=now())challenges.delete(key);for(const[key,value]of attempts)if(value.until<=now())attempts.delete(key);}
  function owner(req){clean();const raw=/\b__Host-sn-video=([a-f0-9]{64})\b/.exec(req.headers.cookie||'')?.[1];if(!raw)return null;const key=digest(raw),value=sessions.get(key);if(!value)return null;if(value.provider&&!state.providers[value.provider]){sessions.delete(key);return null;}return {...value,key};}
  function requireOwner(req,fresh=false){const value=owner(req);if(!value)fail(423,'Sign in as the owner to continue.');if(fresh&&now()-value.created>freshness)fail(423,'Sign in again before changing security settings.');return value;}
+ const unfinished=()=>state.passkeyFirst===true&&!state.credentials.length;
+ function extend(req){
+  const {key,...value}=requireOwner(req);
+  if(!unfinished())sessions.set(key,{...value,expires:Math.max(value.expires,Math.min(now()+lifetime,value.created+longest))});
+  return status(req);
+ }
  function setCookie(res,value){const current=res.getHeader('Set-Cookie');res.setHeader('Set-Cookie',[...(Array.isArray(current)?current:current?[current]:[]),value]);}
  function grant(req,res,provider){clean();if(sessions.size>=128)sessions.delete(sessions.keys().next().value);const raw=randomBytes(32).toString('hex');const value={created:now(),expires:now()+lifetime,provider};sessions.set(digest(raw),value);req.headers.cookie=(req.headers.cookie||'').replace(/(?:^|;\s*)__Host-sn-video=[^;]*/g,'')+'; __Host-sn-video='+raw;setCookie(res,'__Host-sn-video='+raw+'; Path=/; HttpOnly; Secure; SameSite=Strict');return value;}
  function lock(req,res){const value=owner(req);if(value)sessions.delete(value.key);setCookie(res,'__Host-sn-video=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0');}
@@ -41,6 +50,7 @@ export async function createVideoSecurity({stateDir,api,now=Date.now,rpID=proces
   if(endpoint==='/status'&&req.method==='GET')return status(req);
   if(endpoint==='/unlock'&&req.method==='POST')return login(req,res,data);
   if(endpoint==='/recover'&&req.method==='POST'){limit(req);origin(req);if(!await consumeRecoveryCode(stateDir,data.code,now()))fail(403,'Recovery code is invalid or expired.');grant(req,res);return status(req);}
+  if(endpoint==='/extend'&&req.method==='POST')return extend(req);
   if(endpoint==='/lock'&&req.method==='POST'){lock(req,res);return {locked:true};}
   if(endpoint==='/register/options'&&req.method==='POST'){
    const session=requireOwner(req,true);origin(req);if(!providers.includes(data.provider))fail(400,'Choose a supported sign-in option.');if(state.credentials.length>=12)fail(400,'Remove an unused passkey before adding another.');
