@@ -1,17 +1,19 @@
 #!/bin/sh
-# Entry point for a fresh Pi. Verify the reviewed installer before it can request sudo.
+# Install the latest Starnest release on a fresh Pi.
 set -eu
 umask 077
 work=$(mktemp -d)
-trap 'rm -f -- "$work/install.py"; rmdir -- "$work"' EXIT
+trap 'rm -rf -- "$work"' EXIT
 trap 'exit 1' HUP INT TERM
-revision=c03d92a2d39d876e65ea920b82e2b8d61d4b91de
-digest=0340c2b72b5cde30e90d1c883f78a64de866b642e505e78c48dd91c9ffda8d55
-curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-    --retry 3 --max-time 120 -o "$work/install.py" \
-    "https://raw.githubusercontent.com/Golps/StarnestHub/$revision/scripts/install.py"
-printf '%s  %s\n' "$digest" "$work/install.py" | sha256sum -c - --status || {
-    echo 'Installer checksum mismatch. Installation stopped.' >&2
+echo 'Downloading Starnest.'
+for name in starnest.tar.gz starnest.sha256; do
+    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+        --retry 3 --max-time 300 --max-filesize 67108864 -o "$work/$name" \
+        "https://github.com/Golps/StarnestHub/releases/latest/download/$name"
+done
+(cd "$work" && sha256sum -c --status starnest.sha256) || {
+    echo 'The download is damaged. Run this command again.' >&2
     exit 1
 }
-python3 -I "$work/install.py" "$@"
+tar -xzf "$work/starnest.tar.gz" -C "$work" scripts/install.py
+python3 -I "$work/scripts/install.py" --from "$work" "$@"

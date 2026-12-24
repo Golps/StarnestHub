@@ -16,8 +16,6 @@ Starnest is independent of Starling. Device and feature support differ, so [chec
 
 ## Install on a fresh Pi
 
-The public installer installs [Starnest 1.1.0](https://github.com/Golps/StarnestHub/releases/tag/1.1.0) with the portal shown here.
-
 Use a spare card with Raspberry Pi OS Lite and enable SSH in Raspberry Pi Imager. Keep your setup computer and Pi on the same home network. For a working Starnest hub, use the [update procedure](docs/installation.md#update-a-hub) to preserve your account and Apple Home pairing.
 
 Connect from your setup computer with `ssh -4 YOUR_USER@PI_IPV4`. Run this command in your home directory on the Pi.
@@ -26,7 +24,7 @@ Connect from your setup computer with `ssh -4 YOUR_USER@PI_IPV4`. Run this comma
 curl -fsSLo pi https://raw.githubusercontent.com/Golps/StarnestHub/main/install && sh pi
 ```
 
-The installer checks the download automatically. If you’re using a keyboard attached to the Pi, enter the setup computer’s LAN IPv4 address when asked.
+This installs the [latest release](https://github.com/Golps/StarnestHub/releases/latest). If you’re using a keyboard attached to the Pi, enter the setup computer’s LAN IPv4 address when asked.
 
 1. Open **https://starnest.local** on the setup computer. Match the certificate fingerprint against the one printed in the terminal before [trusting the certificate](docs/installation.md#first-connection).
 2. Choose **Set up with a passkey** and follow the browser prompt. Keep access to the Pi over SSH for recovery.
@@ -184,8 +182,7 @@ Accfactory shares simultaneous snapshot requests and can reuse images for up to 
 
 | Component | Version |
 |---|---|
-| Starnest source | **1.1.0** |
-| Public installer | **1.1.0** |
+| Starnest | **1.1.0** |
 | Google Nest SDM for Homebridge | 1.1.25-starnest.2 |
 | Homebridge’s bundled Node.js | ARMv7 supports 22. ARM64 and amd64 support 22, 24 or 26. |
 | Nest Accfactory | 0.4.4 |
@@ -209,6 +206,14 @@ npm run build
 To reproduce the screenshots, use an isolated checkout with Python 3.11 or later, Playwright for Python, Chrome or Chromium, Node.js and OpenSSL. Run `python3 tests/browser/capture.py ./portal-screens`. For a second browser engine, install Playwright’s WebKit and set `STARNEST_WEBKIT=1`. The tests use a local server and synthetic integrations. Fetching the verified model photos needs internet access or a prepared `STARNEST_PHOTOS` cache.
 
 Policy and runtime checks need upstream packages. The [build script](scripts/build-release.py) uses [explicit inputs](scripts/release-inputs.txt) and normalizes timestamps and ownership. It replaces the local release archive, checksum and manifest.
+
+### Publish a release
+
+1. Run `npm run build -- 1.2.0` with the new version number.
+2. Describe the changes in `release/notes.md`.
+3. Open a pull request and merge it.
+
+Merging a new version into `main` publishes it. New installs and hubs that check for updates get it from there.
 
 ### Release audit
 

@@ -22,13 +22,13 @@ On your setup computer, open a terminal and replace `YOUR_USER` with the usernam
 curl -fsSLo pi https://raw.githubusercontent.com/Golps/StarnestHub/main/install && sh pi
 ```
 
-The installer includes the public verification key and installs [Starnest 1.1.0](https://github.com/Golps/StarnestHub/releases/tag/1.1.0).
+This always installs the [latest release](https://github.com/Golps/StarnestHub/releases/latest).
 
-Installation requires internet access, Python 3, curl, OpenSSL 3 and sudo privileges on the Pi. The command downloads the launcher over HTTPS and runs it after the download succeeds. The launcher fetches an immutable revision of the Python installer and checks its SHA-256 before it can request sudo. The installer checks the bundle against its pinned SHA-256 before extraction. To resume an interrupted installation, run `sh pi` again from the same directory. You can also [inspect the installer](../scripts/install.py) or [check a download yourself](../README.md#download-and-verify).
+Installation requires internet access, Python 3, curl, OpenSSL 3 and sudo privileges on the Pi. The command downloads the release from GitHub over HTTPS and checks that it arrived intact before asking for sudo. To resume an interrupted installation, run `sh pi` again from the same directory. You can also [inspect the installer](../scripts/install.py) or [check a download yourself](../README.md#download-and-verify).
 
 Over direct IPv4 SSH, the installer uses the setup computer’s address for first enrollment. From a keyboard attached to the Pi it asks for the IPv4 address of the computer that will open the portal. Find that address in the computer’s network settings or the router’s device list. If you’ll open the browser on the Pi itself, enter the Pi’s LAN IPv4 address.
 
-Expect a sudo prompt if required, a verified-bundle message, then the portal address and certificate fingerprint. Keep that terminal output visible and continue to [First connection](#first-connection). The first install can take several minutes. If a step fails, resolve the reported error and rerun the same command from the same setup computer. Existing Homebridge or Starnest systems use the [update guide](#update-a-hub).
+Expect a sudo prompt if required, then the portal address and certificate fingerprint. Keep that terminal output visible and continue to [First connection](#first-connection). The first install can take several minutes. If a step fails, resolve the reported error and rerun the same command from the same setup computer. Existing Homebridge or Starnest systems use the [update guide](#update-a-hub).
 
 ### Manual installation
 

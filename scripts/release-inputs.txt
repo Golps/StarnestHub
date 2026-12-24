@@ -89,6 +89,7 @@ scripts/install-portal.sh
 scripts/install-runtime.sh
 scripts/install-streaming-tls.sh
 scripts/install-video-security.sh
+scripts/install.py
 scripts/portal-certificate.sh
 scripts/prepare-plugin-packages.py
 scripts/provision-recordings-vault.sh

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the pinned Starnest release on a fresh Debian-family system."""
+"""Install a downloaded Starnest release on a fresh Debian-family system."""
 import argparse
 import fcntl
 import hashlib
@@ -15,10 +15,6 @@ import tempfile
 import time
 
 
-VERSION = "1.1.0"
-DIGEST = "4196a58ed0e24f047aff9163c14371c78240afc97ebdabf68ebbf3e0c2b0396f"
-# Immutable GitHub snapshot of the distribution, independent of the latest release alias.
-DOWNLOAD = "https://raw.githubusercontent.com/Golps/StarnestHub/9371a0cf5778804991edaeb8eed24594b0f4bc74/release"
 APP = Path("/opt/starnest")
 CONFIG = Path("/etc/starnest")
 STATE = Path("/var/lib/starnest-installer")
@@ -47,24 +43,23 @@ def destination_ip(value):
 
 def verify(folder):
     bundle = folder / "starnest.tar.gz"
-    if (folder / "starnest.sha256").read_text().split() != [DIGEST, bundle.name]:
-        abort("Unexpected release checksum or filename.")
-    if hashlib.sha256(bundle.read_bytes()).hexdigest() != DIGEST:
-        abort("Bundle checksum mismatch.")
-    print(f"Verified Starnest {VERSION}: SHA-256 matches.", flush=True)
+    digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
+    if (folder / "starnest.sha256").read_text().split() != [digest, bundle.name]:
+        abort("The download is damaged. Run the installer again.")
+    return digest
 
 
-def checkpoint(phase, peer):
+def checkpoint(phase, peer, digest):
     temp = RECEIPT.with_suffix(".tmp")
-    temp.write_text(json.dumps({"version": VERSION, "digest": DIGEST, "phase": phase, "peer": peer}) + "\n")
+    temp.write_text(json.dumps({"digest": digest, "phase": phase, "peer": peer}) + "\n")
     temp.replace(RECEIPT)
 
 
-def current_install():
+def current_install(digest):
     if RECEIPT.is_file():
         state = json.loads(RECEIPT.read_text())
-        if (state.get("version"), state.get("digest")) != (VERSION, DIGEST):
-            abort("This system has another installation. Use the documented update procedure.")
+        if state["phase"] != "complete" and state.get("digest") != digest:
+            abort("A newer Starnest came out before this installation finished. Start again with a fresh card.")
         return state
     existing = [APP, CONFIG, Path("/var/lib/homebridge"), *Path("/var/lib").glob("starnest-*"),
                 *Path("/etc/systemd/system").glob("starnest-*")]
@@ -102,68 +97,65 @@ def ready():
     print(f"Public certificate for import: {PUBLIC_CERT}\nOn first visit, choose Set up with a passkey.")
 
 
-def install(peer):
+def install(peer, folder):
     with open("/run/lock/starnest-install.lock", "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             abort("Another Starnest installation is running.")
-        state = current_install()
+        digest = verify(folder)
+        state = current_install(digest)
         phase = state["phase"] if state else "new"
         if phase == "complete":
+            print("Starnest is already installed. To update it, open Settings in the portal.", flush=True)
             ready()
             return
         if phase not in ("new", "files", "runtime", "portal"):
             abort("Unrecognized installation checkpoint.")
         if state and peer != state["peer"]:
             abort("Resume from the original setup computer or supply its IPv4 address with --setup-ip.")
-        with tempfile.TemporaryDirectory(prefix="starnest-install-") as temp:
-            folder = Path(temp)
-            for name in ("starnest.tar.gz", "starnest.sha256"):
-                run("curl", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
-                    "--proto-redir", "=https", "--retry", "3", "--max-time", "120",
-                    "--max-filesize", "67108864", "--output", folder / name, f"{DOWNLOAD}/{name}")
-            verify(folder)
-            # Extract into a private parent on the destination filesystem for an atomic move.
-            with tempfile.TemporaryDirectory(dir=APP.parent, prefix=".starnest-") as staging:
-                source = Path(staging) / "app"
-                source.mkdir(mode=0o755)
-                run("tar", "-xzf", folder / "starnest.tar.gz", "-C", source)
-                run(sys.executable, "-IB", source / "scripts/check-platform.py")
-                run(sys.executable, "-IB", source / "scripts/check-connectivity.py", "--setup-route", peer)
-                STATE.mkdir(mode=0o700, exist_ok=True)
-                if not state:
-                    checkpoint("new", peer)
-                if not APP.exists():
-                    if phase != "new":
-                        abort("Application files are missing. Inspect the installation before continuing.")
-                    source.rename(APP)
-                else:
-                    # Refuse to resume against altered application code.
-                    for original in source.rglob("*"):
-                        if original.is_file():
-                            dest = APP / original.relative_to(source)
-                            if dest.resolve() != dest or not dest.is_file() or dest.read_bytes() != original.read_bytes():
-                                abort("Installed files differ from the release. Inspect them before continuing.")
-            CONFIG.mkdir(mode=0o755, exist_ok=True)
-            if phase == "new":
-                checkpoint("files", peer)
-                phase = "files"
-            for before, after, command in [
-                    ("files", "runtime", ["install-runtime.sh"]),
-                    ("runtime", "portal", ["install-portal.sh", peer]),
-                    ("portal", "services", ["install-video-security.sh"])]:
-                if phase == before:
-                    run("bash", APP / "scripts" / command[0], *command[1:], pass_fds=(lock.fileno(),))
-                    phase = after
-                    if after != "services":
-                        checkpoint(after, peer)
-            ready()
-            checkpoint("complete", peer)
+        # Extract into a private parent on the destination filesystem for an atomic move.
+        with tempfile.TemporaryDirectory(dir=APP.parent, prefix=".starnest-") as staging:
+            source = Path(staging) / "app"
+            source.mkdir(mode=0o755)
+            run("tar", "-xzf", folder / "starnest.tar.gz", "-C", source)
+            run(sys.executable, "-IB", source / "scripts/check-platform.py")
+            run(sys.executable, "-IB", source / "scripts/check-connectivity.py", "--setup-route", peer)
+            STATE.mkdir(mode=0o700, exist_ok=True)
+            if not state:
+                checkpoint("new", peer, digest)
+            if not APP.exists():
+                if phase != "new":
+                    abort("Application files are missing. Inspect the installation before continuing.")
+                source.rename(APP)
+            else:
+                # Refuse to resume against altered application code.
+                for original in source.rglob("*"):
+                    if original.is_file():
+                        dest = APP / original.relative_to(source)
+                        if dest.resolve() != dest or not dest.is_file() or dest.read_bytes() != original.read_bytes():
+                            abort("Installed files differ from the release. Inspect them before continuing.")
+        CONFIG.mkdir(mode=0o755, exist_ok=True)
+        if phase == "new":
+            checkpoint("files", peer, digest)
+            phase = "files"
+        for before, after, command in [
+                ("files", "runtime", ["install-runtime.sh"]),
+                ("runtime", "portal", ["install-portal.sh", peer]),
+                ("portal", "services", ["install-video-security.sh"])]:
+            if phase == before:
+                run("bash", APP / "scripts" / command[0], *command[1:], pass_fds=(lock.fileno(),))
+                phase = after
+                if after != "services":
+                    checkpoint(after, peer, digest)
+        ready()
+        checkpoint("complete", peer, digest)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--from", dest="source", type=Path, required=True, metavar="DIR",
+                        help="folder with starnest.tar.gz and starnest.sha256")
     parser.add_argument("--setup-ip", help="IPv4 address of the computer used for first enrollment")
     args = parser.parse_args()
     if platform.system() != "Linux" or not Path("/run/systemd/system").is_dir() or not Path("/etc/debian_version").is_file():
@@ -175,10 +167,11 @@ def main():
         peer = input("LAN IPv4 address of the computer that will open the portal: ").strip()
     peer = destination_ip(peer)
     if os.geteuid() != 0:
-        os.execvp("sudo", ["sudo", "--", "/usr/bin/python3", "-I", str(Path(__file__).resolve()), "--setup-ip", peer])
+        os.execvp("sudo", ["sudo", "--", "/usr/bin/python3", "-I", str(Path(__file__).resolve()),
+                            "--from", str(args.source.resolve()), "--setup-ip", peer])
     os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin"
     os.umask(0o022)
-    install(peer)
+    install(peer, args.source.resolve())
 
 
 if __name__ == "__main__":
