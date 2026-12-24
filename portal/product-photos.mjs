@@ -23,7 +23,7 @@ async function download(photo, fetchImage) {
   return bytes;
 }
 
-// The original raster is fetched by the hub. The signed catalog provides the
+// The original raster is fetched by the hub. The bundled catalog provides the
 // framing and silhouette in percentages of the original image dimensions.
 function cutout(photo, bytes) {
   const [w, h] = photo.size;

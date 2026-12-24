@@ -28,7 +28,7 @@ Homebridge's own login remains enabled and its administration API stays on loopb
 
 ## Updates from the portal
 
-The owner can start an update after a sign-in from the last five minutes. The portal has no rights to install anything. It writes an empty request file, and a root service then runs the [updater](installation.md#update-a-hub). The updater accepts only the latest GitHub release, signed with the key already on the hub, with a higher version than the installed one. A compromised portal could trigger that update, but could not choose or change what is installed.
+The owner can start an update after a sign-in from the last five minutes. The portal has no rights to install anything. It writes an empty request file, and a root service then runs the [updater](installation.md#update-a-hub). The updater accepts only the latest release from the Starnest repository on GitHub, downloaded over HTTPS, with a matching checksum and a higher version than the installed one. A compromised portal could trigger that update, but could not choose or change what is installed.
 
 ## Backups
 
@@ -50,4 +50,4 @@ External streaming is separately enabled and uses password-protected RTSPS over 
 
 The portal permits up to 64 TCP connections overall and 16 per address, with 48 simultaneous requests overall and 12 per address. Each address has a burst allowance of 90 requests replenished at 180 requests per minute. Signed-in owner requests for recordings don’t use up that allowance. Idle connections time out. Password attempts remain limited to 12 per ten minutes per address; address records and saved sessions are bounded. These limits reduce resource exhaustion but do not prevent a hostile network from denying service.
 
-Releases are signed with Ed25519. For an upgrade from 0.7.1 or earlier, independently verify the [new signing identity](installation.md#signing-key-transition-for-072) first. Verify against the public key already trusted on the hub, not a replacement supplied with an untrusted update. First installation of the public key requires a trusted administrator channel. The private signing key stays off the hub and repository. The updater refuses older versions. Signatures do not provide automatic updates, secure boot, or protection after root compromise.
+Hubs and new installations trust the Starnest repository on GitHub. Downloads use HTTPS, and a SHA-256 checksum catches damaged files. Releases carry no separate signature, so anyone who controls that GitHub account could publish an update that hubs accept. Nothing installs by itself: the owner starts every update. Maintainers should protect the account with two-factor authentication. The updater refuses older versions. None of this provides secure boot or protection after root compromise.

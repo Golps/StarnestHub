@@ -5,6 +5,8 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
+import sys
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,7 +31,35 @@ def add(archive, name, data):
     archive.addfile(item, io.BytesIO(data))
 
 
+def set_version(version):
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        raise SystemExit("Use a version such as 1.2.0.")
+    for path in (ROOT / "package.json", ROOT / "portal/package.json"):
+        text, count = re.subn(r'("version": ")[^"]+', rf"\g<1>{version}", path.read_text(), count=1)
+        if not count:
+            raise SystemExit(f"No version found in {path}")
+        path.write_text(text)
+
+
+def check():
+    """Confirm that release/ was built from this source, whatever compressed it."""
+    bundle = (ROOT / "release/starnest.tar.gz").read_bytes()
+    with tarfile.open(fileobj=io.BytesIO(bundle)) as archive:
+        packed = {item.name: archive.extractfile(item).read() for item in archive if item.isfile()}
+    metadata = packed.pop("release.json")
+    versions = {json.loads((ROOT / name).read_text())["version"] for name in ("package.json", "portal/package.json")}
+    if (packed != dict(inputs(ROOT)) or metadata != (ROOT / "release/release.json").read_bytes()
+            or versions != {json.loads(metadata)["version"]}
+            or (ROOT / "release/starnest.sha256").read_text() != f"{hashlib.sha256(bundle).hexdigest()}  starnest.tar.gz\n"):
+        raise SystemExit("release/ does not match the source. Run npm run build.")
+    print("release/ matches the source.")
+
+
 def main():
+    if sys.argv[1:] == ["--check"]:
+        return check()
+    if sys.argv[1:]:
+        set_version(sys.argv[1])
     version = json.loads((ROOT / "package.json").read_text())["version"]
     files = dict(inputs(ROOT))
     manifest = {"version": version, "files": {
@@ -39,7 +69,6 @@ def main():
     out = ROOT / "release"
     out.mkdir(exist_ok=True)
     target = out / "starnest.tar.gz"
-    (out / "starnest.sig").unlink(missing_ok=True)
     with target.open("wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
         with tarfile.open(fileobj=gz, mode="w") as archive:
             for name, data in files.items():

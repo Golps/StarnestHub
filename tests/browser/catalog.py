@@ -1,4 +1,4 @@
-"""Inspect all signed catalog cutouts against a neutral background, outside the release."""
+"""Inspect all catalog cutouts against a neutral background, outside the release."""
 import base64
 import html
 import json

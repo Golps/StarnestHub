@@ -1,9 +1,9 @@
 [Unit]
-Description=Install the latest signed Starnest release
+Description=Install the latest Starnest release
 After=network-online.target
 
 # The portal can only ask for an update. The script decides what is installed:
-# the newest release signed with the key this hub already trusts.
+# the newest release from the Starnest repository on GitHub.
 [Service]
 Type=oneshot
 ExecStartPre=/bin/rm -f /var/lib/starnest-portal/update-requested

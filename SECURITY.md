@@ -38,4 +38,4 @@ Contact a repository maintainer privately. If GitHub shows **Security → Report
 
 ## Reviewing a build
 
-Run the tests listed in the README and verify the signed archive with a previously trusted public key. Production files are enumerated in `scripts/release-inputs.txt`. Review each addition there along with the actual packaged bytes. Check both licenses and privacy for artwork and documentation images. A change of repository visibility also exposes reachable historical commits, tagged content and previous bundled assets.
+Run the tests listed in the README and check the archive against its SHA-256. Production files are enumerated in `scripts/release-inputs.txt`. Review each addition there along with the actual packaged bytes. Check both licenses and privacy for artwork and documentation images. A change of repository visibility also exposes reachable historical commits, tagged content and previous bundled assets.

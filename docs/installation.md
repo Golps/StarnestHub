@@ -22,17 +22,17 @@ On your setup computer, open a terminal and replace `YOUR_USER` with the usernam
 curl -fsSLo pi https://raw.githubusercontent.com/Golps/StarnestHub/main/install && sh pi
 ```
 
-The installer includes the public verification key and installs [Starnest 1.0.0](https://github.com/Golps/StarnestHub/releases/tag/1.0.0).
+This always installs the [latest release](https://github.com/Golps/StarnestHub/releases/latest).
 
-Installation requires internet access, Python 3, curl, OpenSSL 3 and sudo privileges on the Pi. The command downloads the launcher over HTTPS and runs it after the download succeeds. The launcher fetches an immutable revision of the Python installer and checks its SHA-256 before it can request sudo. The installer verifies the pinned bundle digest and the Ed25519 signature before extraction. To resume an interrupted installation, run `sh pi` again from the same directory. You can also [inspect the installer](../scripts/install.py) or [verify the release with an independently trusted key](../README.md#download-and-verify).
+Installation requires internet access, Python 3, curl, OpenSSL 3 and sudo privileges on the Pi. The command downloads the release from GitHub over HTTPS and checks that it arrived intact before asking for sudo. To resume an interrupted installation, run `sh pi` again from the same directory. You can also [inspect the installer](../scripts/install.py) or [check a download yourself](../README.md#download-and-verify).
 
 Over direct IPv4 SSH, the installer uses the setup computer’s address for first enrollment. From a keyboard attached to the Pi it asks for the IPv4 address of the computer that will open the portal. Find that address in the computer’s network settings or the router’s device list. If you’ll open the browser on the Pi itself, enter the Pi’s LAN IPv4 address.
 
-Expect a sudo prompt if required, a verified-bundle message, then the portal address and certificate fingerprint. Keep that terminal output visible and continue to [First connection](#first-connection). The first install can take several minutes. If a step fails, resolve the reported error and rerun the same command from the same setup computer. Existing Homebridge or Starnest systems use the [update guide](#update-a-hub).
+Expect a sudo prompt if required, then the portal address and certificate fingerprint. Keep that terminal output visible and continue to [First connection](#first-connection). The first install can take several minutes. If a step fails, resolve the reported error and rerun the same command from the same setup computer. Existing Homebridge or Starnest systems use the [update guide](#update-a-hub).
 
 ### Manual installation
 
-For manual setup, first [download and verify](../README.md#download-and-verify) the release on your setup computer. Keep the verified archive, checksum and trusted public key in the same folder. Expand the steps below to transfer and install them yourself.
+For manual setup, first [download and verify](../README.md#download-and-verify) the release on your setup computer. Keep the archive and checksum in the same folder. Expand the steps below to transfer and install them yourself.
 
 <details>
 <summary>Transfer the verified archive and run each installer</summary>
@@ -42,7 +42,7 @@ For manual setup, first [download and verify](../README.md#download-and-verify) 
 ```sh
 PI='YOUR_USER@PI_IPV4'
 ssh -4 "$PI" 'install -d -m 700 "$HOME/starnest-install"' &&
-scp starnest.tar.gz starnest.sha256 trusted-release-signing.pub "${PI}:starnest-install/" &&
+scp starnest.tar.gz starnest.sha256 "${PI}:starnest-install/" &&
 ssh -4 "$PI"
 ```
 
@@ -60,7 +60,6 @@ On the first SSH connection, check the fingerprint on the prompt. With a keyboar
     { echo 'Reconnect directly from the setup computer using IPv4 SSH.' >&2; exit 1; }
   printf 'Setup computer: %s\n' "$ADMIN_IP"
   sudo install -d -m 0755 /opt/starnest /etc/starnest
-  sudo install -m 0644 trusted-release-signing.pub /etc/starnest/release-signing.pub
   sudo tar -xzf starnest.tar.gz -C /opt/starnest
   python3 /opt/starnest/scripts/check-platform.py
   sudo bash /opt/starnest/scripts/install-runtime.sh
@@ -258,7 +257,7 @@ The build writes one current bundle, SHA-256 checksum, and manifest under `relea
 
 From Starnest 1.1.0, open **Settings → Updates & backup → Check for updates**, then **Install update**. Apple Home and the portal are unavailable for a few minutes. Sign in again when the portal returns. The hub asks GitHub for the latest release only when you select the button.
 
-The portal can’t install anything itself. It leaves a request, and a system service downloads the latest release, checks its signature against the key already on the hub, refuses anything that isn’t newer, and then installs it. If a step fails or the hub loses power, the previous version comes back with its plugins and settings. Homebridge itself comes from its own package repository and stays at the version that was installed.
+The portal can’t install anything itself. It leaves a request, and a system service downloads the latest release, checks that it arrived intact, refuses anything that isn’t newer, and then installs it. If a step fails or the hub loses power, the previous version comes back with its plugins and settings. Homebridge itself comes from its own package repository and stays at the version that was installed.
 
 You can do the same over SSH.
 
@@ -269,26 +268,28 @@ sudo python3 -I /opt/starnest/scripts/update.py
 
 The version you replaced stays in `/var/lib/starnest-maintenance/before-update-…` until the next update.
 
-### Update from 1.0.0
+<a id="update-from-100"></a>
 
-Starnest 1.0.0 has no updater. Run this on the hub once a newer release is published. It checks the release with the verifier and key the hub already has, takes the updater from that verified release, and runs it.
+### Update from 1.0.0 or earlier
+
+These hubs have no updater yet, so the first update runs over SSH. Later updates work from Settings. Make a copy of the hub’s card, then run this on the hub:
 
 ```sh
 (
   set -eu
   cd "$(mktemp -d)"
-  for name in starnest.tar.gz starnest.sha256 starnest.sig; do
+  for name in starnest.tar.gz starnest.sha256; do
     curl -fsSLO "https://github.com/Golps/StarnestHub/releases/latest/download/$name"
   done
-  /opt/homebridge/bin/node /opt/starnest/scripts/verify-release.mjs starnest.tar.gz starnest.sig
+  sha256sum -c starnest.sha256
   tar -xzf starnest.tar.gz scripts/update.py
   sudo python3 -I scripts/update.py --from .
 )
 ```
 
-If your hub still trusts the 0.7.1 or earlier key, follow the [one-time verification steps](#signing-key-transition-for-072) first. Keep the trusted public key at `/etc/starnest/release-signing.pub`, owned by root with mode 0644. Never replace it from a downloaded bundle.
+Releases up to 1.0.0 were signed with a separate key. Starnest no longer uses one, so the `verify-release.mjs` steps in older guides don’t apply to 1.1.0 or later.
 
-For local builds, `npm run build` produces an unsigned archive. Signing requires a separately protected Ed25519 private key via `STARNEST_RELEASE_SIGNING_KEY` and `npm run sign`.
+For local builds, `npm run build` creates the archive and its checksum in `release/`.
 
 Media installations moving from a release before 0.5.6 must run `bash /opt/starnest/scripts/install-streaming-tls.sh` as root and restart `starnest-media`. The script creates a separate streaming certificate without changing portal trust. External recorders must use the RTSPS address and trust that certificate. It is valid for ten years. Plan ahead to update recorder trust when renewing it. Your camera selections, recording settings and HomeKit pairing can stay in place.
 
@@ -319,26 +320,3 @@ sudo bash /opt/starnest/scripts/portal-certificate.sh --renew
 ```
 
 The command prints the new fingerprint. If the hub’s address changed, it also adds the current one. Passkeys keep working after you trust the new certificate.
-
-### Signing key transition for 0.7.2
-
-<details>
-<summary>Expand if your hub still trusts the 0.7.1 or earlier release key</summary>
-
-The release signing identity changed for 0.7.2. The earlier private signing key was unavailable, so the old identity cannot certify the replacement. There is no automatic trust transfer. This change has no effect on a running hub. Your owner passkeys, Google authorization, Apple Home pairing, portal certificate and recording keys are separate.
-
-**If you already have a working hub**, keep it running until you have a backup and can verify the replacement fingerprint through an independent trusted channel. Do not run the fresh installer on it. Keep a copy of the old trusted public key and the matching signed release for rollback. A signature error against the old key is expected. Do not bypass the verifier.
-
-The SHA-256 fingerprints below cover the exact public PEM file bytes. For reference, the 0.7.1 key is `e31f8c4a38a03e4d2f851f375511c04382905aa58361046a433bd4185597a4d4` and the 0.7.2 key is `fb1dc220d2063628d0cc1f8d4cc2edd25baf91ab2c4cf02463b5b63479298fee`. A fingerprint read only from the same location as the download cannot establish independent trust.
-
-1. Obtain the replacement [0.7.2 public key](https://github.com/Golps/StarnestHub/blob/0.7.2/security/release-signing.pub) separately and save it as `starnest-0.7.2.pub`. Put it in a private staging folder on the hub with the three release files.
-2. On the hub run `sha256sum starnest-0.7.2.pub`. Compare the entire digest to the independently confirmed fingerprint. Stop on any mismatch.
-3. Run `sha256sum -c starnest.sha256`, then use your existing verifier with the explicit, verified key as shown below. Stop on any error.
-
-```sh
-/opt/homebridge/bin/node /opt/starnest/scripts/verify-release.mjs starnest.tar.gz starnest.sig starnest-0.7.2.pub
-```
-
-4. Extract `scripts/update.py` from the bundle you just verified. Replace `/etc/starnest/release-signing.pub` with the verified public key after keeping a copy of the old one, then run the updater with `--from` as shown [above](#update-from-100). The command to install the key is `sudo install -o root -g root -m 0644 starnest-0.7.2.pub /etc/starnest/release-signing.pub`. If rolling back, restore the old key with the old application and state. Never install a key from inside an unverified archive.
-
-</details>

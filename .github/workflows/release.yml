@@ -1,0 +1,52 @@
+# Tests every pull request. When a new version reaches main, publishes it.
+name: Test and release
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency: ${{ github.workflow }}-${{ github.ref }}
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+      - run: npm run test:system
+      - name: Check the bundle of a version that is not released yet
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          gh release list --limit 200 --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/released"
+          if grep -qxF "$version" "$RUNNER_TEMP/released"; then
+            echo "$version is already released."
+            exit 0
+          fi
+          python3 scripts/build-release.py --check
+          test -s release/notes.md
+          grep -qF "$version" release/notes.md || { echo 'release/notes.md is for another version.'; exit 1; }
+          echo "new=$version" >> "$GITHUB_OUTPUT"
+  publish:
+    needs: test
+    if: github.event_name == 'push' && needs.test.outputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.test.outputs.version }}
+        run: |
+          gh release create "$VERSION" release/starnest.tar.gz release/starnest.sha256 \
+            --target "$GITHUB_SHA" --title "Starnest $VERSION" --notes-file release/notes.md --latest
