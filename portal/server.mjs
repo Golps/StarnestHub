@@ -157,7 +157,9 @@ async function handler(req,res){
     try{await api('/setup-wizard/get-setup-wizard-token');}catch(e){fail(e.status===403?403:503,e.status===403?'This hub already has an owner. Reload the page to sign in.':'The bridge is still starting. Try again shortly.');}
     await api('/setup-wizard/create-first-user','POST',{name:'Starnest administrator',username:b.username,password:b.password,admin:true});
    }
-   const data=await api('/auth/login','POST',{username:b.username,password:b.password});
+   let data;
+   try{data=await api('/auth/login','POST',{username:b.username,password:b.password});}
+   catch(e){if(e.status!==401&&e.status!==403)throw e;fail(401,'That username or password isn’t right.');}
    if(typeof data.access_token!=='string')fail(502,'Bridge login did not return a session.');
    const id=randomBytes(32).toString('hex');
    const remember=b.remember===true;

@@ -319,7 +319,8 @@ export function createVideoSecurity({request,notice,onLock,onUnlock,onContinue})
   $('ownerTitle').textContent=mode==='setup'?'Create your passkey':mode==='recovery'?'Add a new passkey':'Sign-in & recovery';
   $('ownerIntro').textContent=mode==='setup'?'Choose where to save your passkey. Finish within five minutes to keep access to this hub.':
    mode==='recovery'?'Choose a sign-in method you can still use. Remove lost passkeys after you test the new one.':
-   'Add and test a second passkey. If you lose access, you’ll need an administrator terminal on the hub.';
+   hasKeys(state)?'Add and test a second passkey. If you lose access, you’ll need an administrator terminal on the hub.':
+   'Add a passkey to sign in without your password.';
   $('closeVideoSecurity').hidden=mode==='setup';
   $('ownerContinue').hidden=true;
   $('lockVideosNow').hidden=!!mode;
