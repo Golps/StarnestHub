@@ -55,6 +55,7 @@ portal/public/style.css
 portal/public/symbols/account.svg
 portal/public/symbols/home.svg
 portal/public/video-security.js
+portal/public/welcome.html
 portal/recovery.mjs
 portal/request-limits.mjs
 portal/server.mjs
@@ -64,6 +65,7 @@ portal/vendor/qrcode.cjs
 portal/vendor/webauthn.LICENSE
 portal/vendor/webauthn.mjs
 portal/video-security.mjs
+portal/welcome.mjs
 runtime/camera-media.mjs
 runtime/camera-performance.mjs
 runtime/ffmpeg-npm-shrinkwrap.json

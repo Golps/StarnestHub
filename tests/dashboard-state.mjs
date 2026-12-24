@@ -2,11 +2,11 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 // Minimal DOM and controlled clock for the dashboard module. No network or real devices.
 class E {
- constructor(id=''){Object.assign(this,{id,hidden:false,dataset:{},parentElement:{hidden:false},children:[],value:'',elements:{password:{}},classList:{remove(){},add(){},toggle(){}}})}
+ constructor(id=''){Object.assign(this,{id,hidden:false,dataset:{},parentElement:{hidden:false},children:[],value:'',elements:{username:{value:''},password:{}},classList:{remove(){},add(){},toggle(){}}})}
  get options(){return this.children}
  get selectedOptions(){return this.children.filter(o=>o.selected)}
  append(...nodes){this.children.push(...nodes)} replaceChildren(...nodes){this.children=nodes}
- setAttribute(){} removeAttribute(){} addEventListener(){} after(){} insertBefore(){} focus(){} reset(){} pause(){} load(){} querySelectorAll(){return []}
+ setAttribute(){} removeAttribute(){} addEventListener(name,fn){this['on'+name]??=fn} after(){} insertBefore(){} focus(){} reset(){} pause(){} load(){} querySelectorAll(){return []}
  querySelector(){return new E()} click(){return this.onclick?.()} close(){this.open=false} showModal(){this.open=true}
 }
 let nodes=new Map(),timers={},owner=false,setup=true,provider=null,requests=[]
@@ -26,11 +26,11 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve))
 const clips=Array.from({length:60},(_,i)=>({id:String(i).padStart(32,'0'),startedAt:1700000000000-i,endedAt:1700000010000-i,mode:'continuous',name:'fixture',bytes:10,categories:[]}))
 globalThis.fetch=async url=>{
  requests.push(url)
- if(url==='/api/setup-passkey'){setup=false;owner=true}
+ if(url==='/api/setup'){setup=false;owner=true}
  if(url==='/api/video-security/lock'){owner=false}
- const s={locked:!owner,passkeyFirst:!setup&&!provider,providers:{icloud:false,google:false,"security-key":false},credentials:[],passwordFallback:setup||provider==='existing',rpID:"starnest.local",passkeyAddress:"https://starnest.local",expiresAt:Date.now()+900000}
+ const s={locked:!owner,providers:{icloud:false,google:false,"security-key":false},credentials:[],passwordFallback:true,rpID:"starnest.local",passkeyAddress:"https://starnest.local",expiresAt:Date.now()+900000}
  const routes={
- bootstrap:{setup,passwordRequired:true},"video-security/status":s,"setup-passkey":s,"video-security/lock":s,
+ bootstrap:{setup,passwordRequired:true},"video-security/status":s,setup:s,"video-security/lock":s,
  settings:{passwordRequired:provider!=='existing',ownerAuthenticated:owner,hasPasskeys:false},
  status:{provider,bridge:'up',accountSaved:!!provider,accessories:provider?[{name:"Example doorbell",model:"Fixture",managedByGoogle:provider==="sdm",id:'a'.repeat(64)}]:[]},
  pairing:{pin:'00000000',isPaired:false},
@@ -42,11 +42,18 @@ globalThis.fetch=async url=>{
  return {ok:true,status:200,json:async()=>data}
 }
 await import('../portal/public/app.js');await settle()
-assert.equal($('firstPasskey').hidden,false)
-await $('firstPasskey').click();await settle()
-assert.equal($('videoSecurityPanel').open,true)
+assert.equal($('localLoginFields').hidden,false)
+assert.equal($('repeatPassword').hidden,false)
+const answers={username:'owner',password:'synthetic-password',repeat:'mistyped'}
+globalThis.FormData=class{get(name){return answers[name]}}
+const submit=async()=>{$('loginform').onsubmit({preventDefault(){},currentTarget:$('loginform')});await settle();await settle()}
+await submit()
+assert.match($('notice').textContent,/don’t match/)
+assert.equal(setup,true)
+answers.repeat=answers.password;await submit()
+assert.equal(setup,false)
+assert.equal($('dashboard').hidden,false)
 assert.equal($('recordingsButton').hidden,true)
-$('closeVideoSecurity').click()
 provider='sdm';await $('refresh').click()
 assert.equal($('recordingsButton').hidden,true)
 assert.equal($('deviceFilters').parentElement.hidden,true)

@@ -16,6 +16,7 @@ import {access,readFile,mkdir,rm,writeFile} from 'node:fs/promises';
 import {pipeline} from 'node:stream/promises';
 import {networkInterfaces} from 'node:os';
 import {join} from 'node:path';
+import {serveWelcome} from './welcome.mjs';
 import {randomBytes,createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('./public/',import.meta.url));
@@ -52,16 +53,15 @@ function isLocalPeer(req){
  const p=ipNumber(peer);
  return Object.values(networkInterfaces()).flat().some(i=>i.family==='IPv4'&&!i.internal&&((p&ipNumber(i.netmask))===(ipNumber(i.address)&ipNumber(i.netmask))));
 }
-function setupElsewhere(peer){
- return 'Finish setup on the computer you installed from. To use this one instead, run this on the hub: sudo bash /opt/starnest/scripts/install-portal.sh '+peer;
-}
 async function passwordFreeToken(){
  try{return (await api('/auth/noauth','POST',{})).access_token;}catch(e){if(e.status===401||e.status===403)return null;throw e;}
 }
-const videoSecurity=await createVideoSecurity({stateDir,api});
+const videoSecurity=await createVideoSecurity({stateDir,api,bridgeToken:readBridgeToken});
 const inventory=await deviceInventory({stateDir,api,fail});
 const photoChoices=await photoSelection({stateDir,api,fail});
 const allowed=new Set((process.env.STARNEST_HOSTS||'starnest.local,localhost').split(','));
+// The router may give the hub a new address, so its current ones are always accepted.
+const knownHost=name=>allowed.has(name)||Object.values(networkInterfaces()).flat().some(i=>i.address===name);
 const plugin='homebridge-nest-accfactory';
 const deviceAccess=deviceAccessSetup({api});
 function fail(status,message){throw Object.assign(new Error(message),{status});}
@@ -139,7 +139,7 @@ async function handler(req,res){
   guard(req,res);
   if(!isLocalPeer(req))fail(403,'This portal is available only on the home network.');
   const host=req.headers.host||'';const hostname=host.replace(/:\d+$/,'');
-  if(!allowed.has(hostname))fail(403,'Unrecognized portal address.');
+  if(!knownHost(hostname))fail(403,'Unrecognized portal address.');
   const path=new URL(req.url,`https://${host}`).pathname;
   if(req.method!=='GET'&&req.method!=='HEAD'&&req.headers.origin!==`https://${host}`)fail(403,'Open this request from the portal.');
   if(path.startsWith('/api/video-security/')){const result=await videoSecurity.route(req,res,path,req.method==='POST'?await body(req):undefined);return json(result);}
@@ -148,22 +148,13 @@ async function handler(req,res){
    let setup=false;try{await api('/setup-wizard/get-setup-wizard-token');setup=true;}catch(e){if(e.status!==403)throw e;}
    const security=videoSecurity.status(req);return json({setup,passwordRequired:setup||!security.passwordFallback||Object.values(security.providers).some(Boolean)||!(await passwordFreeToken())});
   }
-  if(path==='/api/setup-passkey'&&req.method==='POST'){
-   rate(req);await body(req);const peer=(req.socket.remoteAddress||'').replace(/^::ffff:/,'');
-   if(!process.env.STARNEST_SETUP_IP||peer!==process.env.STARNEST_SETUP_IP)fail(403,setupElsewhere(peer));
-   if(hostname!==(process.env.STARNEST_PASSKEY_RPID||'starnest.local'))fail(400,'Open the trusted local hostname for passkey setup.');
-   try{await api('/setup-wizard/get-setup-wizard-token');}catch{fail(403,'Initial setup is no longer available.');}
-   const hiddenPassword=randomBytes(32).toString('base64url');
-   await api('/setup-wizard/create-first-user','POST',{name:'Starnest administrator',username:'starnest-owner',password:hiddenPassword,admin:true});
-   return json(await videoSecurity.startPasskeySetup(req,res));
-  }
   if((path==='/api/login'||path==='/api/setup')&&req.method==='POST'){
    rate(req);if(path==='/api/login'&&!videoSecurity.status(req).passwordFallback)fail(403,'Sign in with an approved passkey.');const b=await body(req);
    if(typeof b.username!=='string'||typeof b.password!=='string'||!b.username.length||!b.password.length||b.username.length>64||b.password.length>512)fail(400,'Enter a username and password.');
    if(path==='/api/setup'){
-    const peer=(req.socket.remoteAddress||'').replace(/^::ffff:/,'');
-    if(!process.env.STARNEST_SETUP_IP||peer!==process.env.STARNEST_SETUP_IP)fail(403,setupElsewhere(peer));
-    if(b.password.length<1)fail(400,'Choose a password with at least one character.');
+    // Like any new device, the hub belongs to the first person at home who sets it up.
+    if(b.password.length<8)fail(400,'Choose a password with at least 8 characters.');
+    try{await api('/setup-wizard/get-setup-wizard-token');}catch(e){fail(e.status===403?403:503,e.status===403?'This hub already has an owner. Reload the page to sign in.':'The bridge is still starting. Try again shortly.');}
     await api('/setup-wizard/create-first-user','POST',{name:'Starnest administrator',username:b.username,password:b.password,admin:true});
    }
    const data=await api('/auth/login','POST',{username:b.username,password:b.password});
@@ -281,3 +272,4 @@ const server=https.createServer({key:tlsKey,cert:tlsCert,minVersion:'TLSv1.2'},h
 limitConnections(server);
 server.requestTimeout=30000;server.headersTimeout=10000;server.keepAliveTimeout=5000;server.maxRequestsPerSocket=100;server.setTimeout(20000,socket=>socket.destroy());
 server.listen(Number(process.env.PORT||443),'0.0.0.0',()=>console.log('Starnest local portal started.'));
+if(!process.env.PORT)serveWelcome({knownHost});

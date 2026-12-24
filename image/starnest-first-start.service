@@ -1,0 +1,12 @@
+[Unit]
+Description=Install the latest Starnest on a new card
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/lib/starnest-first-start.py
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

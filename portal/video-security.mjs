@@ -11,7 +11,7 @@ const digest=value=>createHash('sha256').update(value).digest('hex');
 // a sign-in from the last five minutes, which activity never extends.
 const lifetime=15*60*1000,longest=8*60*60*1000,freshness=5*60*1000;
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
-export async function createVideoSecurity({stateDir,api,now=Date.now,rpID=process.env.STARNEST_PASSKEY_RPID||'starnest.local',originScheme='https'}){
+export async function createVideoSecurity({stateDir,api,bridgeToken,now=Date.now,rpID=process.env.STARNEST_PASSKEY_RPID||'starnest.local',originScheme='https'}){
  if(originScheme!=='https'&&!(originScheme==='http'&&rpID==='localhost'))throw Error('Passkeys require HTTPS.');
  const file=join(stateDir,'video-security.json');let state={version:1,passwordFallback:true,userId:randomBytes(32).toString('base64url'),providers:Object.fromEntries(providers.map(p=>[p,false])),credentials:[]};
  try{const saved=JSON.parse(await readFile(file,'utf8'));if(saved.version!==1||typeof saved.userId!=='string'||!Array.isArray(saved.credentials)||!providers.every(p=>typeof saved.providers?.[p]==='boolean'))throw Error('Invalid recording security state');state={passwordFallback:true,...saved};}catch(e){if(e.code!=='ENOENT')throw e;}
@@ -45,11 +45,24 @@ export async function createVideoSecurity({stateDir,api,now=Date.now,rpID=proces
   state.passwordVerified=true;
   grant(req,res);return status(req);
  }
+ async function resetPassword(password){
+  const token=await bridgeToken(),users=await api('/users','GET',undefined,token),user=users.find(u=>u.admin);
+  if(!user)fail(409,'The bridge has no administrator account.');
+  await api('/users/'+user.id,'PATCH',{name:user.name,username:user.username,admin:true,password},token);
+  return user.username;
+ }
  async function route(req,res,path,data){
   const endpoint=path.slice('/api/video-security'.length);
   if(endpoint==='/status'&&req.method==='GET')return status(req);
   if(endpoint==='/unlock'&&req.method==='POST')return login(req,res,data);
-  if(endpoint==='/recover'&&req.method==='POST'){limit(req);origin(req);if(!await consumeRecoveryCode(stateDir,data.code,now()))fail(403,'Recovery code is invalid or expired.');grant(req,res);return status(req);}
+  if(endpoint==='/recover'&&req.method==='POST'){
+   limit(req);
+   if(state.passwordFallback){if(typeof data.password!=='string'||data.password.length<8||data.password.length>512)fail(400,'Choose a new password with at least 8 characters.');}
+   else origin(req);
+   if(!await consumeRecoveryCode(stateDir,data.code,now()))fail(403,'Recovery code is invalid or expired.');
+   const username=state.passwordFallback?await resetPassword(data.password):undefined;
+   grant(req,res);return {...status(req),username};
+  }
   if(endpoint==='/extend'&&req.method==='POST')return extend(req);
   if(endpoint==='/lock'&&req.method==='POST'){lock(req,res);return {locked:true};}
   if(endpoint==='/register/options'&&req.method==='POST'){
@@ -85,5 +98,5 @@ export async function createVideoSecurity({stateDir,api,now=Date.now,rpID=proces
   }
   fail(404,'Not found.');
  }
- return {route,requireOwner,status,lock,grant,async startPasskeySetup(req,res){if(state.credentials.length)fail(409,'Passkey setup is already complete.');state.passkeyFirst=true;state.passwordFallback=false;state.passwordVerified=false;await save();grant(req,res);return status(req);},async grantLogin(req,res,token){if(!state.passwordFallback)return;let claims;try{claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url'));}catch{return;}if(claims.admin===true&&claims.service===undefined&&Number.isFinite(claims.exp)&&claims.exp*1000>now()){state.passwordVerified=true;grant(req,res);}}};
+ return {route,requireOwner,status,lock,grant,async grantLogin(req,res,token){if(!state.passwordFallback)return;let claims;try{claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url'));}catch{return;}if(claims.admin===true&&claims.service===undefined&&Number.isFinite(claims.exp)&&claims.exp*1000>now()){state.passwordVerified=true;grant(req,res);}}};
 }

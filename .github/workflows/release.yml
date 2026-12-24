@@ -35,18 +35,45 @@ jobs:
           test -s release/notes.md
           grep -qF "$version" release/notes.md || { echo 'release/notes.md is for another version.'; exit 1; }
           echo "new=$version" >> "$GITHUB_OUTPUT"
-  publish:
+  image:
     needs: test
+    if: needs.test.outputs.version != ''
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends systemd-container parted jq
+      - name: Build the card image
+        run: sudo python3 image/build.py "$RUNNER_TEMP/image"
+      - name: Start it as a new hub and set it up
+        run: sudo bash image/test.sh "$RUNNER_TEMP/image/starnest.img"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image
+          compression-level: 0
+          retention-days: 3
+          path: |
+            ${{ runner.temp }}/image/starnest.img.xz
+            ${{ runner.temp }}/image/starnest.rpi-imager-manifest
+  publish:
+    needs: [test, image]
     if: github.event_name == 'push' && needs.test.outputs.version != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+          path: image/output
       - env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.test.outputs.version }}
         run: |
           gh release create "$VERSION" release/starnest.tar.gz release/starnest.sha256 \
+            image/output/starnest.img.xz image/output/starnest.rpi-imager-manifest \
             --target "$GITHUB_SHA" --title "Starnest $VERSION" --notes-file release/notes.md --latest

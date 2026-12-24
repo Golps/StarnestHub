@@ -1,29 +1,24 @@
-## Install Starnest 1.1.0
+## Starnest 1.2.0
 
-Put Raspberry Pi OS Lite on a card, connect to the Pi over SSH and run:
+Setting up a hub no longer needs a terminal.
 
-```sh
-curl -fsSLo pi https://raw.githubusercontent.com/Golps/StarnestHub/main/install && sh pi
-```
+1. Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/) on your computer.
+2. Download **starnest.rpi-imager-manifest** below and open it. Choose **Starnest** and write your card.
+3. Put the card in the Pi, plug it in, and open **http://starnest.local** on a phone or computer at home.
 
-Then open **https://starnest.local** and follow the setup. The [installation guide](https://github.com/Golps/StarnestHub/blob/1.1.0/docs/installation.md) covers every step.
+The [README](https://github.com/Golps/StarnestHub#install) covers every step, and other computers can still use the one-line command.
 
 ## Already running Starnest?
 
-Run the [one-time update](https://github.com/Golps/StarnestHub/blob/1.1.0/docs/installation.md#update-from-100) over SSH. Your account and Apple Home pairing stay in place. From then on, update from **Settings**.
-
-To use the portal on an iPhone or iPad, a hub set up on 1.0.0 or earlier also needs a [new certificate](https://github.com/Golps/StarnestHub/blob/1.1.0/docs/installation.md#renew-the-portal-certificate).
+On 1.1.0, open **Settings → Updates & backup → Check for updates**. On 1.0.0 or earlier, run the [one-time update](https://github.com/Golps/StarnestHub/blob/main/docs/installation.md#update-from-100) over SSH. Your account, passkeys and Apple Home pairing stay in place.
 
 ## What changed
 
-- **Outages.** Google devices and events come back on their own after an outage. The overview says whether the internet, Google or your sign-in is the problem, and what to do next.
-- **Updates.** Update from Settings. If an update fails or the power goes out, the previous version returns.
-- **Backups.** Download an encrypted backup and move to a new hub without pairing again.
-- **iPhone and iPad.** New hubs create a certificate that follows Apple’s rules, with trust steps on the sign-in page.
-- **Recordings.** Filter by day, step between clips, and download or delete from the viewer.
-- **Sign-in.** You stay signed in while you use the portal, for up to 8 hours.
-- **No release keys.** The installer and updater download from this repository and check that the file arrived intact.
+- **Ready-made card.** The image starts the hub, shows its progress at starnest.local and always installs the latest release.
+- **Simpler first setup.** The first person who opens a new hub on the home network chooses its password. It no longer has to be the computer you installed from. Passkeys are in Settings.
+- **The browser warning is explained** before you see it, at http://starnest.local.
+- **Forgotten passwords.** A recovery code now lets you choose a new password.
+- **Changed addresses.** The portal keeps working when your router gives the hub a new address.
+- **Interrupted installations** continue by themselves, even if a newer release came out in the meantime.
 
-Google [retires the Nest app on January 25, 2027](https://github.com/Golps/StarnestHub/blob/1.1.0/README.md#googles-changes-on-january-25-2027). Check how it affects older cameras.
-
-Tested on simulated hubs. Physical Pis, iPhone certificate trust, live Google consent and Apple Home pairing still need field testing.
+The card image is tested on ARM64 with real Raspberry Pi OS and Homebridge, including a power cut. Physical Pis, iPhone certificate trust, live Google consent and Apple Home pairing still need field testing.

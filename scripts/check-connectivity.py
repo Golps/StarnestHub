@@ -71,22 +71,22 @@ def interface_name(name):
     return name
 
 
-def setup_route(address):
-    peer = ipaddress.IPv4Address(address)
-    if peer.is_loopback or peer.is_unspecified or peer.is_multicast:
-        raise ValueError('Enter the IPv4 LAN address of the setup computer')
-    code, raw = run('ip', '-j', '-4', 'route', 'get', str(peer))
-    routes = json.loads(raw or '[]')
-    if code or not routes:
-        raise ValueError('No IPv4 route to the setup computer')
-    route = routes[0]
-    source = ipaddress.IPv4Address(route['prefsrc'])
-    device = route['dev']
-    if device == 'lo':  # A browser on the hub can use its own LAN address.
-        code, raw = run('ip', '-j', '-4', 'addr', 'show', 'scope', 'global')
-        device = next((item['ifname'] for item in json.loads(raw or '[]')
-                       if any(a.get('local') == str(source) for a in item['addr_info'])), None)
-    return interface_name(device), str(source)
+def hub_address():
+    # An installed hub keeps its interface. A new one uses its way to the internet.
+    code, raw = run('ip', '-j', '-4', 'addr', 'show', 'scope', 'global')
+    found = {}
+    for item in json.loads(raw or '[]') if not code else []:
+        for entry in item.get('addr_info', []):
+            if entry.get('local'):
+                found.setdefault(item['ifname'], entry['local'])
+    try:
+        saved = LAN_CONFIG.read_text().strip()
+    except FileNotFoundError:
+        saved = None
+    device = saved if saved in found else monitored_interface(None)
+    if device not in found:
+        raise ValueError('This hub has no IPv4 address on your home network')
+    return interface_name(device), str(ipaddress.IPv4Address(found[device]))
 
 
 def monitored_interface(previous):
@@ -267,12 +267,12 @@ def main():
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--setup-route', metavar='ADMIN_IPV4')
+    parser.add_argument('--hub-address', action='store_true', help='print the LAN interface and its IPv4 address')
     args = parser.parse_args()
-    if args.setup_route:
+    if args.hub_address:
         try:
-            print(*setup_route(args.setup_route))
+            print(*hub_address())
         except (ValueError, KeyError, OSError) as err:
-            parser.exit(1, f'Cannot select the setup LAN: {err}\n')
+            parser.exit(1, f'Check the network connection: {err}.\n')
     else:
         main()

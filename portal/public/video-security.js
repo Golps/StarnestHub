@@ -48,23 +48,32 @@ export function createVideoSecurity({request,notice,onLock,onUnlock,onContinue})
   }else target.hidden=true;
   return target.hidden;
  }
+ function needField(id,needed){
+  $(id).hidden=!needed;
+  $(id).querySelector('input').disabled=!needed;
+ }
  function configureLogin(value,setup){
   const keys=hasKeys(value),ready=passkeyReady($('loginAddress'),value);
   $('logintitle').textContent=setup?'Set up Starnest':'Sign in to Starnest';
-  $('loginhint').textContent=setup?'Create a passkey on this computer to manage your hub. You’ll connect Google next.':
+  $('loginhint').textContent=setup?'Choose a password for your hub. You’ll connect Google next.':
    needsKey(value)?'Passkey setup wasn’t finished. Use a recovery code to continue.':
-   keys?'Use a passkey saved on your device or security key.':'Use your local administrator account.';
-  $('firstPasskey').hidden=!setup;
-  $('firstPasskey').disabled=!ready;
+   keys?'Use a passkey saved on your device or security key.':'Use the account you chose when you set up this hub.';
   $('loginPasskey').hidden=setup||!keys;
   $('loginPasskey').disabled=!ready;
   const fields=$('localLoginFields');
-  fields.hidden=fields.disabled=setup||!value.passwordFallback;
+  fields.hidden=fields.disabled=!setup&&!value.passwordFallback;
+  const {username,password}=$('loginform').elements;
+  if(setup&&!username.value)username.value='owner';
+  password.minLength=setup?8:1;
+  password.autocomplete=setup?'new-password':'current-password';
+  needField('repeatPassword',setup);
   $('loginbutton').classList.toggle('secondary',keys);
-  $('loginbutton').textContent=keys?'Sign in with password':'Sign in';
-  $('recoverAccess').hidden=setup||location.hostname!==value.rpID;
+  $('loginbutton').textContent=setup?'Create account':keys?'Sign in with password':'Sign in';
+  $('recoverAccess').hidden=setup||!value.passwordFallback&&location.hostname!==value.rpID;
+  needField('recoveryPassword',!setup&&value.passwordFallback);
+  $('trustHub').hidden=setup;
   if(!setup&&needsKey(value))$('recoverAccess').open=true;
-  if(!setup&&!keys&&value.passwordFallback)$('loginAddress').hidden=true;
+  if(!keys&&value.passwordFallback)$('loginAddress').hidden=true;
  }
  function finish(value){
   arm(value);

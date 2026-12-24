@@ -42,11 +42,11 @@
   <p id="loginhint">Use your local owner access.</p>
   <p id="loginAddress" class="owner-feedback" role="status" hidden></p>
   <form id="loginform">
-    <button id="firstPasskey" type="button" hidden>Set up with a passkey</button>
     <button id="loginPasskey" type="button" hidden>Sign in with passkey</button>
     <fieldset id="localLoginFields" hidden disabled>
       <label>Username<input name="username" required autocomplete="username" maxlength="64" autocapitalize="none" spellcheck="false"></label>
       <label>Password<input name="password" type="password" required autocomplete="current-password" maxlength="512"></label>
+      <label id="repeatPassword" hidden>Repeat password<input name="repeat" type="password" disabled required autocomplete="new-password" maxlength="512"></label>
       <label class="switchrow"><span>Remember me for 30 days</span><input class="switch" role="switch" id="remember" name="remember" type="checkbox"></label>
       <button id="loginbutton">Sign in</button>
     </fieldset>
@@ -57,7 +57,8 @@
     <code>sudo python3 /opt/starnest/scripts/create-recovery-code.py</code>
     <form id="recoverForm">
       <label>Recovery code<input name="code" type="password" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" aria-describedby="recoveryHint"></label>
-      <p id="recoveryHint">Use the code within 10 minutes. Then add a new passkey.</p>
+      <label id="recoveryPassword" hidden>New password<input name="password" type="password" disabled required autocomplete="new-password" minlength="8" maxlength="512"></label>
+      <p id="recoveryHint">Use the code within 10 minutes.</p>
       <button type="submit" class="secondary">Recover access</button>
     </form>
     <p id="recoverState" class="owner-feedback" role="status"></p>

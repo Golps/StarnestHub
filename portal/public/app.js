@@ -248,29 +248,25 @@ $('loginform').addEventListener('submit',event=>{
   const form=event.currentTarget;
   void action($('loginbutton'),async()=>{
     const f=new FormData(form);
-    await request('login','POST',{username:f.get('username'),password:f.get('password'),remember:f.get('remember')==='on'});
+    if(setup&&f.get('password')!==f.get('repeat'))throw Error('The passwords don’t match.');
+    await request(setup?'setup':'login','POST',{username:f.get('username'),password:f.get('password'),remember:f.get('remember')==='on'});
+    setup=false;
     form.reset();
     videoSecurity.syncSession(await request('video-security/status'));
     await refresh();
   });
-});
-async function enroll(value,intent){
-  setup=false;
-  videoSecurity.acceptRecovery(value);
-  await videoSecurity.openSecurity(intent);
-  await refresh();
-}
-$('firstPasskey').onclick=()=>action($('firstPasskey'),async()=>{
-  await enroll(await request('setup-passkey','POST',{}),'setup');
 });
 $('recoverForm').onsubmit=event=>{
   event.preventDefault();
   const form=event.currentTarget;
   return action(form.querySelector('button'),async()=>{
     try{
-      const value=await request('video-security/recover','POST',{code:new FormData(form).get('code')});
+      const value=await request('video-security/recover','POST',Object.fromEntries(new FormData(form)));
       form.reset();
-      await enroll(value,'recovery');
+      videoSecurity.acceptRecovery(value);
+      if(value.username)notice('Password changed. Sign in as “'+value.username+'” next time.');
+      else await videoSecurity.openSecurity('recovery');
+      await refresh();
     }catch(error){$('recoverState').textContent=error.message;}
   });
 };

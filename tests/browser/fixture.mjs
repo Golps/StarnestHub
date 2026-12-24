@@ -85,11 +85,12 @@ async function api(req, res, path) {
     case '/api/bootstrap':
       if (scenario !== 'fresh') owner.grant(req, res);
       return {setup, passwordRequired: true};
-    case '/api/setup-passkey':
+    case '/api/setup':
       if (!setup) throw Error('Setup already completed');
       setup = false;
       initialized = true;
-      return owner.startPasskeySetup(req, res);
+      owner.grant(req, res);
+      return {ok:true};
   }
   if (owner.status(req).locked) throw Object.assign(Error('Please sign in.'), {status:401});
   switch (path) {
