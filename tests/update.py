@@ -1,5 +1,4 @@
 """Check which releases the updater accepts and that a failed update is undone."""
-import base64
 import hashlib
 import importlib.util
 import io
@@ -21,13 +20,10 @@ class Update(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.key = self.root / "signing.pem"
-        subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", self.key], check=True)
-        subprocess.run(["openssl", "pkey", "-in", self.key, "-pubout", "-out", self.root / "trusted.pub"], check=True)
         paths = {name: self.root / name.lower() for name in ("APP", "BRIDGE", "UNITS", "MAINTENANCE", "PORTAL_STATE")}
         for path in paths.values():
             path.mkdir()
-        paths.update(KEY=self.root / "trusted.pub", JOURNAL=paths["MAINTENANCE"] / "update.json",
+        paths.update(JOURNAL=paths["MAINTENANCE"] / "update.json",
                      RECOVERY=paths["UNITS"] / "starnest-update-recovery.service", STATUS=self.root / "run/status.json",
                      PORTAL_ENV=self.root / "portal.env")
         for name, value in paths.items():
@@ -51,9 +47,6 @@ class Update(unittest.TestCase):
             for item in extra:
                 archive.addfile(item)
         (folder / "starnest.sha256").write_text(hashlib.sha256(bundle.read_bytes()).hexdigest() + "  starnest.tar.gz\n")
-        raw = folder / "raw"
-        subprocess.run(["openssl", "pkeyutl", "-sign", "-inkey", self.key, "-rawin", "-in", bundle, "-out", raw], check=True)
-        (folder / "starnest.sig").write_bytes(base64.b64encode(raw.read_bytes()))
         return folder
 
     def app_version(self):
@@ -64,13 +57,9 @@ class Update(unittest.TestCase):
         if args[0] != "systemctl":
             return subprocess.run([str(a) for a in args], check=True, **kwargs)
 
-    def test_only_the_trusted_key_is_accepted(self):
+    def test_damaged_download_is_refused(self):
         folder = self.release("1.2.0")
         self.assertEqual(updater.verify(folder), folder / "starnest.tar.gz")
-        self.key.unlink()
-        subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", self.key], check=True)
-        with self.assertRaisesRegex(updater.Stopped, "not signed"):
-            updater.verify(self.release("1.2.0"))
         with (folder / "starnest.tar.gz").open("ab") as bundle:
             bundle.write(b"changed")
         with self.assertRaisesRegex(updater.Stopped, "checksum"):

@@ -96,8 +96,6 @@ scripts/recordings-vault.sh
 scripts/refresh-bridge-auth.py
 scripts/restore-backup.mjs
 scripts/update.py
-scripts/verify-release.mjs
-security/release-signing.pub
 systemd/starnest-bridge-auth.service
 systemd/starnest-bridge-auth.timer
 systemd/starnest-connectivity.service

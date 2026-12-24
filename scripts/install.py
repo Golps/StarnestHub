@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Install the signed Starnest release on a fresh Debian-family system."""
+"""Install the pinned Starnest release on a fresh Debian-family system."""
 import argparse
-import base64
 import fcntl
 import hashlib
 import ipaddress
@@ -18,12 +17,8 @@ import time
 
 VERSION = "1.1.0"
 DIGEST = "12380b3423c3a347a83b6000b8e5e931c2712d4d82ec9b6850d859759e4de677"
-# Immutable GitHub snapshot of the signed distribution, independent of the latest release alias.
+# Immutable GitHub snapshot of the distribution, independent of the latest release alias.
 DOWNLOAD = "https://raw.githubusercontent.com/Golps/StarnestHub/59b5a5763175c6f5f1e25bd3f63ab1f0442d028c/release"
-PUBLIC_KEY = b"""-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAEeZdqjvYxgs3RjJB4/bkEUf6LkVHtZA1mPO5YNVoNYE=
------END PUBLIC KEY-----
-"""
 APP = Path("/opt/starnest")
 CONFIG = Path("/etc/starnest")
 STATE = Path("/var/lib/starnest-installer")
@@ -56,16 +51,7 @@ def verify(folder):
         abort("Unexpected release checksum or filename.")
     if hashlib.sha256(bundle.read_bytes()).hexdigest() != DIGEST:
         abort("Bundle checksum mismatch.")
-    key = folder / "release-signing.pub"
-    key.write_bytes(PUBLIC_KEY)
-    signature = base64.b64decode((folder / "starnest.sig").read_bytes().strip(), validate=True)
-    if len(signature) != 64:
-        abort("Invalid Ed25519 signature length.")
-    raw = folder / "signature.bin"
-    raw.write_bytes(signature)
-    run("openssl", "pkeyutl", "-verify", "-pubin", "-inkey", key, "-rawin",
-        "-in", bundle, "-sigfile", raw)
-    print(f"Verified Starnest {VERSION}: SHA-256 and Ed25519 signature.", flush=True)
+    print(f"Verified Starnest {VERSION}: SHA-256 matches.", flush=True)
 
 
 def checkpoint(phase, peer):
@@ -133,7 +119,7 @@ def install(peer):
             abort("Resume from the original setup computer or supply its IPv4 address with --setup-ip.")
         with tempfile.TemporaryDirectory(prefix="starnest-install-") as temp:
             folder = Path(temp)
-            for name in ("starnest.tar.gz", "starnest.sha256", "starnest.sig"):
+            for name in ("starnest.tar.gz", "starnest.sha256"):
                 run("curl", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
                     "--proto-redir", "=https", "--retry", "3", "--max-time", "120",
                     "--max-filesize", "67108864", "--output", folder / name, f"{DOWNLOAD}/{name}")
@@ -158,12 +144,8 @@ def install(peer):
                         if original.is_file():
                             dest = APP / original.relative_to(source)
                             if dest.resolve() != dest or not dest.is_file() or dest.read_bytes() != original.read_bytes():
-                                abort("Installed files differ from the signed release. Inspect them before continuing.")
+                                abort("Installed files differ from the release. Inspect them before continuing.")
             CONFIG.mkdir(mode=0o755, exist_ok=True)
-            pinned = CONFIG / "release-signing.pub"
-            if pinned.exists() and pinned.read_bytes() != PUBLIC_KEY:
-                abort("The installed release key differs from the pinned key.")
-            run("install", "-m", "0644", folder / "release-signing.pub", pinned)
             if phase == "new":
                 checkpoint("files", peer)
                 phase = "files"

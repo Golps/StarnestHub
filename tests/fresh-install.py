@@ -1,9 +1,7 @@
 """Check the bootstrap trust chain without installing packages or starting services."""
-import base64
 import importlib.util
 from pathlib import Path
 import shutil
-import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -20,7 +18,7 @@ class FreshInstall(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
-        for name in ("starnest.tar.gz", "starnest.sha256", "starnest.sig"):
+        for name in ("starnest.tar.gz", "starnest.sha256"):
             shutil.copyfile(ROOT / "release" / name, self.folder / name)
 
     def test_reject_changed_archive(self):
@@ -34,17 +32,8 @@ class FreshInstall(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "Unexpected release checksum"):
             installer.verify(self.folder)
 
-    @unittest.skipUnless(subprocess.getoutput("openssl version").startswith("OpenSSL 3."),
-                         "Debian bootstrap signature verification uses OpenSSL 3")
-    def test_signature_and_pinned_public_key(self):
-        self.assertEqual(installer.PUBLIC_KEY, (ROOT / "security/release-signing.pub").read_bytes())
+    def test_accept_pinned_archive(self):
         installer.verify(self.folder)
-        sig = self.folder / "starnest.sig"
-        raw = bytearray(base64.b64decode(sig.read_bytes()))
-        raw[0] ^= 1
-        sig.write_bytes(base64.b64encode(raw))
-        with self.assertRaises(subprocess.CalledProcessError):
-            installer.verify(self.folder)
 
     def test_checkpoint_is_version_specific(self):
         with patch.object(installer, "RECEIPT", self.folder / "install.json"):

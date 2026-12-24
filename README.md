@@ -26,7 +26,7 @@ Connect from your setup computer with `ssh -4 YOUR_USER@PI_IPV4`. Run this comma
 curl -fsSLo pi https://raw.githubusercontent.com/Golps/StarnestHub/main/install && sh pi
 ```
 
-The installer checks the download and signature automatically using the included public key. If you’re using a keyboard attached to the Pi, enter the setup computer’s LAN IPv4 address when asked.
+The installer checks the download automatically. If you’re using a keyboard attached to the Pi, enter the setup computer’s LAN IPv4 address when asked.
 
 1. Open **https://starnest.local** on the setup computer. Match the certificate fingerprint against the one printed in the terminal before [trusting the certificate](docs/installation.md#first-connection).
 2. Choose **Set up with a passkey** and follow the browser prompt. Keep access to the Pi over SSH for recovery.
@@ -153,7 +153,7 @@ Camera streams still need an internet connection. [Recording and playback](docs/
 
 ## Download and verify
 
-The fresh installer handles verification. For manual installation, download `starnest.tar.gz`, `starnest.sha256` and `starnest.sig` from the same [published release](https://github.com/Golps/StarnestHub/releases/latest). Save the files together under their original names and leave the archive compressed. If you’re updating a hub, use its [installed verifier and trusted key](docs/installation.md#update-a-hub).
+The fresh installer handles verification. For manual installation, download `starnest.tar.gz` and `starnest.sha256` from the same [published release](https://github.com/Golps/StarnestHub/releases/latest). Save the files together under their original names and leave the archive compressed. To update a hub, use the [update guide](docs/installation.md#update-a-hub).
 
 **Check the archive.** Run the command for your system in the download folder.
 
@@ -164,13 +164,7 @@ The fresh installer handles verification. For manual installation, download `sta
 
 Expect `starnest.tar.gz: OK`. Stop if the file is missing or the checksum fails.
 
-**Verify the signature.** Use [Node.js 22 or newer](https://nodejs.org/en/download). Obtain a trusted copy of the [verifier](scripts/verify-release.mjs) and independently confirm the [release public key](security/release-signing.pub) through a trusted channel. Save these in the download folder as `verify-release.mjs` and `trusted-release-signing.pub`.
-
-```sh
-node verify-release.mjs starnest.tar.gz starnest.sig trusted-release-signing.pub
-```
-
-A successful check prints `Release signature verified against the trusted key.` Only continue to [manual installation](docs/installation.md#manual-installation) after both checks pass.
+The checksum shows that the file arrived intact. It comes from the same page as the archive, so it doesn’t prove who published it. Continue to [manual installation](docs/installation.md#manual-installation) once it passes.
 
 ## Running a household hub
 
@@ -214,7 +208,7 @@ npm run build
 
 To reproduce the screenshots, use an isolated checkout with Python 3.11 or later, Playwright for Python, Chrome or Chromium, Node.js and OpenSSL. Run `python3 tests/browser/capture.py ./portal-screens`. For a second browser engine, install Playwright’s WebKit and set `STARNEST_WEBKIT=1`. The tests use a local server and synthetic integrations. Fetching the verified model photos needs internet access or a prepared `STARNEST_PHOTOS` cache.
 
-Policy and runtime checks need upstream packages. The [build script](scripts/build-release.py) uses [explicit inputs](scripts/release-inputs.txt) and normalizes timestamps and ownership. It replaces the contents of the local release archive, checksum and manifest and removes the previous signature. Build in a disposable checkout. Signing requires a separately protected release key.
+Policy and runtime checks need upstream packages. The [build script](scripts/build-release.py) uses [explicit inputs](scripts/release-inputs.txt) and normalizes timestamps and ownership. It replaces the local release archive, checksum and manifest.
 
 ### Release audit
 

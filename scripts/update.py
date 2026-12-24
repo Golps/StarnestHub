@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Update this hub to a newer signed Starnest release, or put the previous one back."""
+"""Update this hub to a newer Starnest release, or put the previous one back."""
 import argparse
-import base64
 import fcntl
 import hashlib
 import json
@@ -17,12 +16,11 @@ import time
 import urllib.request
 
 REPOSITORY = "Golps/StarnestHub"
-FILES = ("starnest.tar.gz", "starnest.sha256", "starnest.sig")
+FILES = ("starnest.tar.gz", "starnest.sha256")
 LIMIT = 64 * 1024 * 1024
 NEEDED_SPACE = 1024 * 1024 * 1024
 
 APP = Path("/opt/starnest")
-KEY = Path("/etc/starnest/release-signing.pub")
 CERT = Path("/etc/starnest/tls/cert.pem")
 PORTAL_ENV = Path("/etc/starnest/portal.env")
 PORTAL_STATE = Path("/var/lib/starnest-portal")
@@ -101,28 +99,17 @@ def download(version, folder):
 
 
 def verify(folder):
-    """Check the bundle against the key this hub already trusts, never a downloaded one."""
+    """Reject a damaged or incomplete download. GitHub over HTTPS vouches for its origin."""
     bundle = folder / FILES[0]
     if bundle.stat().st_size > LIMIT:
         raise Stopped("The release is larger than permitted.")
     if (folder / FILES[1]).read_text().split() != [hashlib.sha256(bundle.read_bytes()).hexdigest(), bundle.name]:
-        raise Stopped("The release does not match its checksum.")
-    try:
-        signature = base64.b64decode((folder / FILES[2]).read_bytes().strip(), validate=True)
-    except ValueError as error:
-        raise Stopped("The release signature is damaged.") from error
-    with tempfile.NamedTemporaryFile() as raw:
-        raw.write(signature)
-        raw.flush()
-        result = subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", str(KEY), "-rawin",
-                                 "-in", str(bundle), "-sigfile", raw.name], capture_output=True)
-    if len(signature) != 64 or result.returncode:
-        raise Stopped("The release is not signed with the key this hub trusts. Nothing was changed.")
+        raise Stopped("The release does not match its checksum. Nothing was changed.")
     return bundle
 
 
 def unpack(bundle, target):
-    """Write exactly the files named by the signed manifest."""
+    """Write exactly the files named by the manifest."""
     with tarfile.open(bundle, "r:gz") as archive:
         contents = {}
         for item in archive:

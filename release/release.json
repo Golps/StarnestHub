@@ -2,9 +2,9 @@
   "version": "1.1.0",
   "files": {
     "LICENSE": "ebe88e0a68d58cbc6f1d19c486a3d5925f5d8f67e9ed7e17bb9a19175df95ca2",
-    "README.md": "478b9c8c090739461efffb9654294bb9b55bf38b04b798618ba6b64d50e40379",
-    "SECURITY.md": "655f5bfa1161fea4701ae30f8e6f8f812f04bd61c9ff84693fb9bf3f0885e3ee",
-    "THIRD_PARTY_NOTICES.md": "5686dc630448580b23225d8b1f7ecbacd3ccac990c2b3bb44af79728ebdc1c53",
+    "README.md": "2761cef161f3ebf6e5f90e9ee34215ca406e0b0bec74e7214fe4a0d2a1e4a735",
+    "SECURITY.md": "479eed22efdea89dc63ee64dd57dbc7b596377880482f47515c1ec1f0fdc0183",
+    "THIRD_PARTY_NOTICES.md": "98c6228f45fdd9c2e422ba0aa06bae9377be33f026531726a462ffd303f6a406",
     "docs/MediaMTX-LICENSE.txt": "ecae73b0a23185a35a1222edc0aae5245bb9739420bad0125b0c42e935301a80",
     "docs/assets/connection.png": "d22da596fada4e6060bd10de0b15ff86fbfb0ead90f22d7bf0841b349fc5b0b6",
     "docs/assets/dashboard-mobile.png": "6e8131f3cf2165365de088a35de3f03a5b227ab6e7bf7ec9410b27a1cb457db6",
@@ -17,10 +17,10 @@
     "docs/assets/video-settings.png": "ed651b70002252158ac3e849a43d9aa6612d7076d6dfbf3af2a72d7d2fee2348",
     "docs/homebridge-google-nest-sdm-LICENSE.txt": "21ba035b6039bda85a8fd706fc59440380e8ac827fbe470665e8373d471c11fc",
     "docs/homebridge-nest-accfactory-LICENSE.txt": "59899c6091b540582ed617e8eeaac4919dc985ccfc35459ee9752b699be5205b",
-    "docs/installation.md": "d6c762f0c86cef13b313c7a49ac3ec1c2357e445410c7002fa0312e2ca63725f",
+    "docs/installation.md": "5f714530c525c91069e3258501a3370e2f44e237a3af4671703a51c4128c5754",
     "docs/performance.md": "c35c9bb604ec4130cf496071897fb8b7fd616cf9c376b00019c3279a5b022c56",
     "docs/recording.md": "e679de12eed67cfb1678875a2c98428d136ad625f4a1cf2601d745aaaab38a59",
-    "docs/security.md": "2cad2336a46bb54e21ccce12f800a7b2f541a5a7b7163b094faf9885b68d2441",
+    "docs/security.md": "b8432ea3053af243294dc9832c649d904b9851cf32d1069ff9fe7c4c54b52850",
     "portal/accessories.mjs": "82442aefea9039ae5d95e7028f7f72c7f7629926a0b48b2a7a9db8b45d7af478",
     "portal/backup.mjs": "187521df8e95c0698b5cede3f2413168a37c5b29c8f59481d70213651d68b65e",
     "portal/bridge-auth.mjs": "f0183992ec6c09a5263d362657c59c0279e9515b700fadb0e4fcfc5120e835db",
@@ -32,7 +32,7 @@
     "portal/package.json": "030d47f2e18f3b5a4f77318b2e685366744c71e8af583847dc00b64afcbb77c4",
     "portal/pairing.mjs": "dae40edb14526273679a669a86946ae93d2ca792fba16b5cfd2749fb3dd6fbb6",
     "portal/photo-selection.mjs": "cf8911afb960b71afc1d97a1700a2e39c5a444d94b25b8974e6212179fd81b1b",
-    "portal/product-photos.mjs": "af07c9c80f8809837d53de41a9add0c367b5e362fad7ef70422f46ef5b4d921d",
+    "portal/product-photos.mjs": "f94c28db6f5e8231fd244a135a35fc2e3e3f0883bbd1646e80cc33fcb1b4ca4b",
     "portal/public/app.js": "d023532e85d9918d36c3c5f725fead79298c1604df1c7f7f755f0f9d2aecba30",
     "portal/public/apple-touch-icon.png": "07fcb7c26690b7c373f21c539a12073251c66ec89354cbd4e9da24235a006189",
     "portal/public/device-controls.js": "af11c64566ddc8663b56a1fd14611c5f11565cb18912674300047a8c74aee4fa",
@@ -98,9 +98,7 @@
     "scripts/recordings-vault.sh": "86b7a54e8218833073c6bf42f3ef81797d7057e0c06af60416234c4e3027fcd6",
     "scripts/refresh-bridge-auth.py": "af85a8c9eeb8cfbd99649540f1268c6c49d3f040e9e1836a430474edd85c429a",
     "scripts/restore-backup.mjs": "cdfbedee1f80ffb6e2a99b5e32bb25cf1a32b5f5d5b7737534e4d5797f1bad0f",
-    "scripts/update.py": "ed84103241a155257bd51bc6c6f94dd8a43e8a646db9d9bf21c077f94c34d093",
-    "scripts/verify-release.mjs": "1c2a5d58997e4c3c9bee36ee1bf8e22ecdfea2e580565cd47a64fe86f7f55f73",
-    "security/release-signing.pub": "11d5463ef4002cfdcc066c04429ae38b3ff425e3a8edb30c0b7851d0d850b175",
+    "scripts/update.py": "a95713077fd06320746376adbecae536bb219c2c2e030dbb6e36e8d798c67003",
     "systemd/starnest-bridge-auth.service": "9c5bf5f2446c8b2110c25ecffcdcde904a97344ecbff9b79f129aa01514989b2",
     "systemd/starnest-bridge-auth.timer": "ca347c5550330e588ef9a56fd05dd1e9fdd21a6dc14b405bc2ac8e1f160e8299",
     "systemd/starnest-connectivity.service": "0b90f56a89743814d0fae6af8a17cdfdeb90347c4ddd70191ef6d50ba7a9f9c2",
@@ -110,6 +108,6 @@
     "systemd/starnest-recordings-vault.conf": "8758a69c67bbdc88a1fbea8cd4bf8c47c67510f4a9b9f212835c4f6a9a171c4c",
     "systemd/starnest-recordings-vault.service": "06fa2b400ff0a3a49e917be6e9809c8f0a70fa2222c385412d863b45975bc694",
     "systemd/starnest-update.path": "6381c965e525056a4d1f2fe8d3166cfb61197fbbd30747857f620e797267e24a",
-    "systemd/starnest-update.service": "a0cbd66196966267e8abcdb0878c3a17eacdeee4d5c4588d8b37a3ee3cb35676"
+    "systemd/starnest-update.service": "400a35c4a449053fb27d19294ae4dd6a986dfd2201cc1d9272059997ca67a95d"
   }
 }

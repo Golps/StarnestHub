@@ -39,7 +39,6 @@ def main():
     out = ROOT / "release"
     out.mkdir(exist_ok=True)
     target = out / "starnest.tar.gz"
-    (out / "starnest.sig").unlink(missing_ok=True)
     with target.open("wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
         with tarfile.open(fileobj=gz, mode="w") as archive:
             for name, data in files.items():
