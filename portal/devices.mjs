@@ -1,12 +1,12 @@
-import {readFile,writeFile,rename} from 'node:fs/promises';
+import {readRebuildable,writeState} from './state-file.mjs';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {accessorySummary,deviceImage} from './accessories.mjs';
 const serialPrefix='00000030-',infoPrefix='0000003E-';
 export async function deviceInventory({stateDir,api,fail}){
- const file=join(stateDir,'devices.json');let records=new Map(),saving=Promise.resolve(),applying=false;
- try{const data=JSON.parse(await readFile(file,'utf8'));for(const record of data)if(/^[a-f0-9]{64}$/.test(record.id)&&typeof record.serial==='string')records.set(record.id,record);}catch(e){if(e.code!=='ENOENT')throw e;}
- function save(){saving=saving.catch(()=>{}).then(async()=>{await writeFile(file+'.tmp',JSON.stringify([...records.values()]),{mode:0o600});await rename(file+'.tmp',file);});return saving;}
+ const file=join(stateDir,'devices.json');const records=new Map();let saving=Promise.resolve(),applying=false;
+ for(const record of await readRebuildable(file,[]))if(/^[a-f0-9]{64}$/.test(record?.id)&&typeof record.serial==='string')records.set(record.id,record);
+ function save(){saving=saving.catch(()=>{}).then(()=>writeState(file,JSON.stringify([...records.values()])));return saving;}
  async function list(accessories,configs){
   let changed=false;
   for(const accessory of accessories){

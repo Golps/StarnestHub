@@ -9,13 +9,21 @@ import {deviceAccessSetup,hasExistingAccount,sdmPlugin} from './device-access.mj
 import {pairingDetails} from './pairing.mjs';
 import {photoSelection} from './photo-selection.mjs';
 import {bridgeState,deviceImages,devicePhotos} from './accessories.mjs';
-import {readFile,writeFile,rename,mkdir} from 'node:fs/promises';
+import {readRebuildable,writeState} from './state-file.mjs';
+import {hubHealth,certificateDetails} from './hub-health.mjs';
+import {sealBackup,validPassphrase} from './backup.mjs';
+import {readFile,mkdir} from 'node:fs/promises';
+import {pipeline} from 'node:stream/promises';
 import {networkInterfaces} from 'node:os';
 import {join} from 'node:path';
 import {randomBytes,createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('./public/',import.meta.url));
 const upstream='http://127.0.0.1:8581/api';
+const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
+const tlsPaths={tlsKey:process.env.STARNEST_TLS_KEY||'/etc/starnest/tls/key.pem',tlsCert:process.env.STARNEST_TLS_CERT||'/etc/starnest/tls/cert.pem'};
+const [tlsKey,tlsCert]=await Promise.all([readFile(tlsPaths.tlsKey),readFile(tlsPaths.tlsCert)]);
+const certificate=certificateDetails(tlsCert);
 const sessions=new Map(),attempts=new Map();
 const guard=requestGuard();
 function pruneSessions(){for(const [key,value] of sessions)if(value.expires<=Date.now())sessions.delete(key);while(sessions.size>=256)sessions.delete(sessions.keys().next().value);}
@@ -24,15 +32,15 @@ const stateDir=process.env.STARNEST_STATE_DIR||'/var/lib/starnest-portal';
 const getProductPhoto=productPhotos(join(stateDir,'product-photos'));
 const statePath=join(stateDir,'sessions.json');
 await mkdir(stateDir,{recursive:true,mode:0o700});
-try{
- const stored=JSON.parse(await readFile(statePath,'utf8'));
- for(const [key,value]of stored){if(/^[a-f0-9]{64}$/.test(key)&&value.remember&&typeof value.token==='string'&&Number.isFinite(value.expires)&&value.expires>Date.now()){pruneSessions();sessions.set(key,value);}}
-}catch(e){if(e.code!=='ENOENT')throw e;}
+for(const row of await readRebuildable(statePath,[])){
+ const [key,value]=Array.isArray(row)?row:[];
+ if(/^[a-f0-9]{64}$/.test(key)&&value?.remember&&typeof value.token==='string'&&Number.isFinite(value.expires)&&value.expires>Date.now()){pruneSessions();sessions.set(key,value);}
+}
 let saveChain=Promise.resolve();
 function saveSessions(){
  saveChain=saveChain.catch(()=>{}).then(async()=>{
   const data=JSON.stringify([...sessions].filter(([,v])=>v.remember&&v.expires>Date.now()));
-  await writeFile(statePath+'.tmp',data,{mode:0o600});await rename(statePath+'.tmp',statePath);
+  await writeState(statePath,data);
  });return saveChain;
 }
 const sessionKey=id=>createHash('sha256').update(id).digest('hex');
@@ -43,6 +51,9 @@ function isLocalPeer(req){
  if(!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(peer)||peer.split('.').some(n=>Number(n)>255))return false;
  const p=ipNumber(peer);
  return Object.values(networkInterfaces()).flat().some(i=>i.family==='IPv4'&&!i.internal&&((p&ipNumber(i.netmask))===(ipNumber(i.address)&ipNumber(i.netmask))));
+}
+function setupElsewhere(peer){
+ return 'Finish setup on the computer you installed from. To use this one instead, run this on the hub: sudo bash /opt/starnest/scripts/install-portal.sh '+peer;
 }
 async function passwordFreeToken(){
  try{return (await api('/auth/noauth','POST',{})).access_token;}catch(e){if(e.status===401||e.status===403)return null;throw e;}
@@ -87,6 +98,27 @@ function rate(req){
  if(!a||now-a.start>600000){for(const [k,v] of attempts)if(now-v.start>600000)attempts.delete(k);if(!attempts.has(key)&&attempts.size>=1024)fail(429,'Too many sign-in requests. Try again shortly.');a={start:now,count:0};attempts.set(key,a);}
  if(++a.count>12)fail(429,'Too many attempts. Try again in ten minutes.');
 }
+// Release information is requested only when the owner asks for it.
+async function latestRelease(){
+ try{
+  const response=await fetch('https://api.github.com/repos/Golps/StarnestHub/releases/latest',{headers:{'User-Agent':'Starnest',Accept:'application/vnd.github+json'},redirect:'error',signal:AbortSignal.timeout(8000)});
+  const tag=response.ok&&(await response.json()).tag_name;
+  if(/^\d+\.\d+\.\d+$/.test(tag))return tag;
+ }catch{ /* Report one plain message for every kind of failure. */ }
+ fail(503,'Could not check for a new release. Try again when the hub is online.');
+}
+const newer=(a,b)=>a.localeCompare(b,'en',{numeric:true})>0;
+async function sendBackup(req,res,token){
+ videoSecurity.requireOwner(req,true);
+ const {passphrase}=await body(req);
+ if(!validPassphrase(passphrase))fail(400,'Use a passphrase of at least 12 characters.');
+ // Copying the bridge state can take a while on a memory card.
+ req.setTimeout(180000);
+ const response=await fetch(upstream+'/backup/download',{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(180000)});
+ if(!response.ok||!response.body)fail(503,'The bridge could not prepare a backup. Try again shortly.');
+ res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="starnest-'+new Date().toISOString().slice(0,10)+'.backup"'});
+ await pipeline(sealBackup({passphrase,version,stateDir,...tlsPaths,archive:response.body}),res);
+}
 async function handler(req,res){
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
  res.setHeader('Referrer-Policy','no-referrer');
@@ -100,14 +132,14 @@ async function handler(req,res){
   const path=new URL(req.url,`https://${host}`).pathname;
   if(req.method!=='GET'&&req.method!=='HEAD'&&req.headers.origin!==`https://${host}`)fail(403,'Open this request from the portal.');
   if(path.startsWith('/api/video-security/')){const result=await videoSecurity.route(req,res,path,req.method==='POST'?await body(req):undefined);return json(result);}
-  if(path.startsWith('/api/media/')){videoSecurity.requireOwner(req);if(await mediaRoute(req,res,path))return;fail(404,'Not found.');}
+  if(path.startsWith('/api/media/')){videoSecurity.requireOwner(req);guard.refund(req);if(await mediaRoute(req,res,path))return;fail(404,'Not found.');}
   if(path==='/api/bootstrap'&&req.method==='GET'){
    let setup=false;try{await api('/setup-wizard/get-setup-wizard-token');setup=true;}catch(e){if(e.status!==403)throw e;}
    const security=videoSecurity.status(req);return json({setup,passwordRequired:setup||!security.passwordFallback||Object.values(security.providers).some(Boolean)||!(await passwordFreeToken())});
   }
   if(path==='/api/setup-passkey'&&req.method==='POST'){
    rate(req);await body(req);const peer=(req.socket.remoteAddress||'').replace(/^::ffff:/,'');
-   if(!process.env.STARNEST_SETUP_IP||peer!==process.env.STARNEST_SETUP_IP)fail(403,'Initial setup is restricted to the administrator computer.');
+   if(!process.env.STARNEST_SETUP_IP||peer!==process.env.STARNEST_SETUP_IP)fail(403,setupElsewhere(peer));
    if(hostname!==(process.env.STARNEST_PASSKEY_RPID||'starnest.local'))fail(400,'Open the trusted local hostname for passkey setup.');
    try{await api('/setup-wizard/get-setup-wizard-token');}catch{fail(403,'Initial setup is no longer available.');}
    const hiddenPassword=randomBytes(32).toString('base64url');
@@ -119,7 +151,7 @@ async function handler(req,res){
    if(typeof b.username!=='string'||typeof b.password!=='string'||!b.username.length||!b.password.length||b.username.length>64||b.password.length>512)fail(400,'Enter a username and password.');
    if(path==='/api/setup'){
     const peer=(req.socket.remoteAddress||'').replace(/^::ffff:/,'');
-    if(!process.env.STARNEST_SETUP_IP||peer!==process.env.STARNEST_SETUP_IP)fail(403,'Initial setup is restricted to the administrator computer.');
+    if(!process.env.STARNEST_SETUP_IP||peer!==process.env.STARNEST_SETUP_IP)fail(403,setupElsewhere(peer));
     if(b.password.length<1)fail(400,'Choose a password with at least one character.');
     await api('/setup-wizard/create-first-user','POST',{name:'Starnest administrator',username:b.username,password:b.password,admin:true});
    }
@@ -148,8 +180,11 @@ async function handler(req,res){
     if(b.passwordRequired){sessions.clear();await saveSessions();res.setHeader('Set-Cookie',cookie('',false,true));}
     return json({ok:true,passwordRequired:b.passwordRequired});
    }
+   if(path==='/api/hub'&&req.method==='GET')return json({version,certificate});
+   if(path==='/api/updates'&&req.method==='GET'){videoSecurity.requireOwner(req);const latest=await latestRelease();return json({version,latest,available:newer(latest,version)});}
+   if(path==='/api/backup'&&req.method==='POST')return await sendBackup(req,res,s.token);
    if(path==='/api/status'&&req.method==='GET'){
-    const [status,blocks,accessories]=await Promise.all([api('/status/homebridge','GET',undefined,s.token),api(`/config-editor/plugin/${plugin}`,'GET',undefined,s.token),api('/server/cached-accessories','GET',undefined,s.token)]);
+    const [status,blocks,accessories,health]=await Promise.all([api('/status/homebridge','GET',undefined,s.token),api(`/config-editor/plugin/${plugin}`,'GET',undefined,s.token),api('/server/cached-accessories','GET',undefined,s.token),hubHealth()]);
     const configs=Array.isArray(blocks)?blocks:[];
     const legacy=hasExistingAccount(configs);
     const sdm=legacy?[]:await api('/config-editor/plugin/'+sdmPlugin,'GET',undefined,s.token);
@@ -167,7 +202,7 @@ async function handler(req,res){
         if(typeof main?.isPaired==='boolean')isPaired=main.isPaired;
       }catch{ /* The explicit owner action can retry later. */ }
     }
-    return json({bridge:bridgeState(status.status),provider,accountSaved:!!provider,accessories:devices,isPaired});
+    return json({bridge:bridgeState(status.status),provider,accountSaved:!!provider,accessories:devices,isPaired,health,certificateExpires:certificate.expires});
    }
    if(path==='/api/devices'&&req.method==='POST'){const b=await body(req);return json(await inventory.apply(b.selections,s.token));}
    if(path==='/api/pairing'&&req.method==='GET'){videoSecurity.requireOwner(req);return json(pairingDetails(await api('/server/pairing','GET',undefined,s.token)));}
@@ -195,6 +230,8 @@ async function handler(req,res){
      return json({url:flow.url});
     }
     if(path==='/api/device-access/finish'){
+     // Three Google checks in a row can outlast the default connection timeout.
+     req.setTimeout(60000);
      const result=await deviceAccess.finish(input,key,s.token);
      res.setHeader('Set-Cookie','__Host-sn-google=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
      return json(result);
@@ -209,6 +246,8 @@ async function handler(req,res){
   for(const name of ['setup.css','owner.css','media.css','photo-selection.css'])files['/'+name]=[name,'text/css'];
   files['/fonts/AlloVariable.woff2']=['fonts/AlloVariable.woff2','font/woff2'];
   if(path==='/fonts/AlloVariable.woff2')res.setHeader('Cache-Control','private, max-age=86400');
+  // Every TLS handshake already shows this certificate. A phone needs the file before it can trust the hub.
+  if(path==='/starnest-local.crt'){res.writeHead(200,{'Content-Type':'application/x-x509-ca-cert'});return res.end(req.method==='HEAD'?undefined:tlsCert);}
   const device=path.startsWith('/devices/')?path.slice(9):'';
   if(devicePhotos.has(device)){
    let image;
@@ -226,7 +265,7 @@ async function handler(req,res){
  }catch(e){if(!res.headersSent)json({error:e.status?e.message:'The bridge is temporarily unavailable. Try again shortly.'},e.status||503);else res.end();}
 }
 setInterval(()=>{const now=Date.now();let changed=false;for(const [k,s]of sessions)if(s.expires<now){sessions.delete(k);changed=true;}if(changed)saveSessions().catch(()=>{});for(const[k,a]of attempts)if(now-a.start>600000)attempts.delete(k);},60000).unref();
-const server=https.createServer({key:await readFile(process.env.STARNEST_TLS_KEY||'/etc/starnest/tls/key.pem'),cert:await readFile(process.env.STARNEST_TLS_CERT||'/etc/starnest/tls/cert.pem'),minVersion:'TLSv1.2'},handler);
+const server=https.createServer({key:tlsKey,cert:tlsCert,minVersion:'TLSv1.2'},handler);
 limitConnections(server);
 server.requestTimeout=30000;server.headersTimeout=10000;server.keepAliveTimeout=5000;server.maxRequestsPerSocket=100;server.setTimeout(20000,socket=>socket.destroy());
 server.listen(Number(process.env.PORT||443),'0.0.0.0',()=>console.log('Starnest local portal started.'));

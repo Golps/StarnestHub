@@ -14,12 +14,7 @@ install -d -m 750 -o root -g starnest-web /etc/starnest /etc/starnest/tls
 interface_tmp=$(mktemp /etc/starnest/.lan-interface.XXXXXX)
 printf '%s\n' "$hub_interface" > "$interface_tmp"
 mv -f "$interface_tmp" /etc/starnest/lan-interface
-if [[ ! -f /etc/starnest/tls/key.pem ]]; then
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -sha256 -nodes -days 365 -subj '/CN=Starnest local portal' -addext "subjectAltName=DNS:starnest.local,IP:$hub_ip" -keyout /etc/starnest/tls/key.pem -out /etc/starnest/tls/cert.pem 2>/dev/null
-fi
-chown root:starnest-web /etc/starnest/tls/key.pem /etc/starnest/tls/cert.pem
-chmod 640 /etc/starnest/tls/key.pem
-chmod 644 /etc/starnest/tls/cert.pem
+bash "$scripts/portal-certificate.sh" "$hub_ip"
 /usr/bin/python3 - "$hub_ip" "$setup_ip" <<'PYENV'
 from pathlib import Path
 import os, sys, tempfile
