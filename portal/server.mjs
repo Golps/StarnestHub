@@ -254,8 +254,8 @@ async function handler(req,res){
   }
   if(req.method!=='GET'&&req.method!=='HEAD')fail(405,'Method not allowed.');
   const files={'/':['index.html','text/html'],'/favicon.svg':['favicon.svg','image/svg+xml'],'/favicon.ico':['favicon.ico','image/x-icon'],'/apple-touch-icon.png':['apple-touch-icon.png','image/png'],'/app.js':['app.js','text/javascript'],'/device-controls.js':['device-controls.js','text/javascript'],'/recordings.js':['recordings.js','text/javascript'],'/video-security.js':['video-security.js','text/javascript'],'/picker.js':['picker.js','text/javascript'],'/style.css':['style.css','text/css'],'/symbols/account.svg':['symbols/account.svg','image/svg+xml'],'/symbols/home.svg':['symbols/home.svg','image/svg+xml']};
-  for(const name of ['setup.js','photo-selection.js'])files['/'+name]=[name,'text/javascript'];
-  for(const name of ['setup.css','owner.css','media.css','photo-selection.css'])files['/'+name]=[name,'text/css'];
+  for(const name of ['setup.js','photo-selection.js','hub.js'])files['/'+name]=[name,'text/javascript'];
+  for(const name of ['setup.css','owner.css','media.css','photo-selection.css','hub.css'])files['/'+name]=[name,'text/css'];
   files['/fonts/AlloVariable.woff2']=['fonts/AlloVariable.woff2','font/woff2'];
   if(path==='/fonts/AlloVariable.woff2')res.setHeader('Cache-Control','private, max-age=86400');
   // Every TLS handshake already shows this certificate. A phone needs the file before it can trust the hub.

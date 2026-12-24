@@ -24,7 +24,9 @@ export async function hubHealth({path = process.env.STARNEST_HEALTH_PATH || defa
 export function certificateDetails(pem) {
   const certificate = new X509Certificate(pem);
   return {expires: certificate.validToDate?.getTime() ?? Date.parse(certificate.validTo),
-    fingerprint: certificate.fingerprint256};
+    fingerprint: certificate.fingerprint256,
+    // Apple devices require the TLS server purpose, which older hubs left out.
+    acceptedByApple: certificate.keyUsage?.includes('1.3.6.1.5.5.7.3.1') === true};
 }
 
 // Written by scripts/update.py. The portal restarts during an update, so the

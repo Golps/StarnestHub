@@ -40,6 +40,8 @@ portal/public/favicon.ico
 portal/public/favicon.svg
 portal/public/fonts/AlloVariable.woff2
 portal/public/fonts/OFL.txt
+portal/public/hub.css
+portal/public/hub.js
 portal/public/index.html
 portal/public/media.css
 portal/public/owner.css

@@ -193,9 +193,10 @@ export class MediaEngine {
   }finally{this.pruning=false;}
  }
  async removeClip(id){await this.ensureVault();if(!clipId(id)||!this.clips.has(id))throw Object.assign(Error('Clip not found'),{status:404});const row=this.clips.get(id);await unlink(join(this.recordingsDir,id+'.mp4'));await unlink(join(this.recordingsDir,id+'.json'));await unlink(join(this.recordingsDir,id+'.jpg')).catch(()=>{});await unlink(join(this.recordingsDir,id+'.preview.mp4')).catch(()=>{});this.clips.delete(id);this.clipsRevision++;if(this.error.includes('Storage limit'))this.error='';return row;}
- list({camera,category,cursor,limit=30}={}) {
+ list({camera,category,cursor,from,until,limit=30}={}) {
+  if([from,until].some(time=>time!==undefined&&!Number.isSafeInteger(time)))throw Error('Invalid day filter');
   if(camera&&!cameraId(camera))throw Error('Invalid camera filter');const selected=Array.isArray(category)?category:category?[category]:[];if(selected.length>20||selected.some(key=>!Object.hasOwn(categories,key)&&key!=='continuous'))throw Error('Invalid category filter');
-  let rows=[...this.clips.values()].filter(c=>(!camera||c.cameraId===camera)&&(!selected.length||selected.some(key=>key==='continuous'?c.mode==='continuous':c.categories.includes(key))));
+  let rows=[...this.clips.values()].filter(c=>(!camera||c.cameraId===camera)&&!(c.startedAt<from)&&!(c.startedAt>=until)&&(!selected.length||selected.some(key=>key==='continuous'?c.mode==='continuous':c.categories.includes(key))));
   rows.sort((a,b)=>b.startedAt-a.startedAt||b.id.localeCompare(a.id));
   if(cursor){const index=rows.findIndex(c=>c.id===cursor);if(index>=0)rows=rows.slice(index+1);else rows=[];}
   const page=rows.slice(0,Math.min(limit,50));return {clips:page,nextCursor:rows.length>page.length?page.at(-1).id:null,revision:this.clipsRevision};

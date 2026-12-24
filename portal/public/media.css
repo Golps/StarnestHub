@@ -14,7 +14,7 @@
   display:flex;align-items:center;justify-content:space-between;gap:16px
 }
 #recordingLibrary #libraryStorage{margin-top:8px;font-variant-numeric:tabular-nums}
-.clipfilters{display:grid;grid-template-columns:repeat(2,minmax(0,320px)) auto;align-items:end;justify-content:start;gap:16px;margin:28px 0 20px}
+.clipfilters{display:grid;grid-template-columns:minmax(0,190px) repeat(2,minmax(0,280px)) auto;align-items:end;justify-content:start;gap:16px;margin:28px 0 20px}
 .clipfilters>div,.storagefields>label{min-width:0}
 .clipfilters label,.storagefields label,.recordingmode{display:block;font-size:14px;margin:0}
 .activitypicker{min-width:0}
@@ -62,8 +62,13 @@ dialog.activitymenu{width:min(510px,calc(100vw - 24px))}
 .clipactions{flex-wrap:wrap;margin-top:16px;border-top:1px solid var(--line);padding-top:10px;gap:6px}
 .clipactions .subtle{color:#f1b8b0}
 :is(.clipactions,#clipViewer) .linkbutton{display:inline-flex;align-items:center;color:var(--mint);font-weight:520}
+#recordingLibrary .clipfilters :is(input,select,.pickerbutton){height:48px}
+#clipDay{margin:7px 0 0;background:var(--card);border-color:var(--line)}
 #loadMoreClips{margin-top:24px}
-#clipViewer{padding:var(--pad);width:min(930px,calc(100vw - 24px))}
+dialog#clipViewer{padding:var(--pad);width:min(930px,calc(100vw - 24px))}
+.vieweractions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.vieweractions a{margin-left:auto}
+.vieweractions .subtle{color:#f1b8b0;padding-inline:8px}
 #clipViewer .viewerhead{margin-bottom:16px}
 #clipVideo{width:100%;max-height:58dvh;display:block;margin-bottom:10px;background:#000}
 .mediatabs{display:flex;gap:8px;margin:26px 0;border-bottom:1px solid var(--line)}
@@ -104,7 +109,7 @@ dialog.activitymenu{width:min(510px,calc(100vw - 24px))}
 @media(max-width:720px){
   .libraryheading{flex-wrap:wrap}
   .clipfilters{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  #refreshClips{grid-column:1/-1;justify-self:end}
+  #refreshClips{justify-self:end}
   .mediatabs button{font-size:14px}
   .categoryswitches{grid-template-columns:minmax(0,1fr)}
   .mediasavebar{bottom:var(--mobile-nav-height,0px)}
@@ -113,6 +118,20 @@ dialog.activitymenu{width:min(510px,calc(100vw - 24px))}
   .mediacamerarow{gap:6px;padding:6px 14px 6px 6px}
   .mediacamerarow .mediacameraopen{gap:10px;padding:10px}
   .mediadeviceimage,#editorCameraImage{width:40px;height:48px}
+}
+@media(max-width:630px){
+  /* One row per clip. Download and Delete are in the viewer. */
+  .clipgrid{gap:12px}
+  .clipcard{display:grid;grid-template-columns:42% minmax(0,1fr);border-radius:14px}
+  .clipcard .clippreview{height:100%;aspect-ratio:auto;min-height:104px}
+  .clippreview .playglyph{width:34px;height:34px;font-size:12px}
+  .clipdetail{padding:12px 14px}
+  .clipdetail h3{font-size:16px}
+  #clipGrid .clipmeta,#clipGrid .clipdetail p{margin-top:2px;font-size:13px}
+  .cliptags{margin:6px 0;font-size:13px;gap:2px 12px}
+  .clipactions{display:none}
+  .vieweractions :is(button.secondary,a){flex:1;justify-content:center;margin:0}
+  .vieweractions .subtle{width:100%}
 }
 @media(max-width:400px){
   .mediasavebar,.libraryheading{align-items:stretch;flex-direction:column}

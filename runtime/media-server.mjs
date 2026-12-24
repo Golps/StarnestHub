@@ -14,7 +14,7 @@ const server=http.createServer(async(req,res)=>{
   if(path==='/settings'&&req.method==='POST')return reply(await engine.configure(await body(req)));
   if(path==='/rtsp-certificate'&&req.method==='GET')return reply(await engine.certificate());
   if(path==='/rtsp-credentials'&&req.method==='GET')return reply(engine.credentials);
-  if(path==='/clips'&&req.method==='GET')return reply(engine.list({camera:url.searchParams.get('camera')||undefined,category:url.searchParams.getAll('category'),cursor:url.searchParams.get('cursor')||undefined}));
+  if(path==='/clips'&&req.method==='GET')return reply(engine.list({camera:url.searchParams.get('camera')||undefined,category:url.searchParams.getAll('category'),cursor:url.searchParams.get('cursor')||undefined,...Object.fromEntries(['from','until'].filter(key=>url.searchParams.has(key)).map(key=>[key,Number(url.searchParams.get(key))]))}));
   let match=/^\/internal\/cameras\/([a-f0-9]{64})$/.exec(path);
   if(match&&req.method==='POST')return reply(engine.register(match[1],await body(req)));
   match=/^\/internal\/events\/([a-f0-9]{64})$/.exec(path);

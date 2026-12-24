@@ -3,6 +3,7 @@ import {createRecordings} from './recordings.js';
 import {createVideoSecurity} from './video-security.js';
 import {createGoogleSetup} from './setup.js';
 import {createPhotoSelection} from './photo-selection.js';
+import {connectionProblem,createHub} from './hub.js';
 
 const $ = id => document.getElementById(id);
 let setup=false, checking=false, retryTimer, noticeTimer, pairingGeneration=0, sessionEpoch=0;
@@ -57,6 +58,7 @@ async function request(path,method='GET',body,allowUnlock=true){
     throw Error('The hub could not be reached. Check your home network and try again.');
   }
   $('localState').textContent='Local access';
+  if(response.ok&&response.headers?.get('Content-Type')==='application/octet-stream')return response.blob();
   const data=await response.json();
   if(response.ok)return data;
   if(response.status===423 && allowUnlock && !path.startsWith('video-security/')){
@@ -82,7 +84,7 @@ function navigation(section){
   $('navigation').hidden=section==='login'||section==='google';
   if(section!=='dashboard')clearPairing();
   if(section!=='google')googleSetup.reset();
-  if(section==='settings')void readAccess().catch(error=>notice(error.message));
+  if(section==='settings')void Promise.all([readAccess(),hub.open()]).catch(error=>notice(error.message));
   window.scrollTo?.(0,0);
   $(section).querySelector('h1')?.focus({preventScroll:true});
 }
@@ -102,6 +104,7 @@ function clearPrivateViews(){
   clearPairing();
   photoSelection.reset();
   googleSetup.reset();
+  hub.reset();
   recordingsUI.reset();
   deviceControls.reset();
   status=undefined;
@@ -130,21 +133,28 @@ function drawStatus(){
   const {bridge,accountSaved,accessories,provider,isPaired}=status;
   const count=accessories.length;
   const sdm=provider==='sdm';
+  const problem=reconnecting?null:connectionProblem(status);
   const headings={up:'Bridge running',down:'Bridge stopped',pending:'Bridge starting',unknown:'Status unavailable'};
-  $('bridgeState').dataset.state=bridge;
-  $('bridgeState').textContent=reconnecting?'Bridge restarting':!accountSaved?'Connect your Nest devices':headings[bridge]||headings.unknown;
+  $('bridgeState').dataset.state=problem?'warning':bridge;
+  $('bridgeState').textContent=reconnecting?'Bridge restarting':!accountSaved?'Connect your Nest devices':problem?.title||headings[bridge]||headings.unknown;
   $('bridgeHint').textContent=reconnecting?'Your devices will reconnect shortly.':
     !accountSaved?'Connect Google first, then pair the bridge with Apple Home.':
     bridge==='down'?'Apple Home may show “No Response.”':
     bridge==='pending'?'Waiting for your accessories.':
     bridge!=='up'?'Refresh to check the bridge again.':
+    problem?(problem.since?'Since '+moment(problem.since)+'. ':'')+'Apple Home may show “No Response.”':
     sdm?count+' '+(count===1?'accessory':'accessories')+' found':
     accessories.filter(d=>d.homekitEnabled!==false).length+' of '+count+' shared with Apple Home';
-  $('bridgeIssue').hidden=reconnecting||bridge!=='down';
-  $('issueText').textContent='You can reach the hub. Restart the bridge to reconnect your accessories.';
+  $('bridgeIssue').hidden=!problem&&(reconnecting||bridge!=='down');
+  $('issueText').textContent=problem?.text||'You can reach the hub. Restart the bridge to reconnect your accessories.';
+  $('retryBridge').hidden=!!problem;
+  $('fixConnection').hidden=!problem?.action;
+  $('fixConnection').textContent=problem?.action||'';
+  hub.certificateWarning(status.certificateExpires);
   $('setupStart').hidden=accountSaved||reconnecting;
   $('connections').hidden=$('accessories').hidden=!accountSaved;
-  $('accountState').textContent=accountSaved?'Configured':'Connect account';
+  $('accountState').textContent=!accountSaved?'Connect account':problem?.account||(status.health?.condition==='online'?'Connected':'Configured');
+  $('accountState').dataset.state=problem?'warning':'';
   $('hubName').textContent=location.hostname;
   $('pairButton').dataset.ready=String(isPaired===false);
   if($('pairing').hidden)$('pairLabel').textContent=isPaired===true?'Paired':isPaired===false?'Pair with Apple Home':'Show pairing details';
@@ -153,6 +163,10 @@ function drawStatus(){
   $('devices').classList.toggle('managed',sdm);
   $('recordingsButton').hidden=$('recordingSettingsButton').hidden=provider!=='existing';
   $('providerLabel').textContent=sdm?'Google Device Access':provider==='existing'?'Nest connection':'Local administration';
+}
+function moment(time){
+  const today=new Date(time).toDateString()===new Date().toDateString();
+  return new Date(time).toLocaleString(undefined,today?{timeStyle:'short'}:{dateStyle:'medium',timeStyle:'short'});
 }
 function checkedAt(){
   if(!lastCheck)return;
@@ -212,6 +226,7 @@ const deviceControls=createDeviceControls({
     drawStatus();
   }
 });
+const hub=createHub({request,notice,ensureOwner:()=>videoSecurity.ensureUnlocked()});
 const googleSetup=createGoogleSetup({request,refresh,notice,close:()=>show('dashboard'),onRestart:afterRestart});
 const videoSecurity=createVideoSecurity({
   request,notice,
@@ -271,11 +286,11 @@ $('logout').onclick=()=>action($('logout'),async()=>{
   await recheckAccess();
 });
 $('refresh').onclick=()=>action($('refresh'),refresh);
-for(const id of ['accountButton','connectStart','manageAccount']){
+for(const id of ['accountButton','connectStart','manageAccount','fixConnection']){
   $(id).onclick=()=>action($(id),async()=>{
     await videoSecurity.ensureUnlocked();
     show('google');
-    googleSetup.open();
+    googleSetup.open(id==='fixConnection'&&status?.health?.condition==='google-signin-needed');
   });
 }
 for(const id of ['restart','retryBridge']){
@@ -366,6 +381,14 @@ setInterval(()=>{
     $('bridgeHint').textContent='Refresh to check the bridge again.';
   });
 },30000);
+// Keep the owner signed in while they are here or watching a clip.
+let active=false;
+for(const type of ['pointerdown','keydown','wheel','touchmove'])window.addEventListener(type,()=>{active=true;},{passive:true});
+setInterval(()=>{
+  const watching=$('clipViewer').open&&!$('clipVideo').paused;
+  if(active||watching)void videoSecurity.extend().catch(()=>{});
+  active=false;
+},60000);
 window.addEventListener('pagehide',()=>{clearPairing();photoSelection.reset();});
 window.addEventListener('pageshow',event=>{if(event.persisted){clearPrivateViews();void recheckAccess();}});
 
