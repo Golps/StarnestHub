@@ -163,7 +163,7 @@ def main():
         progress = Progress()
         server = serve(progress)
         # Names, Wi-Fi and accounts chosen in Raspberry Pi Imager come first.
-        quiet("cloud-init", "status", "--wait", timeout=600)
+        quiet("cloud-init", "status", "--wait", timeout=120)
         wait_for_clock()
         delay = 30
         while problem := attempt(progress, local):

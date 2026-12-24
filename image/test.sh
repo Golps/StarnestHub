@@ -25,13 +25,14 @@ wait_for() {  # seconds, description, command
   until "$@"; do
     if ((SECONDS > limit)); then
       echo "Timed out: $what" >&2
-      journalctl --directory="$root/var/log/journal" --no-pager -n 80 2>/dev/null || tail -80 "$work/console.log"
+      inside sh -c 'cloud-init status --long; systemctl list-jobs; journalctl --no-pager -u starnest-first-start -u homebridge -u starnest-portal -n 120; ps axf' || tail -80 "$work/console.log"
       return 1
     fi
     sleep 3
   done
   echo "OK after ${SECONDS}s: $what"
 }
+inside() { systemd-run --quiet --machine starnest --wait --pipe "$@" </dev/null; }
 page() { curl --silent --max-time 5 http://127.0.0.1/ | grep -q "$1"; }
 phase() { grep -q "\"phase\": \"$1\"" "$root/var/lib/starnest-installer/install.json" 2>/dev/null; }
 portal() {  # path, extra curl options
@@ -54,7 +55,6 @@ mkdir "$root"
 mount "${device}p2" "$root"
 # A container has neither the card's partitions nor a clock to set.
 sed -i 's/^[^#]/#&/' "$root/etc/fstab"
-mkdir -p "$root/var/log/journal"
 [[ -z $(cut -d: -f1,3 "$root/etc/passwd" | awk -F: '$2 >= 1000 && $2 < 60000 && $1 != "pi"') ]]
 ! ls "$root"/etc/ssh/ssh_host_* 2>/dev/null
 
@@ -91,7 +91,7 @@ portal setup -d '{"username":"stranger","password":"synthetic-password"}' | grep
 wait_for 90 'the bridge runs' bridge_up
 
 step 'Recover a forgotten password'
-code=$(systemd-run --quiet --machine starnest --wait --pipe /usr/bin/python3 /opt/starnest/scripts/create-recovery-code.py | grep -oE '[A-Za-z0-9_-]{43}')
+code=$(inside /usr/bin/python3 /opt/starnest/scripts/create-recovery-code.py | grep -oE '[A-Za-z0-9_-]{43}')
 [[ $(portal video-security/recover -d "{\"code\":\"$code\",\"password\":\"another-password\"}" | jq -r .username) == owner ]]
 rm "$work/cookies"
 portal login -d '{"username":"owner","password":"synthetic-password"}' | grep -q error
