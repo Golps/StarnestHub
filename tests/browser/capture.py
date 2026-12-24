@@ -154,6 +154,20 @@ def overview(browser, origin, directory):
         expect(page.locator("#bridgeIssue")).to_be_visible()
 
 
+def recover(browser, origin, directory):
+    for size in [DESKTOP, DUO[-1]]:
+        with page_for(browser, origin, "expired", size) as page:
+            expect(page.locator("#bridgeState")).to_have_text("Google sign-in needed")
+            rotate(page, "#dashboard")
+            page.locator("#settingsButton").click()
+            expect(page.locator("#hubVersion")).to_have_text("Starnest 1.1.0")
+            page.locator("#checkUpdates").click()
+            expect(page.locator("#installUpdate")).to_be_visible()
+            for summary in page.locator("#settings summary").all():
+                summary.click()
+            rotate(page, "#settings")
+
+
 def models(browser, origin, directory):
     with page_for(browser, origin, "models", DUO[0]) as page:
         page.get_by_role("button", name="Choose model for Front entry").click()
@@ -294,7 +308,7 @@ def main(output):
                     args=["--host-resolver-rules=MAP starnest.local 127.0.0.1", "--no-proxy-server"],
                 ) if chrome else playwright.webkit.launch()
                 try:
-                    for test in [overview, connect, manage, models] + ([passkey] if chrome else []):
+                    for test in [overview, recover, connect, manage, models] + ([passkey] if chrome else []):
                         print("Running", test.__name__, flush=True)
                         test(browser, origin, output if chrome else None)
                 finally:

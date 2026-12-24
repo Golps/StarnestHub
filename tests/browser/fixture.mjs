@@ -63,6 +63,7 @@ const sdm = deviceAccessSetup({
 
 const rpID = process.argv[3] === 'webkit' ? 'localhost' : 'starnest.local';
 const owner = await createVideoSecurity({stateDir, rpID});
+const certificateExpires = Date.now() + 800 * 86400000;
 let scenario, provider, flowKey, setup, paired, bridge, initialized = false;
 function choose(value) {
   scenario = value;
@@ -96,11 +97,14 @@ async function api(req, res, path) {
       return {passwordRequired:true, hasPasskeys:owner.status(req).providers.icloud, ownerAuthenticated:true};
     case '/api/status':
       return {
-        bridge, provider, accountSaved:Boolean(provider), isPaired:paired,
+        bridge, provider, accountSaved:Boolean(provider), isPaired:paired, certificateExpires,
+        health:{condition:scenario === 'expired' ? 'google-signin-needed' : 'online', since:Date.now() - 3600000},
         accessories:scenario === 'models' ? preferences.list(cached, true) :
           provider === 'sdm' ? devices.map(item => ({...item, managedByGoogle:true})) :
           provider === 'existing' ? accessories : [],
       };
+    case '/api/hub': return {version:'1.1.0', certificate:{expires:certificateExpires, fingerprint:'AA:'.repeat(31) + 'AA', acceptedByApple:true}};
+    case '/api/updates': return {version:'1.1.0', latest:'1.2.0', available:true};
     case '/api/photo-selection': return preferences.save(input, 'synthetic');
     case '/api/logout':
       owner.lock(req, res);

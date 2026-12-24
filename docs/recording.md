@@ -48,4 +48,4 @@ The H3/512 MB target is small. Recording uses a separate 48 MiB memory mount, pa
 
 These guards protect service availability; they do not establish capacity for nine simultaneous continuous camera recordings. Start with the cameras that matter most. An external recorder is better suited to a larger continuous archive.
 
-Recordings, credentials, metadata, and sessions remain in protected appliance state directories and are excluded from source and release bundles. Preserve those directories during updates. No automatic cloud backup or automatic firmware updater is included.
+Recordings, credentials, metadata, and sessions remain in protected appliance state directories and are excluded from source and release bundles. Preserve those directories during updates. The hub’s [encrypted backup](installation.md#back-up-and-move-to-a-new-hub) does not include recordings. Nothing is uploaded to a cloud service.
