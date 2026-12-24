@@ -16,12 +16,12 @@ import tempfile
 import time
 
 
-VERSION = "1.0.0"
-DIGEST = "db4dea89da95f4d460a81e9e3da5cab97de37784927803ef7b9ac0a3c1ed2b58"
+VERSION = "1.1.0"
+DIGEST = "12380b3423c3a347a83b6000b8e5e931c2712d4d82ec9b6850d859759e4de677"
 # Immutable GitHub snapshot of the signed distribution, independent of the latest release alias.
-DOWNLOAD = "https://raw.githubusercontent.com/Golps/StarnestHub/a84dd86b941762c4f56d9f7ba30fba75defdbdb5/release"
+DOWNLOAD = "https://raw.githubusercontent.com/Golps/StarnestHub/59b5a5763175c6f5f1e25bd3f63ab1f0442d028c/release"
 PUBLIC_KEY = b"""-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAJzE1bZh59OOx6aKKMXa3YKlFXlKMdj/C/psC3xWL1g4=
+MCowBQYDK2VwAyEAEeZdqjvYxgs3RjJB4/bkEUf6LkVHtZA1mPO5YNVoNYE=
 -----END PUBLIC KEY-----
 """
 APP = Path("/opt/starnest")
