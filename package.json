@@ -1,6 +1,6 @@
 {
   "name": "starnest",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "license": "MIT",
   "description": "A focused local Nest-to-Apple Home bridge",
@@ -11,6 +11,7 @@
   "scripts": {
     "test": "node --test tests/*.mjs",
     "test:policy": "python3 -B tests/camera-policy.py && python3 -B tests/device-access-policy.py",
+    "test:system": "for t in connectivity fresh-install platform-compatibility recovery-cli release-inputs update; do python3 -B tests/$t.py || exit 1; done",
     "build": "python3 scripts/build-release.py",
     "sign": "node scripts/sign-release.mjs",
     "build:passkeys": "node scripts/build-passkeys.mjs",

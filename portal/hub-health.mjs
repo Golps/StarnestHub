@@ -26,3 +26,13 @@ export function certificateDetails(pem) {
   return {expires: certificate.validToDate?.getTime() ?? Date.parse(certificate.validTo),
     fingerprint: certificate.fingerprint256};
 }
+
+// Written by scripts/update.py. The portal restarts during an update, so the
+// outcome has to come from a file.
+export async function updateProgress({path = process.env.STARNEST_UPDATE_STATUS || '/run/starnest-update/status.json', now = Date.now()} = {}) {
+  try {
+    const {state, message, time} = JSON.parse(await readFile(path, 'utf8'));
+    if (!['working', 'done', 'failed', 'current'].includes(state) || typeof message !== 'string' || now / 1000 - time > 3600) return null;
+    return {state, message: message.slice(0, 400)};
+  } catch { return null; }
+}

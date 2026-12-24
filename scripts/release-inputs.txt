@@ -93,6 +93,7 @@ scripts/provision-recordings-vault.sh
 scripts/recordings-vault.sh
 scripts/refresh-bridge-auth.py
 scripts/restore-backup.mjs
+scripts/update.py
 scripts/verify-release.mjs
 security/release-signing.pub
 systemd/starnest-bridge-auth.service
@@ -103,3 +104,5 @@ systemd/starnest-media.service
 systemd/starnest-portal.service
 systemd/starnest-recordings-vault.conf
 systemd/starnest-recordings-vault.service
+systemd/starnest-update.path
+systemd/starnest-update.service

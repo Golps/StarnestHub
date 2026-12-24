@@ -10,9 +10,9 @@ import {pairingDetails} from './pairing.mjs';
 import {photoSelection} from './photo-selection.mjs';
 import {bridgeState,deviceImages,devicePhotos} from './accessories.mjs';
 import {readRebuildable,writeState} from './state-file.mjs';
-import {hubHealth,certificateDetails} from './hub-health.mjs';
+import {hubHealth,certificateDetails,updateProgress} from './hub-health.mjs';
 import {sealBackup,validPassphrase} from './backup.mjs';
-import {readFile,mkdir} from 'node:fs/promises';
+import {access,readFile,mkdir,rm,writeFile} from 'node:fs/promises';
 import {pipeline} from 'node:stream/promises';
 import {networkInterfaces} from 'node:os';
 import {join} from 'node:path';
@@ -107,6 +107,17 @@ async function latestRelease(){
  }catch{ /* Report one plain message for every kind of failure. */ }
  fail(503,'Could not check for a new release. Try again when the hub is online.');
 }
+// The portal cannot install anything. It leaves a request for starnest-update.path.
+async function startUpdate(){
+ const request=join(stateDir,'update-requested');
+ await writeFile(request,'',{mode:0o600});
+ for(let n=0;n<20;n++){
+  await new Promise(done=>setTimeout(done,250));
+  try{await access(request);}catch{return {started:true};}
+ }
+ await rm(request,{force:true});
+ fail(503,'The hub did not start the update. Run this on the hub instead: sudo python3 -I /opt/starnest/scripts/update.py');
+}
 const newer=(a,b)=>a.localeCompare(b,'en',{numeric:true})>0;
 async function sendBackup(req,res,token){
  videoSecurity.requireOwner(req,true);
@@ -180,8 +191,9 @@ async function handler(req,res){
     if(b.passwordRequired){sessions.clear();await saveSessions();res.setHeader('Set-Cookie',cookie('',false,true));}
     return json({ok:true,passwordRequired:b.passwordRequired});
    }
-   if(path==='/api/hub'&&req.method==='GET')return json({version,certificate});
+   if(path==='/api/hub'&&req.method==='GET')return json({version,certificate,update:await updateProgress()});
    if(path==='/api/updates'&&req.method==='GET'){videoSecurity.requireOwner(req);const latest=await latestRelease();return json({version,latest,available:newer(latest,version)});}
+   if(path==='/api/updates'&&req.method==='POST'){videoSecurity.requireOwner(req,true);await body(req);return json(await startUpdate());}
    if(path==='/api/backup'&&req.method==='POST')return await sendBackup(req,res,s.token);
    if(path==='/api/status'&&req.method==='GET'){
     const [status,blocks,accessories,health]=await Promise.all([api('/status/homebridge','GET',undefined,s.token),api(`/config-editor/plugin/${plugin}`,'GET',undefined,s.token),api('/server/cached-accessories','GET',undefined,s.token),hubHealth()]);

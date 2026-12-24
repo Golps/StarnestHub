@@ -28,6 +28,9 @@ os.replace(out.name, path)
 PYENV
 bash /opt/starnest/scripts/install-camera-policies.sh
 install -m 644 /opt/starnest/systemd/starnest-portal.service /etc/systemd/system/starnest-portal.service
+for unit in starnest-update.service starnest-update.path; do
+  install -m 644 "/opt/starnest/systemd/$unit" "/etc/systemd/system/$unit"
+done
 # Homebridge signs newly issued remembered sessions for up to 30 days.
 runuser -u homebridge -- /usr/bin/python3 - <<'PYCONFIG'
 from pathlib import Path
@@ -57,6 +60,7 @@ fi
 systemctl restart homebridge
 systemctl daemon-reload
 systemctl enable starnest-portal
+systemctl enable --now starnest-update.path
 systemctl restart starnest-portal
 systemctl is-active --quiet starnest-portal
 printf '%s\n' 'Starnest HTTPS portal started; browser certificate trust and account setup remain required.'
