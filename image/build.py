@@ -125,7 +125,12 @@ def main():
     with tempfile.TemporaryDirectory() as folder, mounted(image, folder):
         customize(Path(folder))
     run("xz", "--threads=0", "--keep", "--force", image)
-    (out / "starnest.rpi-imager-manifest").write_text(json.dumps(manifest(catalog, system, image, archive), indent=2) + "\n")
+    card = manifest(catalog, system, image, archive)
+    # Imager hides an image without a matching device and asks for Wi-Fi only with a known format.
+    if not card["imager"]["devices"] or card["os_list"][0].get("init_format", "none") == "none":
+        raise SystemExit("Raspberry Pi Imager's catalog changed. Review image/build.py.")
+    (out / "starnest.rpi-imager-manifest").write_text(json.dumps(card, indent=2) + "\n")
+    print([device["name"] for device in card["imager"]["devices"]], json.dumps(card["os_list"][0], indent=2), sep="\n")
     print(f"Built {archive.name}: {archive.stat().st_size / 1e6:.0f} MB.")
 
 
