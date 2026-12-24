@@ -22,7 +22,7 @@ On your setup computer, open a terminal and replace `YOUR_USER` with the usernam
 curl -fsSLo pi https://raw.githubusercontent.com/Golps/StarnestHub/main/install && sh pi
 ```
 
-The installer includes the public verification key and installs [Starnest 1.0.0](https://github.com/Golps/StarnestHub/releases/tag/1.0.0).
+The installer includes the public verification key and installs [Starnest 1.1.0](https://github.com/Golps/StarnestHub/releases/tag/1.1.0).
 
 Installation requires internet access, Python 3, curl, OpenSSL 3 and sudo privileges on the Pi. The command downloads the launcher over HTTPS and runs it after the download succeeds. The launcher fetches an immutable revision of the Python installer and checks its SHA-256 before it can request sudo. The installer verifies the pinned bundle digest and the Ed25519 signature before extraction. To resume an interrupted installation, run `sh pi` again from the same directory. You can also [inspect the installer](../scripts/install.py) or [verify the release with an independently trusted key](../README.md#download-and-verify).
 

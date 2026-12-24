@@ -16,7 +16,7 @@ Starnest is independent of Starling. Device and feature support differ, so [chec
 
 ## Install on a fresh Pi
 
-The public installer installs [Starnest 1.0.0](https://github.com/Golps/StarnestHub/releases/tag/1.0.0) with the portal shown here.
+The public installer installs [Starnest 1.1.0](https://github.com/Golps/StarnestHub/releases/tag/1.1.0) with the portal shown here.
 
 Use a spare card with Raspberry Pi OS Lite and enable SSH in Raspberry Pi Imager. Keep your setup computer and Pi on the same home network. For a working Starnest hub, use the [update procedure](docs/installation.md#update-a-hub) to preserve your account and Apple Home pairing.
 
@@ -191,7 +191,7 @@ Accfactory shares simultaneous snapshot requests and can reuse images for up to 
 | Component | Version |
 |---|---|
 | Starnest source | **1.1.0** |
-| Public installer | **1.0.0** |
+| Public installer | **1.1.0** |
 | Google Nest SDM for Homebridge | 1.1.25-starnest.2 |
 | Homebridge’s bundled Node.js | ARMv7 supports 22. ARM64 and amd64 support 22, 24 or 26. |
 | Nest Accfactory | 0.4.4 |
