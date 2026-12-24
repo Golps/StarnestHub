@@ -2,7 +2,7 @@
 
 Starnest is an **open-source, self-hosted alternative to Starling Home Hub**. It uses Homebridge to bring supported Google Nest devices into Apple Home.
 
-[Install](#install-on-a-fresh-pi) · [Hardware](#hardware-and-operating-system) · [Supported devices](#supported-devices) · [Set up Google](#google-account-connection) · [Update a hub](docs/installation.md#update-a-hub)
+[Install](#install) · [Hardware](#hardware-and-operating-system) · [Supported devices](#supported-devices) · [Set up Google](#google-account-connection) · [Update a hub](docs/installation.md#update-a-hub)
 
 ![Starnest overview showing the Nest account, local bridge, Apple Home pairing and three Nest accessories](docs/assets/dashboard.png)
 
@@ -10,28 +10,34 @@ Starnest is an **open-source, self-hosted alternative to Starling Home Hub**. It
 
 Starling [stopped selling its hub in September 2025](https://www.addtohomekit.com/blog/starling-home-hub/) and supports existing ones for as long as it can. Starnest is a way to keep Nest devices in Apple Home on hardware you can replace yourself.
 
-[Starling Home Hub](https://support.starlinghome.io/hc/en-us/articles/4414981280407-How-do-I-set-up-Starling-Home-Hub) is a dedicated device that connects to your router over Ethernet. With Starnest, you install and maintain the bridge on [hardware you control](#hardware-and-operating-system), such as a Raspberry Pi. You can inspect or modify the [MIT-licensed code](LICENSE) and use the [local web dashboard](#use-the-dashboard-on-your-phone) to check bridge status, manage sign-in and pair with Apple Home.
+[Starling Home Hub](https://support.starlinghome.io/hc/en-us/articles/4414981280407-How-do-I-set-up-Starling-Home-Hub) is a dedicated device that connects to your router over Ethernet. With Starnest, you write a card for [hardware you control](#hardware-and-operating-system), such as a Raspberry Pi, and plug it in. You can inspect or modify the [MIT-licensed code](LICENSE) and use the [local web dashboard](#use-the-dashboard-on-your-phone) to check bridge status, manage sign-in and pair with Apple Home.
 
 Starnest is independent of Starling. Device and feature support differ, so [check your models](#supported-devices) before switching. New installations use [Google Device Access](#google-account-connection) and require Google authorization and an internet connection to Google’s cloud services.
 
-## Install on a fresh Pi
+<a id="install-on-a-fresh-pi"></a>
 
-Use a spare card with Raspberry Pi OS Lite and enable SSH in Raspberry Pi Imager. Keep your setup computer and Pi on the same home network. For a working Starnest hub, use the [update procedure](docs/installation.md#update-a-hub) to preserve your account and Apple Home pairing.
+## Install
 
-Connect from your setup computer with `ssh -4 YOUR_USER@PI_IPV4`. Run this command in your home directory on the Pi.
+You need a [supported Raspberry Pi](#hardware-and-operating-system) with a spare microSD card, a computer to write the card, and an iPhone or iPad for Apple Home. No terminal, keyboard or screen on the Pi.
+
+1. **Write the card.** Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/) 2 or newer. Download the [Starnest card file](https://github.com/Golps/StarnestHub/releases/latest/download/starnest.rpi-imager-manifest) and open it with Imager. Choose your Pi, **Starnest** and your card. If Imager offers customization, enter your Wi-Fi network there, unless you use a network cable. Add a user and SSH too, in case you ever need to recover access. Writing erases the card.
+2. **Plug it in.** Put the card in the Pi, connect the power and open **http://starnest.local** on a phone or computer at home. The hub shows its progress there. The first start usually takes 10 to 20 minutes.
+3. **Choose your password.** The page explains the one-time browser warning, then opens your hub. The first person to open a new hub becomes its owner, so do this right away.
+4. **Connect Google and Apple Home.** Select **Connect account** and follow the [Google Device Access](#google-account-connection) guide. Google charges a one-time **$5** fee. Then scan the QR code with the Home app.
+
+The card always installs the [latest release](https://github.com/Golps/StarnestHub/releases/latest), and later updates are one button in **Settings**.
+
+![First setup page asking for a username and password](docs/assets/first-setup.png)
+
+[Step-by-step guide](docs/installation.md) · [The page doesn’t open](docs/installation.md#if-starnestlocal-doesnt-open) · [Update an existing hub](docs/installation.md#update-a-hub)
+
+### Install on another computer
+
+Use this for a Pi that already runs Raspberry Pi OS Lite, a 32-bit Pi 2, an Orange Pi or a mini PC with Debian. The system must be fresh, without Homebridge. Run this on it, then continue with step 3.
 
 ```sh
 curl -fsSLo pi https://raw.githubusercontent.com/Golps/StarnestHub/main/install && sh pi
 ```
-
-This installs the [latest release](https://github.com/Golps/StarnestHub/releases/latest). If you’re using a keyboard attached to the Pi, enter the setup computer’s LAN IPv4 address when asked.
-
-1. Open **https://starnest.local** on the setup computer. Match the certificate fingerprint against the one printed in the terminal before [trusting the certificate](docs/installation.md#first-connection).
-2. Choose **Set up with a passkey** and follow the browser prompt. Keep access to the Pi over SSH for recovery.
-3. Follow the Google guide, or select **Connect account** from the overview to start [Google Device Access](#google-account-connection). Google charges a one-time **$5** fee to register the account that creates the project.
-4. Restart the bridge when prompted. Pair it once in Apple Home using the QR code or the eight-digit setup code.
-
-[Start from a blank card](docs/installation.md#before-installing) · [Verify a manual download](#download-and-verify) · [Troubleshoot pairing](docs/installation.md#pair-and-select-devices)
 
 ## Choose your starting point
 
@@ -43,7 +49,7 @@ New installations use Google Device Access. If your hub already uses Nest Accfac
 | Add the bridge to Apple Home | Scan a QR code or enter a code | Keep the existing pairing when updating |
 | Check camera video | Depends on model, event delivery and Apple Home settings | Uses the existing camera integration |
 | Save clips locally or use an external recorder | Unavailable | Optional encrypted storage and RTSPS feeds |
-| Manage the hub | Local portal and owner passkeys | Local portal and owner passkeys |
+| Manage the hub | Local portal with a password or passkeys | Local portal with a password or passkeys |
 
 <details>
 <summary>View the accessory switches on an existing Nest hub</summary>
@@ -68,10 +74,10 @@ Select **Verify and save connection**. Starnest checks device discovery and the 
 
 <img align="right" src="docs/assets/dashboard-mobile.png" alt="Mobile overview with bridge status, connection details and Nest accessories" width="242">
 
-Open **https://starnest.local** on your home network. Verify the portal certificate on each new device before trusting it.
+Open **https://starnest.local** on your home network. To stop the browser warning on a device, [trust the hub’s certificate](docs/installation.md#stop-the-browser-warning) there.
 
-- **Bridge running** tells you that Homebridge is running. From 1.1.0, the overview also names lost internet, Google outages and expired Google access, and offers the next step. To check a device end to end, open it in Apple Home.
-- **Settings** checks for updates, downloads an encrypted backup and shows how to [trust the hub on an iPhone](docs/installation.md#use-the-portal-on-an-iphone-or-ipad).
+- **Bridge running** tells you that Homebridge is running. The overview also names lost internet, Google outages and expired Google access, and offers the next step. To check a device end to end, open it in Apple Home.
+- **Settings** checks for updates, downloads an encrypted backup and shows how to [trust the hub on an iPhone](docs/installation.md#stop-the-browser-warning).
 - **Apple Home** provides pairing details for the owner. Keep the setup code private.
 - **Manage sharing at Google** opens your device permissions. After changing the selection, use **Settings → Restart bridge**.
 - If Google rejects an existing Device Access sign-in, use **Settings → Nest connection → Reconnect Google**. To remove your grant, use [Partner Connections](https://nestservices.google.com/partnerconnections).
@@ -82,22 +88,22 @@ Removing and adding a camera again may require restoring its room and recording 
 
 ## Owner sign-in and recording privacy
 
-One owner session covers administration, pairing details and the recording library. Register a second passkey or hardware key in **Settings → Sign-in &amp; recovery** and test it in a separate browser session. The browser or device controls where a passkey is saved.
+One owner session covers administration, pairing details and the recording library. New hubs start with a password. You can add passkeys or hardware keys in **Settings → Sign-in &amp; recovery** once your browser trusts the hub’s certificate. The browser or device controls where a passkey is saved.
 
 | Sign in to the local portal | Manage owner access |
 |---|---|
 | ![Owner sign-in page](docs/assets/connection.png) | ![Owner sign-in methods and recovery options](docs/assets/owner-security.png) |
 
-New hubs use a passkey. If you lose access, a trusted administrator can [create a one-time recovery code on the Pi](docs/security.md#sessions-and-fallback). There is no hosted password reset. Older installations can retain an administrator password as backup. Enabling a passkey requires sign-in for the whole portal. Even if a hub permits visitors to view its overview, only the owner can manage the hub or open recordings.
+If you forget your password or lose your passkeys, you can [create a one-time recovery code on the hub](docs/installation.md#recover-access). There is no hosted password reset. Enabling a passkey requires sign-in for the whole portal. Even if a hub permits visitors to view its overview, only the owner can manage the hub or open recordings.
 
 ## Hardware and operating system
 
-Use Raspberry Pi OS Lite (64-bit) where available for your model. Other boards need a compatible Debian-based OS with systemd. Apple Home discovery needs local IPv4 connectivity and multicast on your Ethernet or Wi-Fi network.
+The ready-made card works on every 64-bit Raspberry Pi. Other boards need a compatible Debian-based OS with systemd and the [install command](#install-on-another-computer). Apple Home discovery needs local IPv4 connectivity and multicast on your Ethernet or Wi-Fi network.
 
 | Hardware | Installation target |
 |---|---|
-| Pi Zero 2 W, Pi 3, 4 and 5, Pi 400 and 500, Compute Module 3, 4 and 5 families | ARM64 Linux or compatible 32-bit ARMv7 userspace |
-| Pi 2 Model B | ARMv7 Raspberry Pi OS Lite |
+| Pi Zero 2 W, Pi 3, 4 and 5, Pi 400 and 500, Compute Module 3, 4 and 5 families | Ready-made card, or ARM64 or 32-bit ARMv7 Linux |
+| Pi 2 Model B | Raspberry Pi OS Lite (32-bit) |
 | Orange Pi Zero H3 and compatible ARM boards | Board-specific Debian or Armbian with ARMv7 hard-float or ARM64 userspace |
 | 64-bit Intel or AMD mini PC | Debian or Ubuntu Server with amd64 userspace |
 | Pi 1, original Pi Zero, Zero W, Zero WH, original Compute Module, Pico | Unsupported. Homebridge and the camera binaries require a newer CPU than ARMv6. Pico boards cannot run this Linux installation. |
@@ -151,7 +157,7 @@ Camera streams still need an internet connection. [Recording and playback](docs/
 
 ## Download and verify
 
-The fresh installer handles verification. For manual installation, download `starnest.tar.gz` and `starnest.sha256` from the same [published release](https://github.com/Golps/StarnestHub/releases/latest). Save the files together under their original names and leave the archive compressed. To update a hub, use the [update guide](docs/installation.md#update-a-hub).
+The card and the install command check their downloads themselves. For manual installation, download `starnest.tar.gz` and `starnest.sha256` from the same [published release](https://github.com/Golps/StarnestHub/releases/latest). Save the files together under their original names and leave the archive compressed. To update a hub, use the [update guide](docs/installation.md#update-a-hub).
 
 **Check the archive.** Run the command for your system in the download folder.
 
@@ -172,7 +178,7 @@ The portal, owner verification and pairing details stay on the home network. Git
 
 The monitor checks the network, Homebridge and Google sign-in errors about once a minute. After four checks spanning at least three minutes it can attempt repairs. A disconnected cable or Google outage causes the hub to wait. Missing routes and DNS failures can trigger network repairs. A stopped bridge may restart even if Google is unavailable. Explicit sign-in rejection requires owner action.
 
-Network repairs have a 15-minute cooldown and a six-per-day limit per type. Bridge restarts have an hour’s cooldown and a two-per-day limit. Limits reset on reboot. Inspect activity with `journalctl -u starnest-connectivity.service`. On older hubs, install the timer after updating the signed application with `sudo bash /opt/starnest/scripts/install-connectivity.sh`.
+Network repairs have a 15-minute cooldown and a six-per-day limit per type. Bridge restarts have an hour’s cooldown and a two-per-day limit. Limits reset on reboot. Inspect activity with `journalctl -u starnest-connectivity.service`. On older hubs, install the timer after updating with `sudo bash /opt/starnest/scripts/install-connectivity.sh`.
 
 ### Camera performance
 
@@ -182,7 +188,7 @@ Accfactory shares simultaneous snapshot requests and can reuse images for up to 
 
 | Component | Version |
 |---|---|
-| Starnest | **1.1.0** |
+| Starnest | [Latest release](https://github.com/Golps/StarnestHub/releases/latest) |
 | Google Nest SDM for Homebridge | 1.1.25-starnest.2 |
 | Homebridge’s bundled Node.js | ARMv7 supports 22. ARM64 and amd64 support 22, 24 or 26. |
 | Nest Accfactory | 0.4.4 |
@@ -209,15 +215,15 @@ Policy and runtime checks need upstream packages. The [build script](scripts/bui
 
 ### Publish a release
 
-1. Run `npm run build -- 1.2.0` with the new version number.
+1. Run `npm run build -- X.Y.Z` with the new version number.
 2. Describe the changes in `release/notes.md`.
 3. Open a pull request and merge it.
 
-Merging a new version into `main` publishes it. New installs and hubs that check for updates get it from there.
+Merging a new version into `main` publishes it. Before that, GitHub Actions runs the tests, builds the [card image](image/build.py) from the current Raspberry Pi OS Lite and [starts it as a new hub](image/test.sh) on ARM64, including a power cut. Every install route and every hub that checks for updates then gets this version.
 
 ### Release audit
 
-The [0.7.1 audit](https://github.com/Golps/StarnestHub/blob/0.7.2/README.md#release-audit) used disposable Debian ARM64 virtual machines and synthetic devices. It covered setup isolation, owner access, bridge recovery, encrypted vault restart and camera transport. Selected codec checks ran under ARMv7 and amd64 emulation. That audit predates this portal. Physical hardware, real Google consent, Apple Home pairing and motion recordings require separate field verification.
+The [0.7.1 audit](https://github.com/Golps/StarnestHub/blob/0.7.2/README.md#release-audit) used disposable Debian ARM64 virtual machines and synthetic devices. It covered setup isolation, owner access, bridge recovery, encrypted vault restart and camera transport. Selected codec checks ran under ARMv7 and amd64 emulation. That audit predates this portal. The card image and first setup are tested on ARM64 with every release. Physical hardware, real Google consent, Apple Home pairing and motion recordings require separate field verification.
 
 ## License and artwork
 

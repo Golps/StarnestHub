@@ -1,0 +1,24 @@
+name: Refresh screenshots
+on:
+  push:
+    branches: [claude/project-thread-yxda0n]
+    paths: [.github/workflows/screenshots.yml]
+permissions:
+  contents: write
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          pip install playwright
+          python3 tests/browser/capture.py "$RUNNER_TEMP/shots"
+          for file in docs/assets/*.png; do cp "$RUNNER_TEMP/shots/$(basename "$file")" "$file"; done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/assets
+          git commit -m 'Refresh the guide screenshots'
+          git push

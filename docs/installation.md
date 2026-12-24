@@ -1,43 +1,60 @@
 # Installation and operation
 
-## Before installing
+## Before you start
 
-This walkthrough uses a new Raspberry Pi, a setup computer with a terminal, and an iPhone or iPad for Apple Home. You need internet access, a supported Nest device already working in Google Home, and the personal Google account that manages that home. Connect all three local devices to the same home LAN. Use an Apple Home owner account or a resident account with permission to add accessories. Existing Starnest owners should follow [Update a hub](#update-a-hub).
+You need:
 
-[Install on the Pi](#install-the-current-bundle) · [Trust the portal and enroll a passkey](#first-connection) · [Connect Google](#connect-google-device-access) · [Pair in Apple Home](#pair-and-select-devices)
+- A [supported Raspberry Pi](../README.md#hardware-and-operating-system) with its power supply and a spare microSD card of 8 GB or more. Writing the card erases it.
+- A Mac, Windows or Linux computer that can write the card.
+- A supported Nest device that already works in Google Home, and the personal Google account that manages that home.
+- An iPhone or iPad with an Apple Home that you own, or where you may add accessories.
 
-1. **Image a spare card.** In Raspberry Pi Imager, select your Pi model, **Raspberry Pi OS Lite (64-bit)** for a Zero 2 W or newer 64-bit board, or **Lite (32-bit)** for an ARMv7 Pi 2. Check the [hardware table](../README.md#hardware-and-operating-system) for other models, including the unsupported original Pi Zero. Choose the spare card as the destination. Writing the OS erases it.
-2. **Customize the OS before writing.** Set a recognizable hostname such as `nestpi`, choose a username and authentication method, and enable SSH. If using Wi-Fi, enter your home network details and country. Ethernet users can plug the Pi directly into the router. Let Imager finish verification, eject the card, insert it into the unpowered Pi and power it on. [Raspberry Pi Imager and headless setup](https://www.raspberrypi.com/documentation/computers/getting-started.html)
-3. **Find the Pi.** In your router’s connected-device list, look for the hostname you chose. Note its LAN IPv4 address and reserve it in DHCP so the portal keeps the same address. Keep the setup computer on that LAN for both SSH and the first browser sign-in.
+Everything has to be on the same home network, without guest Wi-Fi in between. If you already have a Starnest hub, [update it](#update-a-hub) instead.
 
-For an Orange Pi, choose a Debian-based image built for that specific board. For a 64-bit Intel or AMD machine, install Debian or Ubuntu Server. Once Linux is running with systemd, Python 3, and SSH, the remaining installation steps are the same. [Orange Pi Zero images](https://armbian.com/boards/orangepizero)
+[Write the card](#write-the-card) · [First setup](#first-setup) · [Connect Google](#connect-google-device-access) · [Pair in Apple Home](#pair-and-select-devices)
 
-## Install the current bundle
+## Write the card
 
-On your setup computer, open a terminal and replace `YOUR_USER` with the username from Imager and `PI_IPV4` with the Pi’s address from your router. Run `ssh -4 YOUR_USER@PI_IPV4`. Confirm that the host key belongs to the new Pi. From the Pi’s own keyboard you can check an ED25519 fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
+1. Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/) 2 or newer.
+2. Download the [Starnest card file](https://github.com/Golps/StarnestHub/releases/latest/download/starnest.rpi-imager-manifest) and open it. If your computer doesn’t know the file, open Imager, go to **App Options → Content Repository → Edit → Use custom file** and select it.
+3. Choose your Raspberry Pi, then **Starnest**, then your card.
+4. If Imager offers customization:
+   - **Wi-Fi:** enter your home network and country. With a network cable, skip this. A cable is more reliable for cameras.
+   - **User and SSH:** recommended. You need them only if you ever [recover access](#recover-access) or restore a backup.
+   - **Hostname:** leave it as it is. The hub is always at **starnest.local**.
+5. Write the card, put it in the Pi and connect the power.
 
-**Run this command in the Pi’s home directory.**
+The card holds the current Raspberry Pi OS Lite and a small service that installs the latest Starnest when the Pi first starts. It contains no accounts, passwords or keys, and an older card still installs the newest release.
+
+Open **http://starnest.local** on a phone or computer at home. It can take two minutes to appear. The hub then shows its progress, usually for 10 to 20 minutes. It needs internet access. If the power goes out or a download fails, it continues by itself.
+
+### If starnest.local doesn’t open
+
+- Wait two minutes after connecting the power, and check that the address starts with **http://**.
+- Check that your phone is on your home Wi-Fi, not on mobile data, guest Wi-Fi or a VPN.
+- Look for **starnest** in your router’s device list and open its address, for example `http://192.168.1.20`. If this works, your network blocks local names. Look for a multicast or mDNS setting in your router.
+- If the hub isn’t in that list, check the cable. For Wi-Fi, write the card again and check the network name, password and country.
+
+## Install on another computer
+
+For an existing Raspberry Pi OS Lite system, a 32-bit Pi 2, an Orange Pi or a 64-bit Intel or AMD computer, install Starnest with one command. The system needs to be a fresh Debian, Ubuntu Server, Armbian or Raspberry Pi OS with systemd, internet access and sudo, without Homebridge. For an Orange Pi, use an image built for that board. [Orange Pi Zero images](https://armbian.com/boards/orangepizero)
+
+Run this in the hub’s terminal:
 
 ```sh
 curl -fsSLo pi https://raw.githubusercontent.com/Golps/StarnestHub/main/install && sh pi
 ```
 
-This always installs the [latest release](https://github.com/Golps/StarnestHub/releases/latest).
-
-Installation requires internet access, Python 3, curl, OpenSSL 3 and sudo privileges on the Pi. The command downloads the release from GitHub over HTTPS and checks that it arrived intact before asking for sudo. To resume an interrupted installation, run `sh pi` again from the same directory. You can also [inspect the installer](../scripts/install.py) or [check a download yourself](../README.md#download-and-verify).
-
-Over direct IPv4 SSH, the installer uses the setup computer’s address for first enrollment. From a keyboard attached to the Pi it asks for the IPv4 address of the computer that will open the portal. Find that address in the computer’s network settings or the router’s device list. If you’ll open the browser on the Pi itself, enter the Pi’s LAN IPv4 address.
-
-Expect a sudo prompt if required, then the portal address and certificate fingerprint. Keep that terminal output visible and continue to [First connection](#first-connection). The first install can take several minutes. If a step fails, resolve the reported error and rerun the same command from the same setup computer. Existing Homebridge or Starnest systems use the [update guide](#update-a-hub).
+This always installs the [latest release](https://github.com/Golps/StarnestHub/releases/latest). It downloads the release from GitHub over HTTPS and checks that it arrived intact before asking for sudo. The installation takes several minutes. If it stops, solve the reported problem and run the command again to continue. When it’s done, go to [First setup](#first-setup). You can [read the installer](../scripts/install.py) first.
 
 ### Manual installation
 
-For manual setup, first [download and verify](../README.md#download-and-verify) the release on your setup computer. Keep the archive and checksum in the same folder. Expand the steps below to transfer and install them yourself.
+You can also transfer the release yourself. First [download and check it](../README.md#download-and-verify) on your computer.
 
 <details>
 <summary>Transfer the verified archive and run each installer</summary>
 
-**On the setup computer**, open a terminal in the folder where the release passed verification. These commands use a macOS or Linux shell. Replace `YOUR_USER` with the username you chose in Imager and `PI_IPV4` with the Pi address from your router. Keep this terminal open so you can reuse `$PI` later.
+**On your computer**, open a terminal in the folder where the release passed verification. These commands use a macOS or Linux shell. Replace `YOUR_USER` with the username you chose in Imager and `PI_IPV4` with the Pi address from your router. Keep this terminal open so you can reuse `$PI` later.
 
 ```sh
 PI='YOUR_USER@PI_IPV4'
@@ -48,22 +65,18 @@ ssh -4 "$PI"
 
 On the first SSH connection, check the fingerprint on the prompt. With a keyboard and display attached to the Pi, you can compare it with the matching key shown by `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` for an ED25519 prompt. If SSH refuses the connection, check the router entry, SSH setting and username before continuing. Once logged in, the prompt shows the Pi’s hostname.
 
-**In the Pi’s SSH shell**, run the following block. It stops on the first failure. `SSH_CONNECTION` supplies the setup computer’s address from this direct IPv4 session. This is the computer allowed to enroll the first owner. Use its browser for the next step.
+**In the Pi’s SSH shell**, run the following block. It stops on the first failure.
 
 ```sh
 (
   set -eu
   cd "$HOME/starnest-install"
   sha256sum -c starnest.sha256
-  ADMIN_IP=${SSH_CONNECTION%% *}
-  python3 -c 'import ipaddress,sys; ip=ipaddress.IPv4Address(sys.argv[1]); sys.exit(ip.is_loopback or ip.is_unspecified)' "$ADMIN_IP" ||
-    { echo 'Reconnect directly from the setup computer using IPv4 SSH.' >&2; exit 1; }
-  printf 'Setup computer: %s\n' "$ADMIN_IP"
   sudo install -d -m 0755 /opt/starnest /etc/starnest
   sudo tar -xzf starnest.tar.gz -C /opt/starnest
   python3 /opt/starnest/scripts/check-platform.py
   sudo bash /opt/starnest/scripts/install-runtime.sh
-  sudo bash /opt/starnest/scripts/install-portal.sh "$ADMIN_IP"
+  sudo bash /opt/starnest/scripts/install-portal.sh
   sudo bash /opt/starnest/scripts/install-video-security.sh
   for unit in homebridge starnest-portal avahi-daemon; do
     printf '%s: ' "$unit"
@@ -72,7 +85,7 @@ On the first SSH connection, check the fingerprint on the prompt. With a keyboar
 )
 ```
 
-Expect `starnest.tar.gz: OK`, a compatible platform result, and `active` for each of the three services. If a command fails, resolve that error before proceeding. A new Google Device Access installation needs only these three installers. Continue to [First connection](#first-connection).
+Expect `starnest.tar.gz: OK`, a compatible platform result, and `active` for each of the three services. If a command fails, resolve that error before proceeding. A new Google Device Access installation needs only these three installers. Continue to [First setup](#first-setup).
 
 The runtime script installs Homebridge from its official signed Debian repository, checks the bundled Node.js major version, installs the pinned Google Nest SDM, Nest Accfactory and FFmpeg packages, verifies required codecs, and applies the reviewed camera-control policy. On a fresh Homebridge installation, Starnest isolates the upstream setup service from the LAN until the portal installer saves its loopback binding. Run all three installation steps before opening the portal.
 
@@ -82,46 +95,49 @@ The portal installer creates a limited service account, local TLS certificate, a
 
 </details>
 
-## First connection
+## First setup
 
-**After the one-command install**, open **https://starnest.local** in the setup computer’s browser. At the initial certificate warning, open the certificate details for **Starnest local portal**. Compare the SHA-256 fingerprint with the one printed by the installer. If they match, export the public certificate from the viewer as `starnest-local.crt` and trust it for HTTPS as described below. If the browser offers a trust setting directly, you can use it after comparing the fingerprint.
+1. Open **http://starnest.local** and select **Open Starnest**. Your browser warns that the connection isn’t private, because your hub made its own certificate. The page shows how to continue in each browser. To confirm that you’re connected to your own hub, compare the certificate’s SHA-256 fingerprint with the one the installer printed. A ready-made card shows it on a screen connected to the Pi.
+2. Choose a username and a password of at least 8 characters. The first person who opens a new hub becomes its owner, so do this as soon as it’s ready.
+3. Select **Connect account** and continue with [Google](#connect-google-device-access).
 
-If the browser cannot export the certificate, copy it over SSH instead. Open another terminal **on the setup computer**, substitute the same username and Pi address, and check the downloaded certificate’s fingerprint.
+If the page asks you to sign in and you never chose a password, someone else on your network set up the hub first. Write the card again.
 
-```sh
-scp YOUR_USER@PI_IPV4:/usr/local/share/starnest/portal.crt starnest-local.crt
-openssl x509 -in starnest-local.crt -noout -fingerprint -sha256
-```
+### Stop the browser warning
 
-<details>
-<summary>Certificate transfer after a manual installation</summary>
+This is optional for passwords and required for passkeys. Do it once on each device. The certificate can vouch only for this hub’s name and address, never for other sites. Compare its fingerprint with the one under **Settings → Trust on your devices** on a device where you’re already signed in.
 
-In the Pi’s SSH shell, export the public certificate and check its fingerprint.
+**iPhone or iPad**
 
-```sh
-sudo cat /etc/starnest/tls/cert.pem > "$HOME/starnest-install/starnest-local.crt" &&
-openssl x509 -in "$HOME/starnest-install/starnest-local.crt" -noout -fingerprint -sha256
-```
-
-On the setup computer, copy `starnest-install/starnest-local.crt` from the Pi with SCP and compare its SHA-256 fingerprint with the value printed over SSH.
-
-</details>
-
-Trust the matching certificate for HTTPS in the browser you will use. On macOS with Safari, open **Keychain Access**, select the **login** keychain, import `starnest-local.crt`, double-click **Starnest local portal**, expand **Trust**, and set **Secure Sockets Layer (SSL)** to **Always Trust**. Close the certificate window and confirm the change. On Linux, use your browser’s certificate manager or distribution trust store for the verified certificate. [Apple’s certificate trust instructions](https://support.apple.com/guide/keychain-access/kyca11871/mac)
-
-1. Open **https://starnest.local** on that computer. Proceed when the browser accepts the certificate. Passkey enrollment requires this exact hostname. If the page cannot be found, check `avahi-daemon` on the Pi and confirm the computer is on the same LAN with multicast enabled. A certificate mismatch means you should recheck the Pi’s identity before trusting anything.
-2. Select **Set up with a passkey**. Choose **iCloud Keychain**, **Google Password Manager** or **Hardware security key**. Select **Create passkey** and complete the browser prompt. Finish setup within five minutes. Your browser or device decides where the credential is stored.
-3. Confirm your credential appears, then choose **Continue**. Test **Sign in with passkey** in another browser session before closing the setup session. Keep your Pi’s SSH login available for [owner recovery](security.md#sessions-and-fallback).
-
-### Use the portal on an iPhone or iPad
-
-From Starnest 1.1.0, the sign-in page and **Settings → Trust on your devices** have these steps and the certificate. A hub that started on 1.0.0 needs a [renewed certificate](#renew-the-portal-certificate) first.
-
-1. Open **https://starnest.local** in Safari on the phone and download the certificate from the sign-in page.
-2. Open **Settings → Profile Downloaded → More Details** and compare the SHA-256 fingerprint with the one in the portal’s Settings on your setup computer. If it matches, tap **Install**.
+1. Open **https://starnest.local** in Safari and download the certificate from the sign-in page.
+2. Open **Settings → Profile Downloaded → More Details** and compare the SHA-256 fingerprint. If it matches, tap **Install**.
 3. Open **Settings → General → About → Certificate Trust Settings** and turn on **Starnest local portal**. [Apple’s instructions](https://support.apple.com/102390)
 
-The certificate can vouch only for this hub’s name and address. It can’t be used to impersonate other sites.
+A hub that started on 1.0.0 needs a [renewed certificate](#renew-the-portal-certificate) first.
+
+**Mac**
+
+Download `https://starnest.local/starnest-local.crt` and open it in **Keychain Access**. Double-click **Starnest local portal**, compare the fingerprint, expand **Trust** and set **Secure Sockets Layer (SSL)** to **Always Trust**. [Apple’s instructions](https://support.apple.com/guide/keychain-access/kyca11871/mac)
+
+**Windows, Linux and Firefox**
+
+Download the same file and import it as a trusted authority in your system’s or browser’s certificate settings.
+
+### Add a passkey
+
+Once a device trusts the certificate, open **https://starnest.local** there, sign in and go to **Settings → Sign-in &amp; recovery**. Choose **iCloud Keychain**, **Google Password Manager** or **Hardware security key**, then **Create passkey**. Test it in another browser session. Enabling a passkey requires sign-in for the whole portal.
+
+### Recover access
+
+If you forget your password or lose your passkeys, create a one-time code in the hub’s terminal:
+
+```sh
+sudo python3 /opt/starnest/scripts/create-recovery-code.py
+```
+
+On the sign-in page, open **Recover access** and enter the code within 10 minutes. You then choose a new password, or a new passkey if your hub doesn’t use a password. Nothing else on the hub changes.
+
+This needs the user account that you can add in Raspberry Pi Imager. Without one, [write a new card](#write-the-card) with a user and SSH, then [restore your backup](#back-up-and-move-to-a-new-hub).
 
 ## Connect Google Device Access
 
@@ -189,7 +205,7 @@ Device Access uses its own Homebridge platform. The local recorder, RTSP feeds a
 ## Pair and select devices
 
 1. After **Verify and save connection**, check the authorized-device count. Choose **Restart bridge**, confirm, allow about a minute, then refresh. Wait for the overview to show **Bridge running**. If setup reports that Google returned no devices, review the selected Google home, device permissions and [supported models](https://developers.google.com/nest/device-access/supported-devices).
-2. On the setup computer, open **Apple Home** in the connection row to reveal the pairing details. Leave the QR code and eight-digit HomeKit setup code visible. Keep the code private.
+2. On a computer, open **Apple Home** in the connection row to reveal the pairing details. Leave the QR code and eight-digit HomeKit setup code visible. Keep the code private.
 3. On an iPhone or iPad connected to the same LAN, open **Home** and select the intended home. Tap **+ → Add Accessory** and scan the QR code on the computer. For manual entry, choose **More options**, select **Starnest**, and enter the eight-digit code. If Home displays an uncertified-accessory notice, confirm it is the bridge you just set up before continuing. Follow the prompts to select a room and name the accessories. [Apple’s pairing instructions](https://support.apple.com/guide/iphone/iph125110541/ios)
 4. With the bundled Google Device Access integration, the camera, doorbell and thermostat accessories are registered on the bridge. Pair the bridge once. In Home, open a camera for live view or open a thermostat and check its current temperature. To test recording with a compatible Apple home hub and iCloud+ plan, enable **Stream & Allow Recording** in the camera’s settings, trigger motion and look for a new event on its timeline.
 
@@ -203,7 +219,7 @@ A hidden camera motion control does not disable its internal HKSV motion events.
 
 ## Owner sign-in
 
-Sign in once as the local owner to manage the hub and access recordings. Enroll and test a second passkey or hardware key at the trusted HTTPS hostname under **Settings → Sign-in &amp; recovery**. The installer adds a protected short-lived local bridge authorization timer and keeps Homebridge login enabled. Existing accounts, recordings, and pairing identities are preserved. See [security](security.md) before disabling administrator-password fallback. No passkey is enrolled by the installer.
+Sign in once as the local owner to manage the hub and access recordings. The installer adds a protected short-lived local bridge authorization timer and keeps Homebridge login enabled. Existing accounts, recordings, and pairing identities are preserved. See [security](security.md) before disabling administrator-password fallback.
 
 ## Recording and RTSP
 
@@ -300,12 +316,12 @@ From Starnest 1.1.0, open **Settings → Updates & backup**, enter a passphrase 
 To replace a failed card or move to other hardware:
 
 1. **Turn off the old hub.** Two hubs with the same Apple Home identity interfere with each other.
-2. [Install Starnest](#install-the-current-bundle) on the new hub. You can skip the portal setup. The restore command needs Starnest 1.1.0 or later.
+2. [Write a new card](#write-the-card) with a user and SSH enabled in Raspberry Pi Imager, or [install Starnest](#install-on-another-computer) on the new hub. Wait until the installation is done. You can skip the portal setup.
 3. Copy the backup to the hub and run the restore command there.
 
 ```sh
-scp starnest-YYYY-MM-DD.backup YOUR_USER@PI_IPV4:
-ssh -4 YOUR_USER@PI_IPV4
+scp starnest-YYYY-MM-DD.backup YOUR_USER@starnest.local:
+ssh YOUR_USER@starnest.local
 sudo /opt/homebridge/bin/node /opt/starnest/scripts/restore-backup.mjs starnest-YYYY-MM-DD.backup
 ```
 

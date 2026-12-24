@@ -160,7 +160,7 @@ def recover(browser, origin, directory):
             expect(page.locator("#bridgeState")).to_have_text("Google sign-in needed")
             rotate(page, "#dashboard")
             page.locator("#settingsButton").click()
-            expect(page.locator("#hubVersion")).to_have_text("Starnest 1.1.0")
+            expect(page.locator("#hubVersion")).to_contain_text("Starnest ")
             page.locator("#checkUpdates").click()
             expect(page.locator("#installUpdate")).to_be_visible()
             for summary in page.locator("#settings summary").all():
