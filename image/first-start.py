@@ -82,13 +82,30 @@ class Progress:
 
 
 class Server(ThreadingHTTPServer):
-    address_family = socket.AF_INET6
     daemon_threads = True
 
     def server_bind(self):
         # Phones may find the new hub over IPv6 first.
-        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        if self.address_family == socket.AF_INET6:
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
         super().server_bind()
+
+
+class Server6(Server):
+    address_family = socket.AF_INET6
+
+
+def serve(progress):
+    """Show the progress if possible. The installation matters more than the page."""
+    for kind, address in ((Server6, "::"), (Server, "0.0.0.0")):
+        try:
+            server = kind((address, 80), progress.handler())
+        except OSError as error:
+            print("Progress page:", error, flush=True)
+            continue
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return server
+    return None
 
 
 def quiet(*args, timeout=None):
@@ -144,8 +161,7 @@ def main():
     local = Path(sys.argv[1]) if sys.argv[1:] else None
     if not installed():
         progress = Progress()
-        server = Server(("::", 80), progress.handler())
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        server = serve(progress)
         # Names, Wi-Fi and accounts chosen in Raspberry Pi Imager come first.
         quiet("cloud-init", "status", "--wait", timeout=600)
         wait_for_clock()
@@ -154,8 +170,9 @@ def main():
             progress.show(RETRYING, problem)
             time.sleep(delay)
             delay = min(delay * 2, 600)
-        server.shutdown()
-        server.server_close()
+        if server:
+            server.shutdown()
+            server.server_close()
     finish()
 
 
