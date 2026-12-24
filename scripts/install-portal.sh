@@ -1,13 +1,10 @@
 #!/bin/bash
 # Installs already-reviewed portal sources from /opt/starnest.
 set -euo pipefail
-if [[ $(id -u) != 0 || $# != 1 ]]; then
-  echo 'Run as root with the administrator computer LAN IPv4 address.' >&2
-  exit 1
-fi
-setup_ip=$1
+# The updater in 1.1.0 passes an address here. It is no longer needed.
+[[ $(id -u) == 0 ]] || { echo 'Run as root on the hub.' >&2; exit 1; }
 scripts=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-lan=$(/usr/bin/python3 -I -B "$scripts/check-connectivity.py" --setup-route "$setup_ip")
+lan=$(/usr/bin/python3 -I -B "$scripts/check-connectivity.py" --hub-address)
 read -r hub_interface hub_ip <<< "$lan"
 id starnest-web >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin starnest-web
 install -d -m 750 -o root -g starnest-web /etc/starnest /etc/starnest/tls
@@ -15,13 +12,13 @@ interface_tmp=$(mktemp /etc/starnest/.lan-interface.XXXXXX)
 printf '%s\n' "$hub_interface" > "$interface_tmp"
 mv -f "$interface_tmp" /etc/starnest/lan-interface
 bash "$scripts/portal-certificate.sh" "$hub_ip"
-/usr/bin/python3 - "$hub_ip" "$setup_ip" <<'PYENV'
+/usr/bin/python3 - "$hub_ip" <<'PYENV'
 from pathlib import Path
 import os, sys, tempfile
 path = Path('/etc/starnest/portal.env')
 existing = path.read_text().splitlines() if path.exists() else []
-lines = [line for line in existing if not line.startswith(('STARNEST_HOSTS=', 'STARNEST_SETUP_IP='))]
-lines.extend(['STARNEST_HOSTS=starnest.local,localhost,' + sys.argv[1], 'STARNEST_SETUP_IP=' + sys.argv[2]])
+lines = [line for line in existing if not line.startswith('STARNEST_HOSTS=')]
+lines.append('STARNEST_HOSTS=starnest.local,localhost,' + sys.argv[1])
 with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as out:
     out.write('\n'.join(lines) + '\n')
 os.replace(out.name, path)
@@ -63,4 +60,4 @@ systemctl enable starnest-portal
 systemctl enable --now starnest-update.path
 systemctl restart starnest-portal
 systemctl is-active --quiet starnest-portal
-printf '%s\n' 'Starnest HTTPS portal started; browser certificate trust and account setup remain required.'
+printf '%s\n' 'Starnest portal started.'

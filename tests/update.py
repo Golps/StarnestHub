@@ -24,15 +24,13 @@ class Update(unittest.TestCase):
         for path in paths.values():
             path.mkdir()
         paths.update(JOURNAL=paths["MAINTENANCE"] / "update.json",
-                     RECOVERY=paths["UNITS"] / "starnest-update-recovery.service", STATUS=self.root / "run/status.json",
-                     PORTAL_ENV=self.root / "portal.env")
+                     RECOVERY=paths["UNITS"] / "starnest-update-recovery.service", STATUS=self.root / "run/status.json")
         for name, value in paths.items():
             self.enterContext(patch.object(updater, name, value))
         (paths["APP"] / "release.json").write_text('{"version": "1.1.0"}')
         (paths["BRIDGE"] / "node_modules").mkdir()
         (paths["BRIDGE"] / "node_modules/plugin.js").write_text("old plugin")
         (paths["UNITS"] / "starnest-portal.service").write_text("old unit")
-        paths["PORTAL_ENV"].write_text("STARNEST_SETUP_IP=192.0.2.10\n")
 
     def release(self, version, extra=(), listed=None):
         files = {"scripts/check-platform.py": b"", "portal/server.mjs": b"new"}

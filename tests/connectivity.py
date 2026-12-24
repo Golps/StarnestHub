@@ -113,14 +113,19 @@ class Recovery(unittest.TestCase):
                 ('systemctl','--no-block','start','homebridge.service'),
                 ('systemctl','--no-block','restart','homebridge.service')])
 
-    def test_setup_uses_route_to_administrator(self):
-        with patch.object(monitor, 'run', return_value=(0, '[{"dev":"wlan0","prefsrc":"192.0.2.8"}]')):
-            self.assertEqual(monitor.setup_route('192.0.2.9'), ('wlan0', '192.0.2.8'))
-        with patch.object(monitor, 'run', side_effect=[(0, '[{"dev":"lo","prefsrc":"192.0.2.8"}]'),
-                (0, '[{"ifname":"enp1s0","addr_info":[{"local":"192.0.2.8"}]}]')]):
-            self.assertEqual(monitor.setup_route('192.0.2.8'), ('enp1s0', '192.0.2.8'))
-        with self.assertRaises(ValueError):
-            monitor.setup_route('127.0.0.1')
+    def test_hub_address(self):
+        addresses = (0, '[{"ifname":"eth0","addr_info":[{"local":"192.0.2.8"},{"local":"192.0.2.9"}]},'
+                        '{"ifname":"wlan0","addr_info":[{"local":"198.51.100.8"}]}]')
+        default = (0, '[{"dev":"wlan0","metric":600},{"dev":"eth0","metric":100}]')
+        with patch.object(Path, 'read_text', side_effect=FileNotFoundError), patch.object(
+                monitor, 'run', side_effect=[addresses, default]):
+            self.assertEqual(monitor.hub_address(), ('eth0', '192.0.2.8'))
+        # An installed hub keeps the network its certificate was made for.
+        with patch.object(Path, 'read_text', return_value='wlan0\n'), patch.object(monitor, 'run', side_effect=[addresses]):
+            self.assertEqual(monitor.hub_address(), ('wlan0', '198.51.100.8'))
+        with patch.object(Path, 'read_text', side_effect=FileNotFoundError), patch.object(
+                monitor, 'run', return_value=(0, '[]')), self.assertRaises(ValueError):
+            monitor.hub_address()
 
     def test_upgrade_and_route_loss(self):
         with patch.object(Path, 'read_text', side_effect=FileNotFoundError), patch.object(

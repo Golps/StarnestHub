@@ -22,7 +22,6 @@ NEEDED_SPACE = 1024 * 1024 * 1024
 
 APP = Path("/opt/starnest")
 CERT = Path("/etc/starnest/tls/cert.pem")
-PORTAL_ENV = Path("/etc/starnest/portal.env")
 PORTAL_STATE = Path("/var/lib/starnest-portal")
 BRIDGE = Path("/var/lib/homebridge")
 UNITS = Path("/etc/systemd/system")
@@ -208,20 +207,13 @@ def restore(entry):
     finish()
 
 
-def setup_address():
-    for line in PORTAL_ENV.read_text().splitlines():
-        if line.startswith("STARNEST_SETUP_IP="):
-            return line.split("=", 1)[1].strip()
-    raise Stopped("The portal configuration has no setup address. Run install-portal.sh first.")
-
-
 def install(lock):
     scripts = APP / "scripts"
-    steps = [("install-runtime.sh",), ("install-portal.sh", setup_address()), ("install-video-security.sh",)]
+    steps = ["install-runtime.sh", "install-portal.sh", "install-video-security.sh"]
     if (UNITS / "starnest-media.service").exists():
-        steps.append(("install-media.sh",))
-    for name, *args in steps:
-        run("bash", scripts / name, *args, pass_fds=(lock.fileno(),), stdin=subprocess.DEVNULL)
+        steps.append("install-media.sh")
+    for name in steps:
+        run("bash", scripts / name, pass_fds=(lock.fileno(),), stdin=subprocess.DEVNULL)
 
 
 def ready():

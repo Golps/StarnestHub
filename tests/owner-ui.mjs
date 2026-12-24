@@ -13,7 +13,7 @@ class Field {
   setAttribute(){} focus(){} reset(){}
   showModal(){this.open=true;}
   close(){this.open=false;this.events.close?.();}
-  querySelector(){return null;}
+  querySelector(){return this.input??=new Field();}
   querySelectorAll(){return [];}
 }
 const elements=new Map();
@@ -53,8 +53,14 @@ const ui=createVideoSecurity({onContinue(){continued++;},request:async(path,meth
 }});
 const clickProvider=()=>get('videoSecurityProviders').children[0].children[0].onclick();
 try{
-  ui.configureLogin(status,true);
-  assert.equal(get('firstPasskey').disabled,true);
+  const fields=get('loginform').elements={username:{value:''},password:{}};
+  ui.configureLogin({...status,passkeyFirst:false,passwordFallback:true},true);
+  assert.equal(get('localLoginFields').disabled,false);
+  assert.equal(fields.username.value,'owner');
+  assert.equal(fields.password.minLength,8);
+  assert.equal(get('repeatPassword').hidden,false);
+  assert.equal(get('loginPasskey').hidden,true);
+  assert.equal(get('loginAddress').hidden,true);
   window.PublicKeyCredential=class{};
   Object.defineProperty(navigator,'credentials',{value:{async get({publicKey}){
     assert.ok(publicKey.allowCredentials[0].id instanceof Uint8Array);
@@ -67,13 +73,15 @@ try{
       response:{clientDataJSON:new Uint8Array([1]),attestationObject:new Uint8Array([2])}};
   }}});
   location.hostname='192.0.2.1';
-  ui.configureLogin(status,true);
-  assert.equal(get('firstPasskey').disabled,true);
+  ui.configureLogin(registered,false);
+  assert.equal(get('loginPasskey').disabled,true);
   assert.equal(get('loginAddress').children[1].href,status.passkeyAddress);
   location.hostname=status.rpID;
-  ui.configureLogin(status,true);
-  assert.equal(get('firstPasskey').disabled,false);
+  ui.configureLogin(registered,false);
+  assert.equal(get('loginPasskey').disabled,false);
   assert.equal(get('localLoginFields').disabled,true);
+  assert.equal(get('repeatPassword').hidden,true);
+  assert.equal(get('recoveryPassword').hidden,true);
   ui.acceptRecovery(status);
   await ui.resumeSetup(status);
   assert.equal(get('ownerTitle').textContent,'Create your passkey');
@@ -97,7 +105,6 @@ try{
   assert.equal(get('videoSecurityPanel').open,false);
   ui.configureLogin(registered,false);
   assert.equal(get('loginPasskey').hidden,false);
-  assert.equal(get('firstPasskey').hidden,true);
   ui.markLocked();
   const cancelled=ui.ensureUnlocked();
   await new Promise(resolve=>setImmediate(resolve));

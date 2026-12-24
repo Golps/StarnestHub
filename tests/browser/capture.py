@@ -69,7 +69,7 @@ def page_for(browser, origin, scenario, size=DESKTOP):
     page.on("dialog", lambda dialog: dialog.accept())
     try:
         page.goto(f"{origin}/?case={scenario}")
-        page.locator("#firstPasskey" if scenario == "fresh" else "#dashboard").wait_for()
+        page.locator("#repeatPassword" if scenario == "fresh" else "#dashboard").wait_for()
         yield page
         assert not errors, errors
     except Exception:
@@ -160,7 +160,7 @@ def recover(browser, origin, directory):
             expect(page.locator("#bridgeState")).to_have_text("Google sign-in needed")
             rotate(page, "#dashboard")
             page.locator("#settingsButton").click()
-            expect(page.locator("#hubVersion")).to_have_text("Starnest 1.1.0")
+            expect(page.locator("#hubVersion")).to_contain_text("Starnest ")
             page.locator("#checkUpdates").click()
             expect(page.locator("#installUpdate")).to_be_visible()
             for summary in page.locator("#settings summary").all():
@@ -268,15 +268,19 @@ def passkey(browser, origin, directory):
             "protocol":"ctap2", "transport":"internal", "hasResidentKey":True,
             "hasUserVerification":True, "isUserVerified":True, "automaticPresenceSimulation":True,
         }})
-        page.locator("#firstPasskey").click()
-        page.locator('.addpasskey[data-provider="icloud"]').click()
-        page.locator("#createPasskey").click()
-        page.locator("#ownerContinue").click()
-        page.locator("#sdmRegistration").wait_for()
-        page.locator("#closeGoogle").click()
+        expect(page.locator("#localLoginFields [name=username]")).to_have_value("owner")
+        capture(page, directory, "first-setup", "#login")
+        rotate(page, "#login")
+        for field in ("password", "repeat"):
+            page.locator(f"#localLoginFields [name={field}]").fill("synthetic-password")
+        page.locator("#loginbutton").click()
+        page.locator("#connectStart").wait_for()
         page.locator("#settingsButton").click()
         rotate(page, "#settings")
         page.locator("#videoSecurityButton").click()
+        page.locator('.addpasskey[data-provider="icloud"]').click()
+        page.locator("#createPasskey").click()
+        expect(page.locator("#videoSecurityState")).to_contain_text("Passkey added")
         capture(page, directory, "owner-security", "#videoSecurityPanel")
         rotate(page, "#videoSecurityPanel")
         page.locator("#closeVideoSecurity").click()

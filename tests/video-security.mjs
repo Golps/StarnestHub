@@ -37,11 +37,13 @@ try{
  clock+=5*60*1000+1;await assert.rejects(route(owner,ownerRes,'provider',{provider:'icloud',enabled:true}),e=>e.status===423);clock+=10*60*1000;assert.throws(()=>security.requireOwner(owner),e=>e.status===423);
  const restarted=await createVideoSecurity({stateDir:root,api,now:()=>clock});assert.equal(restarted.status(owner).locked,true);assert.equal(restarted.status(owner).providers.icloud,false);
  const firstRoot=join(root,'new-install');await import('node:fs/promises').then(fs=>fs.mkdir(firstRoot));
+ // Hubs set up by 1.1.0 or earlier can have an owner without any password.
+ const withoutPassword=root=>import('node:fs/promises').then(fs=>fs.writeFile(join(root,'video-security.json'),JSON.stringify({version:1,passkeyFirst:true,passwordFallback:false,userId:'c3ludGhldGlj',providers:{icloud:false,google:false,'security-key':false},credentials:[]})));
+ await withoutPassword(firstRoot);
  const first=await createVideoSecurity({stateDir:firstRoot,api,now:()=>clock});const firstReq=makeReq(),firstRes=makeRes();
- await first.startPasskeySetup(firstReq,firstRes);assert.equal(first.status(firstReq).passwordFallback,false);
+ first.grant(firstReq,firstRes);assert.equal(first.status(firstReq).passwordFallback,false);
  let firstPending=await first.route(firstReq,firstRes,'/api/video-security/register/options',{provider:'icloud'});
  await first.route(firstReq,firstRes,'/api/video-security/register/verify',{challengeId:firstPending.challengeId,response:registration(firstPending.options.challenge)});
- await assert.rejects(first.startPasskeySetup(makeReq(),makeRes()),e=>e.status===409);
  const freshReq=makeReq(),freshRes=makeRes();firstPending=await first.route(freshReq,freshRes,'/api/video-security/authenticate/options',{provider:'icloud'});
  await first.route(freshReq,freshRes,'/api/video-security/authenticate/verify',{challengeId:firstPending.challengeId,response:authentication(firstPending.options.challenge,1)});assert.equal(first.status(freshReq).locked,false);
  assert.equal(first.status(freshReq).passkeyFirst,true);
@@ -58,7 +60,8 @@ try{
  await assert.rejects(first.route(active,activeRes,'/api/video-security/register/options',{provider:'icloud'}),e=>e.status===423);
  clock=signedIn+8*60*60*1000;await assert.rejects(first.route(active,activeRes,'/api/video-security/extend',{}),e=>e.status===423);
  const unfinishedRoot=join(root,'unfinished');await import('node:fs/promises').then(fs=>fs.mkdir(unfinishedRoot));
- const unfinished=await createVideoSecurity({stateDir:unfinishedRoot,api,now:()=>clock}),setupReq=makeReq();await unfinished.startPasskeySetup(setupReq,makeRes());
+ await withoutPassword(unfinishedRoot);
+ const unfinished=await createVideoSecurity({stateDir:unfinishedRoot,api,now:()=>clock}),setupReq=makeReq();unfinished.grant(setupReq,makeRes());
  const until=unfinished.status(setupReq).expiresAt;clock+=60000;assert.equal((await unfinished.route(setupReq,makeRes(),'/api/video-security/extend',{})).expiresAt,until);
  console.log('Recording lock: defaults, administrator verification, required user verification, valid passkeys, origin checks, replay/counter rejection, revocation, freshness, expiry and restart locking passed.');
 }finally{await rm(root,{recursive:true,force:true});}

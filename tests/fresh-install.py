@@ -28,20 +28,17 @@ class FreshInstall(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "damaged"):
             installer.verify(self.folder)
 
-    def test_resume_only_the_same_release(self):
-        with patch.object(installer, "RECEIPT", self.folder / "install.json"):
-            installer.checkpoint("runtime", "192.0.2.10", "first")
+    def test_resume_with_a_newer_release_starts_over(self):
+        app = self.folder / "app"
+        app.mkdir()
+        with patch.object(installer, "RECEIPT", self.folder / "install.json"), patch.object(installer, "APP", app):
+            installer.checkpoint("runtime", "first")
             self.assertEqual(installer.current_install("first")["phase"], "runtime")
-            with self.assertRaisesRegex(SystemExit, "newer Starnest"):
-                installer.current_install("second")
-            installer.checkpoint("complete", "192.0.2.10", "first")
+            self.assertTrue(app.exists())
+            self.assertEqual(installer.current_install("second"), {"digest": "second", "phase": "new"})
+            self.assertFalse(app.exists())
+            installer.checkpoint("complete", "first")
             self.assertEqual(installer.current_install("second")["phase"], "complete")
-
-    def test_setup_peer(self):
-        self.assertEqual(installer.destination_ip("192.0.2.10"), "192.0.2.10")
-        for value in ("UNKNOWN", "::1", "0.0.0.0", "127.0.0.1", "224.0.0.1", "255.255.255.255"):
-            with self.subTest(value=value), self.assertRaises(SystemExit):
-                installer.destination_ip(value)
 
 
 if __name__ == "__main__":

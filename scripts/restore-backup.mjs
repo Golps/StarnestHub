@@ -112,7 +112,7 @@ async function main() {
     service('start', 'homebridge', 'starnest-portal', 'starnest-connectivity.timer');
     service('restart', 'starnest-bridge-auth.service');
   }
-  console.log('Restored. Sign in at https://starnest.local with the passkey you already use.');
+  console.log('Restored. Sign in at https://starnest.local the way you already do.');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)
