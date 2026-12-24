@@ -26,7 +26,7 @@ Everything has to be on the same home network, without guest Wi-Fi in between. I
 
 The card holds the current Raspberry Pi OS Lite and a small service that installs the latest Starnest when the Pi first starts. It contains no accounts, passwords or keys, and an older card still installs the newest release.
 
-Open **http://starnest.local** on a phone or computer at home. It can take two minutes to appear. The hub then shows its progress, usually for 10 to 20 minutes. It needs internet access. If the power goes out or a download fails, it continues by itself.
+Open **http://starnest.local** on a phone or computer at home. It can take two minutes to appear. The hub then shows its progress. Setting itself up can take up to 20 minutes. It needs internet access. If the power goes out or a download fails, it continues by itself.
 
 ### If starnest.local doesn’t open
 

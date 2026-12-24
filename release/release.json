@@ -2,7 +2,7 @@
   "version": "1.2.0",
   "files": {
     "LICENSE": "ebe88e0a68d58cbc6f1d19c486a3d5925f5d8f67e9ed7e17bb9a19175df95ca2",
-    "README.md": "28e2451c3f47658b438c0772b155136801ee80b36b072dec0a75ce53d85cce93",
+    "README.md": "8a1f5ebbca7ec7811a39c92dcd72181390b038046ae2bb19b51287e0871f068f",
     "SECURITY.md": "479eed22efdea89dc63ee64dd57dbc7b596377880482f47515c1ec1f0fdc0183",
     "THIRD_PARTY_NOTICES.md": "98c6228f45fdd9c2e422ba0aa06bae9377be33f026531726a462ffd303f6a406",
     "docs/MediaMTX-LICENSE.txt": "ecae73b0a23185a35a1222edc0aae5245bb9739420bad0125b0c42e935301a80",
@@ -17,7 +17,7 @@
     "docs/assets/video-settings.png": "62050a513186505ad75fa4d51a34cd2ff3b1dd5385c3bff23b03236313f03f90",
     "docs/homebridge-google-nest-sdm-LICENSE.txt": "21ba035b6039bda85a8fd706fc59440380e8ac827fbe470665e8373d471c11fc",
     "docs/homebridge-nest-accfactory-LICENSE.txt": "59899c6091b540582ed617e8eeaac4919dc985ccfc35459ee9752b699be5205b",
-    "docs/installation.md": "3bd64e14621296aeff960da799c0efda0bbaa81093fd51ee9f9f8ffef7b2775c",
+    "docs/installation.md": "f5c9520c83642f23302df9234432284d87aaf5a3a6b0aab7a7dea3201fb76491",
     "docs/performance.md": "c35c9bb604ec4130cf496071897fb8b7fd616cf9c376b00019c3279a5b022c56",
     "docs/recording.md": "e679de12eed67cfb1678875a2c98428d136ad625f4a1cf2601d745aaaab38a59",
     "docs/security.md": "b08f88407ff149fd9ab4b9a2448ffec49f1d7995a10346fd46283f8527dd1ccf",

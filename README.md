@@ -21,7 +21,7 @@ Starnest is independent of Starling. Device and feature support differ, so [chec
 You need a [supported Raspberry Pi](#hardware-and-operating-system) with a spare microSD card, a computer to write the card, and an iPhone or iPad for Apple Home. No terminal, keyboard or screen on the Pi.
 
 1. **Write the card.** Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/) 2 or newer. Download the [Starnest card file](https://github.com/Golps/StarnestHub/releases/latest/download/starnest.rpi-imager-manifest) and open it with Imager. Choose your Pi, **Starnest** and your card. If Imager offers customization, enter your Wi-Fi network there, unless you use a network cable. Add a user and SSH too, in case you ever need to recover access. Writing erases the card.
-2. **Plug it in.** Put the card in the Pi, connect the power and open **http://starnest.local** on a phone or computer at home. The hub shows its progress there. The first start usually takes 10 to 20 minutes.
+2. **Plug it in.** Put the card in the Pi, connect the power and open **http://starnest.local** on a phone or computer at home. The hub shows its progress there. The first start can take up to 20 minutes.
 3. **Choose your password.** The page explains the one-time browser warning, then opens your hub. The first person to open a new hub becomes its owner, so do this right away.
 4. **Connect Google and Apple Home.** Select **Connect account** and follow the [Google Device Access](#google-account-connection) guide. Google charges a one-time **$5** fee. Then scan the QR code with the Home app.
 

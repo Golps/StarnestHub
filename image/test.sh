@@ -28,7 +28,7 @@ wait_for() {  # seconds, description, command
       inside sh -c 'cloud-init status --long; systemctl list-jobs; journalctl --no-pager -u starnest-first-start -u homebridge -u starnest-portal -n 120; ps axf' || tail -80 "$work/console.log"
       return 1
     fi
-    sleep 3
+    sleep 1
   done
   echo "OK after ${SECONDS}s: $what"
 }
@@ -75,10 +75,10 @@ UNIT
 
 start
 wait_for 180 'the progress page answers' page 'Waiting for the internet\|Setting up your hub'
-wait_for 240 'the installer starts' phase files
-sleep 45
+wait_for 240 'the installer unpacks Homebridge' test -d "$root/opt/homebridge"
 step 'Cut the power during the installation'
 power_off
+phase files
 start
 wait_for 180 'the progress page is back' page 'Waiting for the internet\|Setting up your hub\|Trying again'
 wait_for 1500 'the installation finishes' phase complete

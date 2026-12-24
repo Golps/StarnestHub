@@ -23,7 +23,7 @@ ISSUE = Path("/etc/issue.d/starnest.issue")
 UNIT = "starnest-first-start.service"
 
 WAITING = ("Waiting for the internet", "Check that your hub’s network cable or Wi-Fi is connected to your home network.")
-INSTALLING = ("Setting up your hub", "This usually takes 10 to 20 minutes. Leave the hub plugged in. This page continues by itself.")
+INSTALLING = ("Setting up your hub", "This can take up to 20 minutes. Leave the hub plugged in. This page continues by itself.")
 RETRYING = ("Trying again", "A step didn’t finish. The hub tries again by itself in a few minutes. Leave it plugged in.")
 
 PAGE = """<!doctype html>
