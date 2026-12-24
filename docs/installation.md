@@ -269,9 +269,13 @@ sudo python3 -I /opt/starnest/scripts/update.py
 
 The version you replaced stays in `/var/lib/starnest-maintenance/before-update-…` until the next update.
 
-### Update from 1.0.0
+<a id="update-from-100"></a>
 
-Starnest 1.0.0 has no updater. Run this on the hub once a newer release is published. It checks the release with the verifier and key the hub already has, takes the updater from that verified release, and runs it.
+### Update from 1.0.0 or earlier
+
+These hubs have no updater, and they don’t know the key that signs 1.1.0. The key behind 0.7.2 and 1.0.0 was lost, so it can’t vouch for the [new one](https://github.com/Golps/StarnestHub/blob/main/security/release-signing.pub). This needs one manual step per hub. Later updates work from Settings.
+
+Your hub keeps working if you wait. When you’re ready, make a copy of its card, then run this on the hub. It checks the new key’s fingerprint, checks the release against that key, and only then trusts the key and updates.
 
 ```sh
 (
@@ -280,13 +284,17 @@ Starnest 1.0.0 has no updater. Run this on the hub once a newer release is publi
   for name in starnest.tar.gz starnest.sha256 starnest.sig; do
     curl -fsSLO "https://github.com/Golps/StarnestHub/releases/latest/download/$name"
   done
-  /opt/homebridge/bin/node /opt/starnest/scripts/verify-release.mjs starnest.tar.gz starnest.sig
+  curl -fsSLO https://raw.githubusercontent.com/Golps/StarnestHub/main/security/release-signing.pub
+  echo "11d5463ef4002cfdcc066c04429ae38b3ff425e3a8edb30c0b7851d0d850b175  release-signing.pub" | sha256sum -c -
+  /opt/homebridge/bin/node /opt/starnest/scripts/verify-release.mjs starnest.tar.gz starnest.sig release-signing.pub
   tar -xzf starnest.tar.gz scripts/update.py
+  sudo cp -n /etc/starnest/release-signing.pub /etc/starnest/release-signing.previous.pub
+  sudo install -o root -g root -m 0644 release-signing.pub /etc/starnest/release-signing.pub
   sudo python3 -I scripts/update.py --from .
 )
 ```
 
-If your hub still trusts the 0.7.1 or earlier key, follow the [one-time verification steps](#signing-key-transition-for-072) first. Keep the trusted public key at `/etc/starnest/release-signing.pub`, owned by root with mode 0644. Never replace it from a downloaded bundle.
+A fingerprint read from this page is only as trustworthy as this page. If someone you trust runs Starnest 1.1.0, compare it with theirs. Never replace the trusted key for any other reason, or with one from inside a downloaded bundle.
 
 For local builds, `npm run build` produces an unsigned archive. Signing requires a separately protected Ed25519 private key via `STARNEST_RELEASE_SIGNING_KEY` and `npm run sign`.
 
@@ -320,25 +328,16 @@ sudo bash /opt/starnest/scripts/portal-certificate.sh --renew
 
 The command prints the new fingerprint. If the hub’s address changed, it also adds the current one. Passkeys keep working after you trust the new certificate.
 
-### Signing key transition for 0.7.2
+<a id="signing-key-transition-for-072"></a>
 
-<details>
-<summary>Expand if your hub still trusts the 0.7.1 or earlier release key</summary>
+### Release signing keys
 
-The release signing identity changed for 0.7.2. The earlier private signing key was unavailable, so the old identity cannot certify the replacement. There is no automatic trust transfer. This change has no effect on a running hub. Your owner passkeys, Google authorization, Apple Home pairing, portal certificate and recording keys are separate.
+Only the key that signs Starnest releases has changed over time. Your passkeys, Google authorization, Apple Home pairing, portal certificate and recording keys are separate. These are the SHA-256 fingerprints of the public key files:
 
-**If you already have a working hub**, keep it running until you have a backup and can verify the replacement fingerprint through an independent trusted channel. Do not run the fresh installer on it. Keep a copy of the old trusted public key and the matching signed release for rollback. A signature error against the old key is expected. Do not bypass the verifier.
+| Releases | Fingerprint |
+|---|---|
+| 1.1.0 and later | `11d5463ef4002cfdcc066c04429ae38b3ff425e3a8edb30c0b7851d0d850b175` |
+| 0.7.2 and 1.0.0 | `fb1dc220d2063628d0cc1f8d4cc2edd25baf91ab2c4cf02463b5b63479298fee` |
+| 0.7.1 and earlier | `e31f8c4a38a03e4d2f851f375511c04382905aa58361046a433bd4185597a4d4` |
 
-The SHA-256 fingerprints below cover the exact public PEM file bytes. For reference, the 0.7.1 key is `e31f8c4a38a03e4d2f851f375511c04382905aa58361046a433bd4185597a4d4` and the 0.7.2 key is `fb1dc220d2063628d0cc1f8d4cc2edd25baf91ab2c4cf02463b5b63479298fee`. A fingerprint read only from the same location as the download cannot establish independent trust.
-
-1. Obtain the replacement [0.7.2 public key](https://github.com/Golps/StarnestHub/blob/0.7.2/security/release-signing.pub) separately and save it as `starnest-0.7.2.pub`. Put it in a private staging folder on the hub with the three release files.
-2. On the hub run `sha256sum starnest-0.7.2.pub`. Compare the entire digest to the independently confirmed fingerprint. Stop on any mismatch.
-3. Run `sha256sum -c starnest.sha256`, then use your existing verifier with the explicit, verified key as shown below. Stop on any error.
-
-```sh
-/opt/homebridge/bin/node /opt/starnest/scripts/verify-release.mjs starnest.tar.gz starnest.sig starnest-0.7.2.pub
-```
-
-4. Extract `scripts/update.py` from the bundle you just verified. Replace `/etc/starnest/release-signing.pub` with the verified public key after keeping a copy of the old one, then run the updater with `--from` as shown [above](#update-from-100). The command to install the key is `sudo install -o root -g root -m 0644 starnest-0.7.2.pub /etc/starnest/release-signing.pub`. If rolling back, restore the old key with the old application and state. Never install a key from inside an unverified archive.
-
-</details>
+A hub accepts only releases signed with the key it already trusts. To move an older hub to the current key, follow [Update from 1.0.0 or earlier](#update-from-100).
