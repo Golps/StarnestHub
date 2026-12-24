@@ -13,9 +13,14 @@ import urllib.error
 import urllib.request
 
 STATE = Path('/run/starnest-connectivity/status.json')
+# The unprivileged portal reads this summary. It holds a fixed condition name and two timestamps.
+HEALTH = Path('/run/starnest-connectivity/health.json')
 LOG = Path('/var/lib/homebridge/homebridge.log')
 LAN_CONFIG = Path('/etc/starnest/lan-interface')
 GOOGLE = 'accounts.google.com'
+# Written by the reviewed Device Access plugin, which keeps retrying by itself.
+DEVICE_ACCESS_FAILURES = (b'could not execute device list request', b'google event delivery stopped',
+                          b'could not reconnect to google')
 
 
 def run(*args, timeout=6):
@@ -42,7 +47,16 @@ def auth_events(path, cursor):
         complete = data.rfind(b'\n') + 1
         events = []
         for line in data[:complete].lower().splitlines():
-            if b'token refresh failed using google account' in line:
+            if any(phrase in line for phrase in DEVICE_ACCESS_FAILURES):
+                if any(reason in line for reason in (b'invalid_grant', b'invalid_client', b'unauthorized_client', b'deleted_client')):
+                    events.append('signin')
+                elif b'http 403' in line or b'http 404' in line or b'permission_denied' in line:
+                    events.append('access')
+                else:
+                    events.append('waiting')
+            elif b'connected to google device access' in line:  # Also matches "Reconnected".
+                events.append('success')
+            elif b'token refresh failed using google account' in line:
                 events.append('refresh')
             elif b'authorisation failed using google account' in line:
                 events.append('signin')
@@ -153,8 +167,11 @@ def decide(state, condition, events, now):
         if event == 'success':
             state.pop('last_refresh_error', None)
             state.pop('signin_needed', None)
+            state.pop('device_access', None)
         elif event == 'signin':
             state['signin_needed'] = True
+        elif event in ('access', 'waiting'):
+            state['device_access'] = event
         elif event == 'refresh':
             state['last_refresh_error'] = now
     if condition == 'online':
@@ -162,6 +179,8 @@ def decide(state, condition, events, now):
             condition = 'google-signin-needed'
         elif now - state.get('last_refresh_error', -10000) <= 150:
             condition = 'google-refresh-failing'
+        elif state.get('device_access'):
+            condition = {'access': 'google-access-denied', 'waiting': 'google-devices-waiting'}[state['device_access']]
     previous = state.get('condition')
     if condition != previous:
         state['since'] = now
@@ -214,6 +233,14 @@ def save(state):
     temp.replace(STATE)
 
 
+def publish(state, monotonic, wall):
+    temp = HEALTH.with_suffix('.tmp')
+    temp.write_text(json.dumps({'condition': state['condition'], 'checked': wall,
+                                'since': wall - (monotonic - state['since'])}) + '\n')
+    temp.chmod(0o644)
+    temp.replace(HEALTH)
+
+
 def main():
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     previous = state.get('condition')
@@ -225,7 +252,9 @@ def main():
     interface = monitored_interface(state.get('interface'))
     state['interface'] = interface
     condition = appliance_condition(network(interface))
-    action = decide(state, condition, events, int(time.monotonic()))
+    now = int(time.monotonic())
+    action = decide(state, condition, events, now)
+    publish(state, now, int(time.time()))
     save(state)  # Record the attempt before starting a repair, including failed attempts.
     if previous != state['condition']:
         print('Connectivity:', state['condition'], flush=True)

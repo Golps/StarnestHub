@@ -1,5 +1,6 @@
 """Exercise outage recovery without changing the host's network or real services."""
 import importlib.util
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -41,6 +42,39 @@ class Recovery(unittest.TestCase):
         self.assertNotIn('bridge_actions', state)
         self.assertIsNone(monitor.decide(state, 'online', ['success'], 90000))
         self.assertEqual(state['condition'], 'online')
+
+    def test_device_access_log(self):
+        prefix = b'[12/24/2026, 5:31:04 AM] [homebridge-google-nest-sdm] '
+        for line, expected in [
+                (b'Could not execute device LIST request: HTTP 400: invalid_grant', 'signin'),
+                (b'Google event delivery stopped: HTTP 401: Getting metadata from plugin failed with error: invalid_client', 'signin'),
+                (b'Could not reconnect to Google: HTTP 403: The caller does not have permission', 'access'),
+                (b'Could not execute device LIST request: HTTP EAI_AGAIN: getaddrinfo EAI_AGAIN oauth2.googleapis.com', 'waiting'),
+                (b'Connected to Google Device Access (3 devices).', 'success'),
+                (b'Reconnected to Google Device Access.', 'success')]:
+            with self.subTest(line=line), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / 'bridge.log'
+                path.write_bytes(prefix + line + b'\n')
+                self.assertEqual(monitor.auth_events(path, [path.stat().st_ino, 0])[1], [expected])
+
+    def test_device_access_recovers_without_a_restart(self):
+        for event, condition in [('waiting', 'google-devices-waiting'), ('access', 'google-access-denied')]:
+            state = {}
+            for t in range(0, 7200, 60):
+                self.assertIsNone(monitor.decide(state, 'online', [event] if t % 300 == 0 else [], t))
+            self.assertEqual(state['condition'], condition)
+            monitor.decide(state, 'online', ['success'], 7200)
+            self.assertEqual(state['condition'], 'online')
+
+    def test_portal_summary_is_readable_and_minimal(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(monitor, 'HEALTH', Path(tmp) / 'health.json'):
+            state = {}
+            monitor.decide(state, 'dns-unavailable', [], 100)
+            state['interface'] = 'wlan0'
+            monitor.publish(state, 160, 1000)
+            self.assertEqual(json.loads(monitor.HEALTH.read_text()),
+                             {'condition': 'dns-unavailable', 'checked': 1000, 'since': 940})
+            self.assertEqual(monitor.HEALTH.stat().st_mode & 0o777, 0o644)
 
     def test_upstream_outage_does_not_restart_bridge(self):
         state = {}

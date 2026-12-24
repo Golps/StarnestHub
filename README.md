@@ -185,7 +185,7 @@ Accfactory shares simultaneous snapshot requests and can reuse images for up to 
 |---|---|
 | Starnest source | **1.0.0** |
 | Public installer | **1.0.0** |
-| Google Nest SDM for Homebridge | 1.1.25-starnest.1 |
+| Google Nest SDM for Homebridge | 1.1.25-starnest.2 |
 | Homebridge’s bundled Node.js | ARMv7 supports 22. ARM64 and amd64 support 22, 24 or 26. |
 | Nest Accfactory | 0.4.4 |
 | FFmpeg for Homebridge | 2.2.2 |
