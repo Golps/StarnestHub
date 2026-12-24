@@ -59,7 +59,7 @@ sed -i 's/^[^#]/#&/' "$root/etc/fstab"
 ! ls "$root"/etc/ssh/ssh_host_* 2>/dev/null
 
 step 'Install the release from this checkout'
-install -d "$root/root/release" "$root/etc/systemd/system/starnest-first-start.service.d"
+install -d "$root/root/release" "$root/usr/lib/systemd/system/starnest-first-start.service.d"
 cp "$repo"/release/starnest.{tar.gz,sha256} "$root/root/release/"
 cat > "$root/root/install" <<'INSTALL'
 set -e
@@ -67,7 +67,7 @@ cd /root/release
 tar -xzf starnest.tar.gz scripts/install.py
 python3 -I scripts/install.py --from .
 INSTALL
-cat > "$root/etc/systemd/system/starnest-first-start.service.d/test.conf" <<'UNIT'
+cat > "$root/usr/lib/systemd/system/starnest-first-start.service.d/test.conf" <<'UNIT'
 [Service]
 ExecStart=
 ExecStart=/usr/bin/python3 -I /usr/local/lib/starnest-first-start.py /root/install
@@ -75,7 +75,7 @@ UNIT
 
 start
 wait_for 180 'the progress page answers' page 'Waiting for the internet\|Setting up your hub'
-wait_for 600 'the installer starts' phase files
+wait_for 240 'the installer starts' phase files
 sleep 45
 step 'Cut the power during the installation'
 power_off
