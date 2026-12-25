@@ -4,22 +4,27 @@ import {requestGuard,limitConnections} from './request-limits.mjs';
 import {readBridgeToken} from './bridge-auth.mjs';
 import {createVideoSecurity} from './video-security.mjs';
 import {mediaRoute} from './media.mjs';
+import {readJson} from '../runtime/media-common.mjs';
 import {deviceInventory} from './devices.mjs';
 import {deviceAccessSetup,hasExistingAccount,sdmPlugin} from './device-access.mjs';
 import {pairingDetails} from './pairing.mjs';
 import {photoSelection} from './photo-selection.mjs';
-import {bridgeState,deviceImages,devicePhotos} from './accessories.mjs';
+import {bridgeState,devicePhotos} from './accessories.mjs';
 import {readRebuildable,writeState} from './state-file.mjs';
 import {hubHealth,certificateDetails,updateProgress} from './hub-health.mjs';
 import {sealBackup,validPassphrase} from './backup.mjs';
-import {access,readFile,mkdir,rm,writeFile} from 'node:fs/promises';
+import {access,readFile,readdir,mkdir,rm,writeFile} from 'node:fs/promises';
 import {pipeline} from 'node:stream/promises';
 import {networkInterfaces} from 'node:os';
-import {join} from 'node:path';
+import {extname,join} from 'node:path';
 import {serveWelcome} from './welcome.mjs';
 import {randomBytes,createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('./public/',import.meta.url));
+const contentTypes={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.woff2':'font/woff2'};
+// Only files that exist at startup are served, so a request can never name another path.
+// The welcome page belongs to http://starnest.local and is a template.
+const publicFiles=new Set((await readdir(root,{recursive:true})).filter(name=>contentTypes[extname(name)]&&name!=='welcome.html'));
 const upstream='http://127.0.0.1:8581/api';
 const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
 const tlsPaths={tlsKey:process.env.STARNEST_TLS_KEY||'/etc/starnest/tls/key.pem',tlsCert:process.env.STARNEST_TLS_CERT||'/etc/starnest/tls/cert.pem'};
@@ -73,11 +78,6 @@ async function api(path,method='GET',body,token,timeout=20000){
  if(!response.ok)fail(response.status,response.status===401?'Please sign in again.':'The bridge could not complete this request.');
  return data;
 }
-async function body(req){
- if(!(req.headers['content-type']||'').startsWith('application/json'))fail(415,'JSON required.');
- let text='';for await(const chunk of req){text+=chunk;if(text.length>65536)fail(413,'Request too large.');}
- try{return JSON.parse(text);}catch{fail(400,'Invalid request.');}
-}
 async function session(req){
  if(!isLocalPeer(req))fail(403,'This portal is available only on the home network.');
  const id=/\bsn-session=([a-f0-9]{64})\b/.exec(req.headers.cookie||'')?.[1];
@@ -121,7 +121,7 @@ async function startUpdate(){
 const newer=(a,b)=>a.localeCompare(b,'en',{numeric:true})>0;
 async function sendBackup(req,res,token){
  videoSecurity.requireOwner(req,true);
- const {passphrase}=await body(req);
+ const {passphrase}=await readJson(req);
  if(!validPassphrase(passphrase))fail(400,'Use a passphrase of at least 12 characters.');
  // Copying the bridge state can take a while on a memory card.
  req.setTimeout(180000);
@@ -142,14 +142,14 @@ async function handler(req,res){
   if(!knownHost(hostname))fail(403,'Unrecognized portal address.');
   const path=new URL(req.url,`https://${host}`).pathname;
   if(req.method!=='GET'&&req.method!=='HEAD'&&req.headers.origin!==`https://${host}`)fail(403,'Open this request from the portal.');
-  if(path.startsWith('/api/video-security/')){const result=await videoSecurity.route(req,res,path,req.method==='POST'?await body(req):undefined);return json(result);}
+  if(path.startsWith('/api/video-security/')){const result=await videoSecurity.route(req,res,path,req.method==='POST'?await readJson(req):undefined);return json(result);}
   if(path.startsWith('/api/media/')){videoSecurity.requireOwner(req);guard.refund(req);if(await mediaRoute(req,res,path))return;fail(404,'Not found.');}
   if(path==='/api/bootstrap'&&req.method==='GET'){
    let setup=false;try{await api('/setup-wizard/get-setup-wizard-token');setup=true;}catch(e){if(e.status!==403)throw e;}
    const security=videoSecurity.status(req);return json({setup,passwordRequired:setup||!security.passwordFallback||Object.values(security.providers).some(Boolean)||!(await passwordFreeToken())});
   }
   if((path==='/api/login'||path==='/api/setup')&&req.method==='POST'){
-   rate(req);if(path==='/api/login'&&!videoSecurity.status(req).passwordFallback)fail(403,'Sign in with an approved passkey.');const b=await body(req);
+   rate(req);if(path==='/api/login'&&!videoSecurity.status(req).passwordFallback)fail(403,'Sign in with an approved passkey.');const b=await readJson(req);
    if(typeof b.username!=='string'||typeof b.password!=='string'||!b.username.length||!b.password.length||b.username.length>64||b.password.length>512)fail(400,'Enter a username and password.');
    if(path==='/api/setup'){
     // Like any new device, the hub belongs to the first person at home who sets it up.
@@ -165,7 +165,10 @@ async function handler(req,res){
    const remember=b.remember===true;
    let expires=Date.now()+(remember?rememberedAge*1000:1800000);
    try{const payload=JSON.parse(Buffer.from(data.access_token.split('.')[1],'base64url'));if(Number.isFinite(payload.exp))expires=Math.min(expires,payload.exp*1000);}catch{}
-   pruneSessions();sessions.set(sessionKey(id),{token:data.access_token,expires,remember});await saveSessions();res.setHeader('Set-Cookie',cookie(id,remember));await videoSecurity.grantLogin(req,res,data.access_token);return json({ok:true});
+   pruneSessions();sessions.set(sessionKey(id),{token:data.access_token,expires,remember});
+   // A full or worn card must not keep the owner out. The session then lasts until a restart.
+   if(remember)await saveSessions().catch(()=>console.warn('Could not save the remembered sign-in.'));
+   res.setHeader('Set-Cookie',cookie(id,remember));await videoSecurity.grantLogin(req,res,data.access_token);return json({ok:true});
   }
   if(path==='/api/logout'&&req.method==='POST'){
    const s=await session(req);
@@ -175,9 +178,9 @@ async function handler(req,res){
    const s=await session(req);
    if(path==='/api/settings'&&req.method==='GET'){const security=videoSecurity.status(req);const hasPasskeys=Object.values(security.providers).some(Boolean);return json({passwordRequired:hasPasskeys||!(await passwordFreeToken()),hasPasskeys,rememberDays:30,ownerAuthenticated:!security.locked});}
    if(!['GET','HEAD'].includes(req.method))videoSecurity.requireOwner(req);
-   if(path==='/api/photo-selection'&&req.method==='POST')return json(await photoChoices.save(await body(req),s.token));
+   if(path==='/api/photo-selection'&&req.method==='POST')return json(await photoChoices.save(await readJson(req),s.token));
    if(path==='/api/settings'&&req.method==='POST'){
-    const b=await body(req);if(typeof b.passwordRequired!=='boolean')fail(400,'Choose an access setting.');if(!b.passwordRequired&&Object.values(videoSecurity.status(req).providers).some(Boolean))fail(400,'The dashboard requires sign-in while passkeys are enabled.');
+    const b=await readJson(req);if(typeof b.passwordRequired!=='boolean')fail(400,'Choose an access setting.');if(!b.passwordRequired&&Object.values(videoSecurity.status(req).providers).some(Boolean))fail(400,'The dashboard requires sign-in while passkeys are enabled.');
     await api('/config-editor/ui','PUT',{key:'auth',value:b.passwordRequired?'form':'none'},s.token);
     const activeFree=!!(await passwordFreeToken());
     if(activeFree===b.passwordRequired)fail(503,'The bridge has not applied the access setting yet.');
@@ -186,7 +189,7 @@ async function handler(req,res){
    }
    if(path==='/api/hub'&&req.method==='GET')return json({version,certificate,update:await updateProgress()});
    if(path==='/api/updates'&&req.method==='GET'){videoSecurity.requireOwner(req);const latest=await latestRelease();return json({version,latest,available:newer(latest,version)});}
-   if(path==='/api/updates'&&req.method==='POST'){videoSecurity.requireOwner(req,true);await body(req);return json(await startUpdate());}
+   if(path==='/api/updates'&&req.method==='POST'){videoSecurity.requireOwner(req,true);await readJson(req);return json(await startUpdate());}
    if(path==='/api/backup'&&req.method==='POST')return await sendBackup(req,res,s.token);
    if(path==='/api/status'&&req.method==='GET'){
     const [status,blocks,accessories,health]=await Promise.all([api('/status/homebridge','GET',undefined,s.token),api(`/config-editor/plugin/${plugin}`,'GET',undefined,s.token),api('/server/cached-accessories','GET',undefined,s.token),hubHealth()]);
@@ -209,11 +212,11 @@ async function handler(req,res){
     }
     return json({bridge:bridgeState(status.status),provider,accountSaved:!!provider,accessories:devices,isPaired,health,certificateExpires:certificate.expires});
    }
-   if(path==='/api/devices'&&req.method==='POST'){const b=await body(req);return json(await inventory.apply(b.selections,s.token));}
+   if(path==='/api/devices'&&req.method==='POST'){const b=await readJson(req);return json(await inventory.apply(b.selections,s.token));}
    if(path==='/api/pairing'&&req.method==='GET'){videoSecurity.requireOwner(req);return json(pairingDetails(await api('/server/pairing','GET',undefined,s.token)));}
-   // Allow installed clients to renew an existing Google session during the transition.
+   // Renews the session of a hub that still uses a Nest account through Accfactory.
    if(path==='/api/google'&&req.method==='POST'){
-    const input=await body(req);
+    const input=await readJson(req);
     const path='/config-editor/plugin/'+plugin;
     const configs=await api(path,'GET',undefined,s.token);
     const accounts=configs.flatMap(config=>config.accounts||[]).filter(account=>account.type==='google');
@@ -227,7 +230,7 @@ async function handler(req,res){
    }
    if(path.startsWith('/api/device-access/')&&req.method==='POST'){
     const key=/\b__Host-sn-google=([a-f0-9]{64})\b/.exec(req.headers.cookie||'')?.[1];
-    const input=await body(req);
+    const input=await readJson(req);
     if(!input||typeof input!=='object')fail(400,'Enter the project details.');
     if(path==='/api/device-access/start'){
      const flow=await deviceAccess.start(input,s.token,key);
@@ -242,15 +245,10 @@ async function handler(req,res){
      return json(result);
     }
    }
-   if(path==='/api/restart'&&req.method==='POST'){await body(req);await api('/server/restart','PUT',{},s.token);return json({ok:true});}
+   if(path==='/api/restart'&&req.method==='POST'){await readJson(req);await api('/server/restart','PUT',{},s.token);return json({ok:true});}
    fail(404,'Not found.');
   }
   if(req.method!=='GET'&&req.method!=='HEAD')fail(405,'Method not allowed.');
-  const files={'/':['index.html','text/html'],'/favicon.svg':['favicon.svg','image/svg+xml'],'/favicon.ico':['favicon.ico','image/x-icon'],'/apple-touch-icon.png':['apple-touch-icon.png','image/png'],'/app.js':['app.js','text/javascript'],'/device-controls.js':['device-controls.js','text/javascript'],'/recordings.js':['recordings.js','text/javascript'],'/video-security.js':['video-security.js','text/javascript'],'/picker.js':['picker.js','text/javascript'],'/style.css':['style.css','text/css'],'/symbols/account.svg':['symbols/account.svg','image/svg+xml'],'/symbols/home.svg':['symbols/home.svg','image/svg+xml']};
-  for(const name of ['setup.js','photo-selection.js','hub.js'])files['/'+name]=[name,'text/javascript'];
-  for(const name of ['setup.css','owner.css','media.css','photo-selection.css','hub.css'])files['/'+name]=[name,'text/css'];
-  files['/fonts/AlloVariable.woff2']=['fonts/AlloVariable.woff2','font/woff2'];
-  if(path==='/fonts/AlloVariable.woff2')res.setHeader('Cache-Control','private, max-age=86400');
   // Every TLS handshake already shows this certificate. A phone needs the file before it can trust the hub.
   if(path==='/starnest-local.crt'){res.writeHead(200,{'Content-Type':'application/x-x509-ca-cert'});return res.end(req.method==='HEAD'?undefined:tlsCert);}
   const device=path.startsWith('/devices/')?path.slice(9):'';
@@ -264,9 +262,10 @@ async function handler(req,res){
    }
    res.writeHead(200,{'Content-Type':'image/svg+xml'});res.end(req.method==='HEAD'?undefined:image);return;
   }
-  if(deviceImages.has(device))files[path]=['devices/'+device,device.endsWith('.svg')?'image/svg+xml':device.endsWith('.jpg')?'image/jpeg':'image/png'];
-  const entry=files[path];if(!entry)fail(404,'Not found.');
-  const data=await readFile(root+entry[0]);res.writeHead(200,{'Content-Type':entry[1]});res.end(req.method==='HEAD'?undefined:data);
+  const file=path==='/'?'index.html':path.slice(1);
+  if(!publicFiles.has(file))fail(404,'Not found.');
+  if(file.startsWith('fonts/'))res.setHeader('Cache-Control','private, max-age=86400');
+  const data=await readFile(root+file);res.writeHead(200,{'Content-Type':contentTypes[extname(file)]});res.end(req.method==='HEAD'?undefined:data);
  }catch(e){if(!res.headersSent)json({error:e.status?e.message:'The bridge is temporarily unavailable. Try again shortly.'},e.status||503);else res.end();}
 }
 setInterval(()=>{const now=Date.now();let changed=false;for(const [k,s]of sessions)if(s.expires<now){sessions.delete(k);changed=true;}if(changed)saveSessions().catch(()=>{});for(const[k,a]of attempts)if(now-a.start>600000)attempts.delete(k);},60000).unref();

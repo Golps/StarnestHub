@@ -1,7 +1,7 @@
 """Check the fresh installer without installing packages or starting services."""
+import hashlib
 import importlib.util
 from pathlib import Path
-import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -18,8 +18,9 @@ class FreshInstall(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
-        for name in ("starnest.tar.gz", "starnest.sha256"):
-            shutil.copyfile(ROOT / "release" / name, self.folder / name)
+        bundle = self.folder / "starnest.tar.gz"
+        bundle.write_bytes(b"synthetic release")
+        (self.folder / "starnest.sha256").write_text(f"{hashlib.sha256(bundle.read_bytes()).hexdigest()}  {bundle.name}\n")
 
     def test_damaged_download_is_refused(self):
         self.assertEqual(len(installer.verify(self.folder)), 64)

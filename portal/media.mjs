@@ -1,8 +1,8 @@
 import http from 'node:http';
 import {deviceImage} from './accessories.mjs';
 import {pipeline} from 'node:stream/promises';
-import {mediaRequest,socketPath} from '../runtime/media-common.mjs';
-export async function mediaRoute(req,res,path,token){
+import {mediaRequest,readJson,socketPath} from '../runtime/media-common.mjs';
+export async function mediaRoute(req,res,path){
  // Called only after the portal's subnet, Host, session and Origin checks.
  const route=path.slice('/api/media'.length)||'/status';
  if(!/^\/(?:status|settings|rtsp-credentials|rtsp-certificate|clips(?:\/[a-f0-9]{32}(?:\/(?:video|thumbnail|preview))?)?)$/.test(route))return false;
@@ -16,11 +16,7 @@ export async function mediaRoute(req,res,path,token){
    });upstream.setTimeout(20000,()=>upstream.destroy(Error('Recording engine timed out')));upstream.on('error',reject);res.once('close',()=>upstream.destroy());upstream.end();
   });return true;
  }
- let data;if(['POST','PUT'].includes(req.method)){
-  if(!(req.headers['content-type']||'').startsWith('application/json'))throw Object.assign(Error('JSON required'),{status:415});
-  let text='';for await(const chunk of req){text+=chunk;if(text.length>65536)throw Object.assign(Error('Request too large'),{status:413});}
-  try{data=JSON.parse(text);}catch{throw Object.assign(Error('Invalid JSON'),{status:400});}
- }
+ const data=['POST','PUT'].includes(req.method)?await readJson(req):undefined;
  const original=new URL(req.url,'https://localhost');const query=route==='/clips'?original.search:'';
  const result=await mediaRequest(route+query,req.method,data);
  if(Array.isArray(result.cameras))result.cameras=result.cameras.map(camera=>({...camera,image:deviceImage(camera.model)}));

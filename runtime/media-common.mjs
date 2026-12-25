@@ -10,10 +10,20 @@ export function normalCategories(values) {
  }
  return [...result];
 }
+// Decoding the whole stream keeps a character that arrives in two parts intact.
+export async function readJson(req,limit=65536) {
+ const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
+ if(!(req.headers['content-type']||'').startsWith('application/json'))fail(415,'JSON required.');
+ let text='',value;req.setEncoding('utf8');
+ for await(const chunk of req){text+=chunk;if(text.length>limit)fail(413,'Request too large.');}
+ try{value=JSON.parse(text);}catch{}
+ if(!value||typeof value!=='object'||Array.isArray(value))fail(400,'Invalid request.');
+ return value;
+}
 export function mediaRequest(path,method='GET',data,timeout=5000) {
  return new Promise((resolve,reject)=>{
   const req=http.request({socketPath,path,method,headers:data===undefined?{}:{'Content-Type':'application/json'}},res=>{
-   let body='';res.on('data',chunk=>{body+=chunk;if(body.length>2*1024*1024)res.destroy(Error('Response too large'));});res.on('error',reject);
+   let body='';res.setEncoding('utf8');res.on('data',chunk=>{body+=chunk;if(body.length>2*1024*1024)res.destroy(Error('Response too large'));});res.on('error',reject);
    res.on('end',()=>{let result;try{result=JSON.parse(body);}catch{return reject(Error('Recording engine returned an invalid response'));}if(res.statusCode>=400)return reject(Object.assign(Error(result.error||'Recording engine unavailable'),{status:res.statusCode}));resolve(result);});
   });req.setTimeout(timeout,()=>req.destroy(Error('Recording engine timed out')));req.on('error',reject);if(data!==undefined)req.write(JSON.stringify(data));req.end();
  });

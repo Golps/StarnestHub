@@ -7,7 +7,6 @@ export const devicePhotos=new Map(catalog.filter(entry=>entry.photo).map(entry=>
 export const photoModels=catalog.filter(entry=>entry.photo).map(({key,models,image})=>({
  key,model:models[0],image:'/devices/'+image
 }));
-export const deviceImages=new Set(['accessory.svg',...catalog.filter(entry=>!entry.photo).map(entry=>entry.image)]);
 export const deviceImage=model=>'/devices/'+(modelImages.get(modelKey(String(model)))||'accessory.svg');
 const infoService='0000003E-',modelCharacteristic='00000021-';
 export function bridgeState(value){

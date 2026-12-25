@@ -68,3 +68,50 @@ test('an interrupted index write is replayed exactly once',async t=>{
   await recovered.close();
   assert.equal((await start()).clips.size,1);
 });
+
+async function clip(engine,name,startedAt=0,write=true){
+  const row={id:name.repeat(32),cameraId:id,name:'Example',startedAt,endedAt:startedAt+1000,categories:[],mode:'continuous',bytes:9};
+  if(write)await writeFile(join(engine.recordingsDir,row.id+'.mp4'),'synthetic');
+  for(const suffix of ['.json','.jpg','.preview.mp4'])await writeFile(join(engine.recordingsDir,row.id+suffix),JSON.stringify(row));
+  engine.clips.set(row.id,row);
+  return row;
+}
+
+test('a missing video never stops the cleanup of older clips',async t=>{
+  const start=await fixture(t), engine=await start();
+  const gone=await clip(engine,'1',0,false), old=await clip(engine,'2',1000), recent=await clip(engine,'3',Date.now());
+  engine.settings.retentionDays=1;
+  await engine.tick();
+  assert.equal(engine.error.includes('encountered an error'),false);
+  assert.deepEqual([...engine.clips.keys()],[recent.id]);
+  const files=await readdir(engine.recordingsDir);
+  assert(!files.some(name=>name.startsWith(gone.id)||name.startsWith(old.id)));
+});
+
+test('a deletion that lost power is finished at the next start',async t=>{
+  const start=await fixture(t), engine=await start();
+  await clip(engine,'4',0,false);const kept=await clip(engine,'5');
+  await engine.close();
+  const next=await start();
+  assert.deepEqual([...next.clips.keys()],[kept.id]);
+  assert.equal(next.error,'');
+  assert.equal((await readdir(next.recordingsDir)).filter(name=>name.startsWith('4')).length,0);
+});
+
+test('a problem disappears once it is over and leaves the others visible',async t=>{
+  const start=await fixture(t), engine=await start();
+  const prune=engine.prune;
+  engine.prune=async()=>{throw Error('synthetic');};
+  await engine.tick();
+  assert.match(engine.error,/encountered an error/);
+  engine.prune=prune;
+  await engine.tick();
+  assert.doesNotMatch(engine.error,/encountered an error/);
+  engine.problems.set('recovery','recovery');engine.problems.set('engine','engine');
+  engine.child={kill(){}};engine.childStarted=Date.now();engine.restartMTX=async()=>{};
+  await engine.tick();
+  assert(engine.problems.has('engine'));
+  engine.childStarted-=11000;
+  await engine.tick();
+  assert(!engine.problems.has('engine')&&engine.problems.has('recovery'));
+});

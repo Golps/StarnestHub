@@ -76,9 +76,7 @@ runtime/media-engine.mjs
 runtime/media-server.mjs
 runtime/sdm-npm-shrinkwrap.json
 runtime/webauthn-dependency.json
-scripts/apply-camera-media.py
-scripts/apply-camera-performance.py
-scripts/apply-camera-policy.py
+scripts/apply-camera-patches.py
 scripts/apply-device-access-policy.py
 scripts/check-connectivity.py
 scripts/check-platform.py

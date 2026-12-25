@@ -244,6 +244,9 @@ def update(source, lock):
     MAINTENANCE.mkdir(mode=0o700, parents=True, exist_ok=True)
     recover()
     current = installed_version()
+    # A power cut leaves the unpacked download behind. Nothing else holds the lock now.
+    for old in APP.parent.glob(".starnest-*"):
+        shutil.rmtree(old)
     with tempfile.TemporaryDirectory(dir=APP.parent, prefix=".starnest-") as temp:
         folder = Path(temp)
         if source:
@@ -293,7 +296,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="only say whether a newer release exists")
     parser.add_argument("--from", dest="source", type=Path, metavar="DIR",
-                        help="use the three release files in this folder instead of downloading them")
+                        help="use the release files in this folder instead of downloading them")
     parser.add_argument("--recover", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.check:

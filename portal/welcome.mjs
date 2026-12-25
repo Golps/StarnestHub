@@ -12,7 +12,8 @@ export function serveWelcome({knownHost,port=80,retry=5000}){
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
   if(!['GET','HEAD'].includes(req.method)){res.writeHead(405);return res.end();}
-  if(new URL(req.url,'http://hub').pathname!=='/'){res.writeHead(302,{Location:'/'});return res.end();}
+  // Anyone on the network can send this. Parsing it as a URL could throw and stop the portal.
+  if(req.url.split('?')[0]!=='/'){res.writeHead(302,{Location:'/'});return res.end();}
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
   res.end(req.method==='HEAD'?undefined:page.replaceAll('{{portal}}',target));
  });

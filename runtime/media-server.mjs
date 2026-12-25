@@ -3,9 +3,9 @@ import {chmod,unlink,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {MediaEngine} from './media-engine.mjs';
-import {socketPath,cameraId,clipId,byteRange} from './media-common.mjs';
+import {socketPath,cameraId,byteRange,readJson} from './media-common.mjs';
 const engine=await new MediaEngine({stateDir:process.env.STARNEST_MEDIA_STATE,recordingsDir:process.env.STARNEST_RECORDINGS_DIR,runDir:process.env.STARNEST_MEDIA_RUN,binary:process.env.STARNEST_MEDIAMTX,ffmpeg:process.env.STARNEST_FFMPEG,nodeBinary:process.execPath,demandScript:new URL('./media-demand.mjs',import.meta.url).pathname,port:Number(process.env.STARNEST_RTSP_PORT||8554),test:process.env.STARNEST_MEDIA_TEST==='1',bufferRoot:process.env.STARNEST_MEDIA_BUFFER}).init();
-async function body(req){let text='';for await(const chunk of req){text+=chunk;if(text.length>131072)throw Error('Request too large');}try{return JSON.parse(text);}catch{throw Error('Invalid JSON');}}
+const body=req=>readJson(req,131072);
 const server=http.createServer(async(req,res)=>{
  const reply=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
  try {

@@ -8,6 +8,8 @@ import {cameraId,clipId,categories,normalCategories,validateSettings} from './me
 export const defaults={rtspEnabled:false,recordingEnabled:false,autoOverwrite:true,maxStorageGB:220,retentionDays:0,cameras:[]};
 const GB=1000000000,MiB=1024*1024;
 const bufferBudget=40*MiB;
+const storageLimit='Storage limit reached. Recording is paused.';
+const awaitingRecovery='A recording is awaiting recovery. Check storage and restart the recorder.';
 export function segmentTime(name){const match=/^(\d{10,})-(\d{6})\.mp4$/.exec(name);return match?Number(match[1])*1000+Number(match[2])/1000:NaN;}
 export function selectedCategories(selected,observed){return normalCategories(observed).filter(value=>selected.includes(value));}
 export async function atomicJSON(file,value){const tmp=file+'.tmp';await writeFile(tmp,JSON.stringify(value,null,2)+'\n',{mode:0o600,flush:true});await rename(tmp,file);}
@@ -27,17 +29,26 @@ export function mtxConfig({settings,cameras,credentials,bufferRoot,port,nodeBina
 export class MediaEngine {
  constructor({stateDir='/var/lib/starnest-media',recordingsDir='/var/lib/starnest-recordings',runDir='/run/starnest-media',binary='/opt/starnest/vendor/bin/mediamtx',ffmpeg='/usr/local/bin/ffmpeg',nodeBinary='/opt/homebridge/bin/node',demandScript='/opt/starnest/runtime/media-demand.mjs',port=8554,tlsPort=8322,tlsKey='/etc/starnest-media/tls/key.pem',tlsCert='/etc/starnest-media/tls/cert.pem',test=false,bufferRoot}={}) {
   Object.assign(this,{stateDir,recordingsDir,runDir,binary,ffmpeg,nodeBinary,demandScript,port,tlsPort,tlsKey,tlsCert,test});this.bufferRoot=bufferRoot||join(runDir,'buffer');this.pendingRoot=join(recordingsDir,'.pending');
-  this.settings=structuredClone(defaults);this.cameras=new Map();this.clips=new Map();this.jobs=new Map();this.seen=new Map();this.demand=new Map();this.child=null;this.signature='';this.error='';this.pauseUntil=0;this.closed=false;this.ticking=false;this.pruning=false;this.remuxing=false;this.catalogDirty=false;this.settingsSaving=false;this.clipsRevision=0;this.storageFull=false;this.availableMemory=Infinity;this.lastAdmission=0;
+  this.settings=structuredClone(defaults);this.cameras=new Map();this.clips=new Map();this.jobs=new Map();this.seen=new Map();this.demand=new Map();this.child=null;this.childStarted=0;this.signature='';this.problems=new Map();this.pauseUntil=0;this.closed=false;this.ticking=false;this.pruning=false;this.remuxing=false;this.catalogDirty=false;this.settingsSaving=false;this.clipsRevision=0;this.storageFull=false;this.availableMemory=Infinity;this.lastAdmission=0;
  }
+ // Each kind of problem ends by itself, so a repaired one never stays on screen.
+ get error(){return [...this.problems.values()].at(-1)||'';}
  async ensureVault(){if(this.test||process.env.STARNEST_RECORDINGS_ENCRYPTED!=='1')return;const [volume,parent]=await Promise.all([stat(this.recordingsDir),stat(dirname(this.recordingsDir))]);if(volume.dev===parent.dev)throw Error('Encrypted recording storage is not mounted.');}
  async init(){
   await this.ensureVault();
   for(const dir of [this.stateDir,this.recordingsDir,this.runDir,this.bufferRoot,this.pendingRoot])await mkdir(dir,{recursive:true,mode:0o700});
   try{this.settings=validateSettings(JSON.parse(await readFile(join(this.stateDir,'settings.json'),'utf8')));}catch(e){if(e.code!=='ENOENT')throw e;}
-  if(!this.test&&process.env.STARNEST_RECORDINGS_ENCRYPTED!=='1'&&this.settings.recordingEnabled){this.settings.recordingEnabled=false;this.error='Recording paused: encrypted storage is not available.';}
+  if(!this.test&&process.env.STARNEST_RECORDINGS_ENCRYPTED!=='1'&&this.settings.recordingEnabled){this.settings.recordingEnabled=false;this.problems.set('vault','Recording paused: encrypted storage is not available.');}
   try{this.credentials=JSON.parse(await readFile(join(this.stateDir,'rtsp-auth.json'),'utf8'));if(typeof this.credentials.password!=='string'||this.credentials.password.length<24)throw Error('Invalid RTSP authentication state');}catch(e){if(e.code!=='ENOENT')throw e;this.credentials={username:'starnest',password:randomBytes(24).toString('base64url')};await atomicJSON(join(this.stateDir,'rtsp-auth.json'),this.credentials);}
   try{for(const row of JSON.parse(await readFile(join(this.stateDir,'cameras.json'),'utf8')))if(cameraId(row.id))this.cameras.set(row.id,{...row,lastSeen:0,online:false,status:'waiting'});}catch(e){if(e.code!=='ENOENT')throw e;}
-  for(const file of await readdir(this.recordingsDir)){if(!/^[a-f0-9]{32}\.json$/.test(file))continue;try{const row=JSON.parse(await readFile(join(this.recordingsDir,file),'utf8'));const path=join(this.recordingsDir,row.id+'.mp4');if(clipId(row.id)&&cameraId(row.cameraId)&&(await lstat(path)).isFile()&&!(await lstat(path)).isSymbolicLink())this.clips.set(row.id,row);}catch{}}
+  for(const file of await readdir(this.recordingsDir)){
+   const id=/^([a-f0-9]{32})\.json$/.exec(file)?.[1];if(!id)continue;
+   const video=join(this.recordingsDir,id+'.mp4');
+   try{
+    const row=JSON.parse(await readFile(join(this.recordingsDir,file),'utf8'));
+    if(row.id===id&&cameraId(row.cameraId)&&(await lstat(video)).isFile())this.clips.set(id,row);
+   }catch(error){if(error.code==='ENOENT'&&error.path===video)await this.deleteFiles(id);}
+  }
   // Replay only fully prepared recordings. Failed publication is recoverable
   // even if the process exited after moving the video but before its index.
   for(const id of await readdir(this.pendingRoot)){
@@ -52,7 +63,7 @@ export class MediaEngine {
      await this.publishClip(dir,row);
     }catch(error){
      if(error.code!=='ENOENT'||error.path!==marker){
-      this.error='A recording is awaiting recovery. Check storage and restart the recorder.';
+      this.problems.set('recovery',awaitingRecovery);
       continue;
      }
     }
@@ -63,7 +74,7 @@ export class MediaEngine {
   for(const name of await readdir(this.recordingsDir)){
    const match=/^([a-f0-9]{32})\.mp4$/.exec(name);
    if(match&&!this.clips.has(match[1])){
-    this.error='Unindexed recordings found. Ask the hub administrator to check storage.';
+    this.problems.set('recovery','Unindexed recordings found. Ask the hub administrator to check storage.');
     break;
    }
   }
@@ -86,7 +97,7 @@ export class MediaEngine {
    for(const row of next.cameras)if(!this.cameras.has(row.id))throw Error('Refresh and choose a known camera.');
    const fs=await statfs(this.bufferRoot);if(next.recordingEnabled&&!this.test&&Number(fs.type)!==0x01021994)throw Error('Memory-backed recording buffer is unavailable.');
    await atomicJSON(join(this.stateDir,'settings.json'),next);
-   this.settings=next;this.error='';this.signature='';
+   this.settings=next;this.problems.clear();this.signature='';
    await this.tick();
    return await this.status();
   }finally{this.settingsSaving=false;}
@@ -117,7 +128,7 @@ export class MediaEngine {
   await this.ensureVault();
   if(this.jobs.size>=24||Date.now()<this.pauseUntil)return;
   const bytes=[...this.clips.values()].reduce((n,c)=>n+(c.storageBytes||c.bytes),0);const fs=await statfs(this.recordingsDir);
-  if((!this.settings.autoOverwrite&&bytes>=this.settings.maxStorageGB*GB)||fs.bavail*fs.bsize<5*GB){this.error='Storage limit reached. Recording is paused.';return;}
+  if((!this.settings.autoOverwrite&&bytes>=this.settings.maxStorageGB*GB)||fs.bavail*fs.bsize<5*GB){this.problems.set('storage',storageLimit);return;}
   const job={id:randomBytes(16).toString('hex'),cameraId:id,mode,startAt,endAt,categories:labels,createdAt:Date.now(),eventAt,parts:[],names:new Set(),bytes:0};await mkdir(join(this.pendingRoot,job.id),{mode:0o700});this.jobs.set(job.id,job);return job;
  }
  async segments(id){
@@ -132,7 +143,7 @@ export class MediaEngine {
   for(const segment of segments){
    if(!segment.closed||segment.end<=job.startAt||segment.at>=job.endAt||job.names.has(segment.file))continue;
    const fs=await statfs(this.recordingsDir);const total=[...this.clips.values()].reduce((n,c)=>n+(c.storageBytes||c.bytes),0)+[...this.jobs.values()].reduce((n,j)=>n+j.bytes,0);
-   if(fs.bavail*fs.bsize<5*GB+segment.bytes||total+segment.bytes>this.settings.maxStorageGB*GB||job.bytes+segment.bytes>256*MiB){this.error='Storage limit reached. Recording is paused.';await this.discard(job);return;}
+   if(fs.bavail*fs.bsize<5*GB+segment.bytes||total+segment.bytes>this.settings.maxStorageGB*GB||job.bytes+segment.bytes>256*MiB){this.problems.set('storage',storageLimit);await this.discard(job);return;}
    try{const target=join(this.pendingRoot,job.id,segment.file);await copyFile(segment.path,target);job.names.add(segment.file);job.parts.push({file:segment.file,at:segment.at,end:segment.end});job.bytes+=segment.bytes;}catch(e){if(e.code!=='ENOENT')throw e;}
   }
  }
@@ -152,10 +163,10 @@ export class MediaEngine {
   this.clips.set(row.id,row);this.clipsRevision++;
  }
  async finalize(job){
-  try{await this.ensureVault();}catch{this.error='Encrypted recording storage is not mounted.';return;}
+  try{await this.ensureVault();}catch{this.problems.set('clip','Encrypted recording storage is not mounted.');return;}
   if(job.finalizing||this.remuxing)return;job.finalizing=true;this.remuxing=true;let ready=false;
   try {
-   if(!job.parts.length){this.error='An event arrived without buffered video; no empty clip was saved.';await this.discard(job);return;}
+   if(!job.parts.length){this.problems.set('clip','An event arrived without buffered video; no empty clip was saved.');await this.discard(job);return;}
    job.parts.sort((a,b)=>a.at-b.at);const dir=join(this.pendingRoot,job.id);await writeFile(join(dir,'parts.txt'),job.parts.map(p=>"file '"+p.file+"'").join('\n')+'\n',{mode:0o600});
    const output=join(dir,'output.mp4');await this.ffmpegRun(['-hide_banner','-loglevel','error','-f','concat','-safe','1','-i',join(dir,'parts.txt'),'-c','copy','-movflags','+faststart','-y',output]);
    const info=await stat(output);if(!info.size)throw Error('Empty clip');
@@ -167,13 +178,14 @@ export class MediaEngine {
    await atomicJSON(join(dir,'ready.json'),row);
    ready=true;
    await this.publishClip(dir,row);
+   this.problems.delete('clip');
    await this.discard(job);
   }catch{
    if(ready){
     this.jobs.delete(job.id);
-    this.error='A recording is awaiting recovery. Check storage and restart the recorder.';
+    this.problems.set('recovery',awaitingRecovery);
    }else{
-    this.error='A clip could not be finalized. Recording will retry with the next event.';
+    this.problems.set('clip','A clip could not be finalized. Recording will retry with the next event.');
     await this.discard(job);
    }
   }finally{this.remuxing=false;}
@@ -186,13 +198,16 @@ export class MediaEngine {
    if(!this.settings.autoOverwrite)return;
    const rows=[...this.clips.values()].sort((a,b)=>a.startedAt-b.startedAt);let total=rows.reduce((n,c)=>n+(c.storageBytes||c.bytes),0)+[...this.jobs.values()].reduce((n,j)=>n+j.bytes,0);let fs=await statfs(this.recordingsDir);let free=fs.bavail*fs.bsize;
    for(const row of rows){
+    if(!this.clips.has(row.id))continue; // The owner deleted it meanwhile.
     const expired=this.settings.retentionDays>0&&row.endedAt<=Date.now()-this.settings.retentionDays*86400000;
     if(!expired&&total<this.settings.maxStorageGB*GB-256*MiB&&free>5*GB+256*MiB)break;
     await this.removeClip(row.id);total-=row.storageBytes||row.bytes;free+=row.storageBytes||row.bytes;
    }
   }finally{this.pruning=false;}
  }
- async removeClip(id){await this.ensureVault();if(!clipId(id)||!this.clips.has(id))throw Object.assign(Error('Clip not found'),{status:404});const row=this.clips.get(id);await unlink(join(this.recordingsDir,id+'.mp4'));await unlink(join(this.recordingsDir,id+'.json'));await unlink(join(this.recordingsDir,id+'.jpg')).catch(()=>{});await unlink(join(this.recordingsDir,id+'.preview.mp4')).catch(()=>{});this.clips.delete(id);this.clipsRevision++;if(this.error.includes('Storage limit'))this.error='';return row;}
+ // The index goes after the video, so an interrupted deletion is finished at the next start.
+ async deleteFiles(id){for(const suffix of ['.mp4','.json','.jpg','.preview.mp4'])await rm(join(this.recordingsDir,id+suffix),{force:true});}
+ async removeClip(id){await this.ensureVault();if(!clipId(id)||!this.clips.has(id))throw Object.assign(Error('Clip not found'),{status:404});const row=this.clips.get(id);await this.deleteFiles(id);this.clips.delete(id);this.clipsRevision++;this.problems.delete('storage');return row;}
  list({camera,category,cursor,from,until,limit=30}={}) {
   if([from,until].some(time=>time!==undefined&&!Number.isSafeInteger(time)))throw Error('Invalid day filter');
   if(camera&&!cameraId(camera))throw Error('Invalid camera filter');const selected=Array.isArray(category)?category:category?[category]:[];if(selected.length>20||selected.some(key=>!Object.hasOwn(categories,key)&&key!=='continuous'))throw Error('Invalid category filter');
@@ -209,8 +224,8 @@ export class MediaEngine {
   if(this.child){const child=this.child;this.child=null;child.kill('SIGINT');await new Promise(resolve=>{const timer=setTimeout(()=>{child.kill('SIGKILL');resolve();},3000);child.once('exit',()=>{clearTimeout(timer);resolve();});});}
   if(!Object.keys(config.paths).length)return;
   await atomicJSON(join(this.runDir,'mediamtx.json'),config);
-  const child=spawn(this.binary,[join(this.runDir,'mediamtx.json')],{stdio:'ignore',env:{...process.env,TZ:'UTC'}});this.child=child;
-  const failed=()=>{if(this.child!==child||this.closed)return;this.child=null;this.signature='';this.error='The streaming engine stopped; reconnecting.';this.pauseUntil=Date.now()+5000;};child.once('exit',failed);child.once('error',failed);
+  const child=spawn(this.binary,[join(this.runDir,'mediamtx.json')],{stdio:'ignore',env:{...process.env,TZ:'UTC'}});this.child=child;this.childStarted=Date.now();
+  const failed=()=>{if(this.child!==child||this.closed)return;this.child=null;this.signature='';this.problems.set('engine','The streaming engine stopped; reconnecting.');this.pauseUntil=Date.now()+5000;};child.once('exit',failed);child.once('error',failed);
  }
  async tick(){
   if(this.closed||this.ticking)return;this.ticking=true;
@@ -222,13 +237,14 @@ export class MediaEngine {
    let bufferBytes=0;const all=new Map();for(const camera of this.cameras.values()){const rows=await this.segments(camera.id);all.set(camera.id,rows);bufferBytes+=rows.reduce((n,s)=>n+s.bytes,0);}
    let available=Infinity;try{const data=await readFile('/proc/meminfo','utf8');available=Number(/MemAvailable:\s+(\d+)/.exec(data)?.[1])*1024;}catch{}
    this.availableMemory=available;
-   if(bufferBytes>bufferBudget||available<24*MiB){this.error='Recording paused to protect HomeKit: memory buffer limit reached.';this.pauseUntil=Date.now()+15000;if(this.child){this.child.kill('SIGINT');this.child=null;this.signature='';}for(const rows of all.values())for(const row of rows)if(row.closed)await unlink(row.path).catch(()=>{});}
-   if(Date.now()>=this.pauseUntil)await this.restartMTX();
+   if(bufferBytes>bufferBudget||available<24*MiB){this.problems.set('memory','Recording paused to protect HomeKit: memory buffer limit reached.');this.pauseUntil=Date.now()+15000;if(this.child){this.child.kill('SIGINT');this.child=null;this.signature='';}for(const rows of all.values())for(const row of rows)if(row.closed)await unlink(row.path).catch(()=>{});}
+   if(Date.now()>=this.pauseUntil){this.problems.delete('memory');await this.restartMTX();}
+   if(!this.child?this.signature:Date.now()-this.childStarted>10000)this.problems.delete('engine');
    await this.prune();
    const disk=await statfs(this.recordingsDir);const used=[...this.clips.values()].reduce((n,c)=>n+(c.storageBytes||c.bytes),0)+[...this.jobs.values()].reduce((n,c)=>n+(c.storageBytes||c.bytes),0);
    this.storageFull=disk.bavail*disk.bsize<5*GB||(!this.settings.autoOverwrite&&used>=this.settings.maxStorageGB*GB-256*MiB);
-   if(this.storageFull)this.error='Storage limit reached. Recording is paused.';
-   else if(this.error.includes('Storage limit'))this.error='';
+   if(this.storageFull)this.problems.set('storage',storageLimit);
+   else this.problems.delete('storage');
    for(const row of this.settings.cameras){
     if(!this.settings.recordingEnabled||!row.record)continue;
     if(row.mode==='continuous'&&!this.storageFull&&Date.now()>=this.pauseUntil&&this.cameras.get(row.id)?.status==='streaming'&&![...this.jobs.values()].some(j=>j.cameraId===row.id&&j.endAt>Date.now())){
@@ -240,9 +256,10 @@ export class MediaEngine {
     await this.collect(job,all.get(job.cameraId)||[]);
     const enabled=this.settings.recordingEnabled&&this.settings.cameras.some(c=>c.id===job.cameraId&&c.record);
     if(!enabled)job.endAt=Math.min(job.endAt,Date.now());
-    if(Date.now()>job.endAt+6000&&!this.remuxing)void this.finalize(job);
+    if(Date.now()>job.endAt+6000&&!this.remuxing)void this.finalize(job).catch(()=>this.problems.set('clip','A clip could not be finalized. Check storage.'));
    }
-  } catch {this.error='Recording engine encountered an error; it will retry.';}finally{this.ticking=false;}
+   this.problems.delete('tick');
+  } catch {this.problems.set('tick','Recording engine encountered an error; it will retry.');}finally{this.ticking=false;}
  }
  async close(){this.closed=true;clearInterval(this.timer);if(this.child)this.child.kill('SIGINT');for(const job of [...this.jobs.values()])if(!job.finalizing)await this.discard(job);}
 }
