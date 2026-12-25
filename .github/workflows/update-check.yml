@@ -12,6 +12,7 @@ jobs:
     steps:
       - name: Install 1.2.0 with recording
         run: |
+          sudo ss -ltnp
           mkdir old && cd old
           for n in starnest.tar.gz starnest.sha256; do curl -fsSLO "https://github.com/Golps/StarnestHub/releases/download/1.2.0/$n"; done
           sha256sum -c starnest.sha256
@@ -54,4 +55,6 @@ jobs:
           sudo ls -la /var/lib/starnest-maintenance /opt
           echo 'Update from 1.2.0 to 1.2.1 works.'
       - if: failure()
-        run: sudo journalctl --no-pager -u starnest-update -u starnest-portal -u starnest-media -u homebridge -n 200
+        run: |
+          sudo ss -tanp | grep ':443 ' || true
+          sudo journalctl --no-pager -u starnest-update -u starnest-portal -u starnest-media -u homebridge -n 200
