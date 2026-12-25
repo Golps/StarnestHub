@@ -21,9 +21,10 @@ jobs:
       - name: Set up, then update from the portal like an owner
         run: |
           set -euo pipefail
-          portal() { local path=$1; shift; sudo curl --silent --max-time 30 --cacert /etc/starnest/tls/cert.pem --resolve starnest.local:443:127.0.0.1 -b cookies -c cookies -H 'Content-Type: application/json' -H 'Origin: https://starnest.local' "$@" "https://starnest.local/api/$path"; }
+          portal() { local path=$1; shift; sudo curl --silent --max-time 30 --cacert /etc/starnest/tls/cert.pem --resolve starnest.local:443:127.0.0.1 -b cookies -c cookies -H 'Content-Type: application/json' -H 'Origin: https://starnest.local' "$@" "https://starnest.local/api/$path" || true; }
           wait_up() { for _ in $(seq 60); do [[ $(portal status | jq -r .bridge) == up ]] && return; sleep 2; done; portal status; return 1; }
           identity() { sudo sh -c 'cat /var/lib/homebridge/persist/AccessoryInfo*.json' | jq -S '{username,pincode,signSk,setupID}' | sha256sum; }
+          for _ in $(seq 60); do [[ $(portal bootstrap | jq .setup) == true ]] && break; sleep 2; done
           portal setup -d '{"username":"owner","password":"synthetic-password"}'; echo
           wait_up
           before=$(identity); cert=$(sudo sha256sum /etc/starnest/tls/cert.pem)
