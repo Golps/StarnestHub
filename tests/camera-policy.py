@@ -1,62 +1,102 @@
-"""Verify the current policy against the pinned public plugin, without local snapshots."""
-import hashlib,importlib.util,io,json,subprocess,tarfile,tempfile,urllib.request
+"""Check the camera patches against the pinned public plugin."""
+import importlib.util
+import io
+import json
 from pathlib import Path
-spec=importlib.util.spec_from_file_location('policy','scripts/apply-camera-policy.py');policy=importlib.util.module_from_spec(spec);spec.loader.exec_module(policy)
-url='https://registry.npmjs.org/homebridge-nest-accfactory/-/homebridge-nest-accfactory-0.4.4.tgz'
-with urllib.request.urlopen(url,timeout=60) as response:data=response.read()
-with tarfile.open(fileobj=io.BytesIO(data),mode='r:gz') as archive,tempfile.TemporaryDirectory(prefix='starnest-policy-') as temp:
- root=Path(temp)/'plugin';backup=Path(temp)/'rollback';(root/'dist/plugins').mkdir(parents=True);backup.mkdir();(root/'package.json').write_text(json.dumps({'version':'0.4.4'}))
- originals={}
- for name,digest in policy.EXPECTED.items():
-  relative='dist/system.js' if name=='system' else 'dist/plugins/'+name+'.js';original=archive.extractfile('package/'+relative).read();assert hashlib.sha256(original).hexdigest()==digest,'Published plugin source changed';originals[name]=original
-  target=root/relative;target.write_bytes(original if name=='system' else policy.legacy_transform(name,original.decode()).encode())
-  if name!='system':(backup/(name+'.js')).write_bytes(original)
- for _ in range(2):subprocess.run(['python3','scripts/apply-camera-policy.py','--root',str(root),'--backup',str(backup)],check=True,capture_output=True)
- for name,original in originals.items():
-  relative='dist/system.js' if name=='system' else 'dist/plugins/'+name+'.js';changed=(root/relative).read_text();assert changed==policy.transform(name,original.decode())
-  if name=='camera':
-   for required in ['this.hap.Characteristic.Active, true','new this.hap.DoorbellController','new this.hap.CameraController','setHiddenService(this.deviceData?.starnestExposeMotion !== true)']:assert required in changed
-  elif name=='floodlight':assert 'if (!exposeLight)' in changed and 'this.removeService(this.lightService)' in changed
-  else:assert 'starnestOptions?.starnestExposeMotion === true' in changed
-  try:policy.transform(name,'unrecognized source')
-  except AssertionError:pass
-  else:raise AssertionError('Source drift was not rejected')
-print('Pinned-source policy, recording/doorbell controller preservation, upgrade, idempotence, and source-drift checks passed.')
-# Performance policy is composed after the minimal UI policy, without disturbing recording.
-with tarfile.open(fileobj=io.BytesIO(data),mode='r:gz') as archive,tempfile.TemporaryDirectory(prefix='starnest-performance-') as temp:
- root=Path(temp)/'plugin';backup=Path(temp)/'rollback';(root/'dist/plugins').mkdir(parents=True);backup.mkdir();(root/'package.json').write_text(json.dumps({'version':'0.4.4'}))
- for name,digest in policy.EXPECTED.items():
-  relative='dist/system.js' if name=='system' else 'dist/plugins/'+name+'.js';original=archive.extractfile('package/'+relative).read();(root/relative).write_bytes(original)
- subprocess.run(['python3','scripts/apply-camera-policy.py','--root',str(root),'--backup',str(backup)],check=True,capture_output=True)
- for _ in range(2):
-  for script in ['apply-camera-performance.py','apply-camera-policy.py']:
-   subprocess.run(['python3','scripts/'+script,'--root',str(root),'--backup',str(backup)],check=True,capture_output=True)
- for rel in ['dist/system.js','dist/plugins/camera.js','dist/starnest-performance.mjs']:
-  source=root/rel
-  subprocess.run(['node','--check',str(source)],check=True,capture_output=True)
- camera=(root/'dist/plugins/camera.js').read_text();system=(root/'dist/system.js').read_text()
- original=archive.extractfile('package/dist/plugins/camera.js').read().decode()
- def recording(text):return text.split('async *handleRecordingStreamRequest(sessionID) {')[1].split('async handleSnapshotRequest')[0]
- assert recording(camera)==recording(original),'HKSV recording pipeline must remain unchanged'
- assert camera.count("'-probesize', '131072', '-analyzeduration', '1000000'")==1
- assert 'signal,' in system and 'waitForSnapshot(waitForSnapshotUpdate, signal' in system
- subprocess.run(['python3','scripts/apply-camera-performance.py','--rollback','--root',str(root),'--backup',str(backup)],check=True,capture_output=True)
- assert (root/'dist/system.js').read_text()==policy.transform('system',(backup/'system.js').read_text())
- subprocess.run(['python3','scripts/apply-camera-performance.py','--root',str(root),'--backup',str(backup)],check=True,capture_output=True)
- target=root/'dist/system.js';target.write_text(target.read_text()+'\n// unknown change\n');before=(root/'dist/plugins/camera.js').read_bytes()
- result=subprocess.run(['python3','scripts/apply-camera-performance.py','--root',str(root),'--backup',str(backup)],capture_output=True)
- assert result.returncode!=0 and before==(root/'dist/plugins/camera.js').read_bytes()
-print('Performance policy composition, idempotence, syntax, recording isolation and drift refusal passed.')
-# Optional media hooks compose with both existing policies and preserve recording implementation.
-with tarfile.open(fileobj=io.BytesIO(data),mode='r:gz') as archive,tempfile.TemporaryDirectory(prefix='starnest-media-policy-') as temp:
- root=Path(temp)/'plugin';backup=Path(temp)/'rollback';(root/'dist/plugins').mkdir(parents=True);backup.mkdir();(root/'package.json').write_text(json.dumps({'version':'0.4.4'}))
- for name in policy.EXPECTED:
-  relative='dist/system.js' if name=='system' else 'dist/plugins/'+name+'.js';(root/relative).write_bytes(archive.extractfile('package/'+relative).read())
- for script in ['apply-camera-policy.py','apply-camera-performance.py','apply-camera-media.py','apply-camera-policy.py','apply-camera-performance.py','apply-camera-media.py']:
-  subprocess.run(['python3','scripts/'+script,'--root',str(root),'--backup',str(backup)],check=True,capture_output=True)
- camera=(root/'dist/plugins/camera.js').read_text();assert camera.count('new CameraMedia(this)')==1;assert 'void this.starnestMedia?.events(deviceData.events)' in camera
- original=archive.extractfile('package/dist/plugins/camera.js').read().decode();assert recording(camera)==recording(original)
- for rel in ['dist/plugins/camera.js','dist/starnest-camera-media.mjs','dist/starnest-media-common.mjs']:subprocess.run(['node','--check',str(root/rel)],check=True,capture_output=True)
- subprocess.run(['python3','scripts/apply-camera-media.py','--rollback','--root',str(root),'--backup',str(backup)],check=True,capture_output=True)
- subprocess.run(['python3','scripts/apply-camera-performance.py','--rollback','--root',str(root),'--backup',str(backup)],check=True,capture_output=True)
-print('Media hook composition, reinstallation, recording isolation and reversible rollback passed.')
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+import urllib.request
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts/apply-camera-patches.py"
+spec = importlib.util.spec_from_file_location("patches", SCRIPT)
+patches = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(patches)
+
+
+def recording(camera):
+    return camera.split("async *handleRecordingStreamRequest(sessionID) {")[1].split("async handleSnapshotRequest")[0]
+
+
+class CameraPatches(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        url = "https://registry.npmjs.org/homebridge-nest-accfactory/-/homebridge-nest-accfactory-0.4.4.tgz"
+        with urllib.request.urlopen(url, timeout=60) as response:
+            data = response.read()
+        with tarfile.open(fileobj=io.BytesIO(data)) as bundle:
+            cls.originals = {name: bundle.extractfile("package/" + relative).read().decode()
+                             for name, (relative, _) in patches.MODULES.items()}
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root, self.backup = Path(temp.name) / "plugin", Path(temp.name) / "originals"
+        (self.root / "dist/plugins").mkdir(parents=True)
+        (self.root / "package.json").write_text(json.dumps({"version": "0.4.4"}))
+        for name, source in self.originals.items():
+            self.path(name).write_text(source)
+
+    def path(self, name):
+        return self.root / patches.MODULES[name][0]
+
+    def files(self):
+        return {str(p): p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+
+    def apply(self, *options):
+        return subprocess.run([sys.executable, "-B", SCRIPT, "--root", self.root, "--backup", self.backup, *options],
+                              capture_output=True, text=True)
+
+    def check(self, *options):
+        result = self.apply(*options)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for path in self.root.rglob("*.*js"):
+            subprocess.run(["node", "--check", path], check=True, capture_output=True)
+        # HomeKit Secure Video must keep the upstream recording pipeline.
+        self.assertEqual(recording(self.path("camera").read_text()), recording(self.originals["camera"]))
+        return self.files()
+
+    def test_patches_apply_once_and_keep_the_originals(self):
+        first = self.check()
+        self.assertEqual(self.check(), first)
+        camera, floodlight, system = (self.path(name).read_text() for name in ("camera", "floodlight", "system"))
+        for required in ("new this.hap.DoorbellController", "new this.hap.CameraController",
+                         "setHiddenService(this.deviceData?.starnestExposeMotion !== true)"):
+            self.assertIn(required, camera)
+        self.assertIn("this.removeService(this.lightService)", floodlight)
+        self.assertIn("starnestSnapshots.get(", system)
+        self.assertNotIn("CameraMedia", camera)
+        for name, source in self.originals.items():
+            self.assertEqual((self.backup / f"{name}.js").read_text(), source)
+
+    def test_recording_can_be_added_and_stays(self):
+        self.check()
+        with_media = self.check("--media")
+        self.assertIn("new CameraMedia(this)", self.path("camera").read_text())
+        self.assertEqual(self.check(), with_media)
+
+    def test_every_earlier_state_and_a_reinstalled_plugin_are_accepted(self):
+        final = self.check("--media")
+        for name, source in self.originals.items():
+            for state in patches.versions(name, source):
+                self.path(name).write_text(state)
+                self.assertEqual(self.check("--media"), final)
+
+    def test_unknown_changes_stop_everything(self):
+        self.check()
+        changed = self.path("system")
+        changed.write_text(changed.read_text() + "\n// unknown change\n")
+        before = self.files()
+        result = self.apply("--media")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("dist/system.js has unknown changes", result.stderr)
+        self.assertEqual(self.files(), before)
+        for name in patches.MODULES:
+            with self.assertRaises(ValueError):
+                patches.versions(name, "unrecognized source")
+
+
+if __name__ == "__main__":
+    unittest.main()

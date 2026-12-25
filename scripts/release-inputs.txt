@@ -3,15 +3,6 @@ README.md
 SECURITY.md
 THIRD_PARTY_NOTICES.md
 docs/MediaMTX-LICENSE.txt
-docs/assets/connection.png
-docs/assets/dashboard-mobile.png
-docs/assets/dashboard.png
-docs/assets/device-access.png
-docs/assets/existing.png
-docs/assets/model-selection.png
-docs/assets/owner-security.png
-docs/assets/recordings.png
-docs/assets/video-settings.png
 docs/homebridge-google-nest-sdm-LICENSE.txt
 docs/homebridge-nest-accfactory-LICENSE.txt
 docs/installation.md
@@ -76,9 +67,7 @@ runtime/media-engine.mjs
 runtime/media-server.mjs
 runtime/sdm-npm-shrinkwrap.json
 runtime/webauthn-dependency.json
-scripts/apply-camera-media.py
-scripts/apply-camera-performance.py
-scripts/apply-camera-policy.py
+scripts/apply-camera-patches.py
 scripts/apply-device-access-policy.py
 scripts/check-connectivity.py
 scripts/check-platform.py

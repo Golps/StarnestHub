@@ -1,6 +1,6 @@
 #!/bin/bash
 # Start a built card image like a new hub, on ARM64 Linux with systemd-nspawn, and set it up.
-# Usage: sudo bash image/test.sh starnest.img. Uses ports 80 and 443. The image is not changed.
+# Run npm run build first. Usage: sudo bash image/test.sh starnest.img. Uses ports 80 and 443. The image is not changed.
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d /var/tmp/starnest-image.XXXXXX)
@@ -58,7 +58,7 @@ sed -i 's/^[^#]/#&/' "$root/etc/fstab"
 [[ -z $(cut -d: -f1,3 "$root/etc/passwd" | awk -F: '$2 >= 1000 && $2 < 60000 && $1 != "pi"') ]]
 ! ls "$root"/etc/ssh/ssh_host_* 2>/dev/null
 
-step 'Install the release from this checkout'
+step 'Install the release built from this checkout'
 install -d "$root/root/release" "$root/usr/lib/systemd/system/starnest-first-start.service.d"
 cp "$repo"/release/starnest.{tar.gz,sha256} "$root/root/release/"
 cat > "$root/root/install" <<'INSTALL'

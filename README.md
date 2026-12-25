@@ -211,11 +211,11 @@ npm run build
 
 To reproduce the screenshots, use an isolated checkout with Python 3.11 or later, Playwright for Python, Chrome or Chromium, Node.js and OpenSSL. Run `python3 tests/browser/capture.py ./portal-screens`. For a second browser engine, install Playwright’s WebKit and set `STARNEST_WEBKIT=1`. The tests use a local server and synthetic integrations. Fetching the verified model photos needs internet access or a prepared `STARNEST_PHOTOS` cache.
 
-Policy and runtime checks need upstream packages. The [build script](scripts/build-release.py) uses [explicit inputs](scripts/release-inputs.txt) and normalizes timestamps and ownership. It replaces the local release archive, checksum and manifest.
+Policy and runtime checks need upstream packages. The [build script](scripts/build-release.py) uses [explicit inputs](scripts/release-inputs.txt) and normalizes timestamps and ownership. It writes the release archive, checksum and manifest to `release/`. Git ignores them, and GitHub Actions builds the published ones.
 
 ### Publish a release
 
-1. Run `npm run build -- X.Y.Z` with the new version number.
+1. Run `npm run build -- X.Y.Z` to set the new version number and check that it builds.
 2. Describe the changes in `release/notes.md`.
 3. Open a pull request and merge it.
 

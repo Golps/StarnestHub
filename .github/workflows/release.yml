@@ -22,7 +22,9 @@ jobs:
           node-version: 24
       - run: npm test
       - run: npm run test:system
-      - name: Check the bundle of a version that is not released yet
+      - run: npm run test:policy
+      - run: npm run build
+      - name: Look for a version that is not released yet
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -33,10 +35,19 @@ jobs:
             echo "$version is already released."
             exit 0
           fi
-          python3 scripts/build-release.py --check
           test -s release/notes.md
           grep -qF "$version" release/notes.md || { echo 'release/notes.md is for another version.'; exit 1; }
           echo "new=$version" >> "$GITHUB_OUTPUT"
+      # The card test and the release use this exact bundle.
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.new != ''
+        with:
+          name: bundle
+          compression-level: 0
+          retention-days: 3
+          path: |
+            release/starnest.tar.gz
+            release/starnest.sha256
   image:
     needs: test
     if: needs.test.outputs.version != ''
@@ -44,6 +55,10 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+          path: release
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends systemd-container parted jq
@@ -68,6 +83,10 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+          path: release
       - uses: actions/download-artifact@v4
         with:
           name: image

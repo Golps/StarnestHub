@@ -1,8 +1,9 @@
-import {createHash, randomUUID} from 'node:crypto';
-import {readFile, rename, unlink, writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {accessorySummary, photoModels} from './accessories.mjs';
 import {hasExistingAccount, sdmPlugin} from './device-access.mjs';
+import {writeState} from './state-file.mjs';
 
 const families = {
   VIDEO_DOORBELL: ['Nest Doorbell', /^doorbell-/],
@@ -88,15 +89,8 @@ export async function photoSelection({stateDir, api, fail}) {
     const next = new Map(saved);
     if (photoKey) next.set(photoId, photoKey);
     else next.delete(photoId);
-    const temp = file + '.' + randomUUID();
-    try {
-      await writeFile(temp, JSON.stringify(Object.fromEntries(next)), {mode:0o600, flag:'wx', flush:true});
-      await rename(temp, file);
-      saved = next;
-    } catch (error) {
-      await unlink(temp).catch(() => {});
-      throw error;
-    }
+    await writeState(file, JSON.stringify(Object.fromEntries(next)));
+    saved = next;
     return {ok:true};
   }
 

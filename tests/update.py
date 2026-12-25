@@ -89,9 +89,11 @@ class Update(unittest.TestCase):
             updater.update(self.release("1.2.0"), None)
 
     def test_success_leaves_no_recovery_behind(self):
+        (self.root / ".starnest-interrupted/app").mkdir(parents=True)
         self.update(lambda lock: None)
         self.assertEqual(self.app_version(), "1.2.0")
         self.assertFalse(updater.JOURNAL.exists() or updater.RECOVERY.exists())
+        self.assertEqual(list(self.root.glob(".starnest-*")), [])
         self.assertTrue((updater.MAINTENANCE / "before-update-1.2.0/app/release.json").is_file())
 
     def break_install(self, _lock):

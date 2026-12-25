@@ -1,6 +1,7 @@
-import {createHash, randomUUID} from 'node:crypto';
-import {mkdir, readFile, rename, unlink, writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {mkdir, readFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {writeState} from './state-file.mjs';
 
 const maxBytes = 512 * 1024;
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -45,11 +46,7 @@ export function productPhotos(directory, fetchImage = fetch) {
     if (!bytes || digest(bytes) !== photo.sha256) {
       bytes = await download(photo, fetchImage);
       await mkdir(directory,{recursive:true, mode:0o700});
-      const temporary = file+'.'+randomUUID()+'.tmp';
-      try {
-        await writeFile(temporary,bytes,{mode:0o600});
-        await rename(temporary,file);
-      } finally { await unlink(temporary).catch(error=>{if(error.code!=='ENOENT')throw error;}); }
+      await writeState(file,bytes);
     }
     return cutout(photo,bytes);
   }

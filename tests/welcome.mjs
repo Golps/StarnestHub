@@ -23,5 +23,8 @@ assert.match(page.text,/href="https:\/\/starnest\.local\/"/);assert.doesNotMatch
 page=await get(port,'starnest.local',{path:'/api/bootstrap'});
 assert.equal(page.status,302);assert.equal(page.headers.location,'/');
 assert.equal((await get(port,'starnest.local',{method:'POST'})).status,405);
+// This address is not a valid URL. It once stopped the whole portal.
+assert.equal((await get(port,'starnest.local',{path:'//'})).status,302);
+assert.equal((await get(port,'starnest.local')).status,200);
 server.close();server.closeAllConnections();
 console.log('Welcome page waits for the port, links to the hub it was opened on and has no API.');

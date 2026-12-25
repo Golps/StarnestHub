@@ -106,6 +106,9 @@ def install(folder):
             return
         if phase not in ("new", "files", "runtime", "portal"):
             abort("Unrecognized installation checkpoint.")
+        # A power cut leaves the unpacked download behind. Nothing else holds the lock now.
+        for old in APP.parent.glob(".starnest-*"):
+            shutil.rmtree(old)
         # Extract into a private parent on the destination filesystem for an atomic move.
         with tempfile.TemporaryDirectory(dir=APP.parent, prefix=".starnest-") as staging:
             source = Path(staging) / "app"

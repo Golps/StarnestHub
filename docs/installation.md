@@ -265,7 +265,7 @@ npm run test:policy
 npm run build
 ```
 
-The build writes one current bundle, SHA-256 checksum, and manifest under `release/`. Rebuilding identical inputs produces identical archive bytes. The source-hash-checked camera policy must be reviewed before upgrading its pinned plugin version.
+The build writes one current bundle, SHA-256 checksum, and manifest under `release/`. Rebuilding identical inputs produces identical archive bytes. GitHub Actions builds the published release from the same source. The source-hash-checked camera policy must be reviewed before upgrading its pinned plugin version.
 
 <a id="verify-updates"></a>
 
@@ -304,8 +304,6 @@ These hubs have no updater yet, so the first update runs over SSH. Later updates
 ```
 
 Releases up to 1.0.0 were signed with a separate key. Starnest no longer uses one, so the `verify-release.mjs` steps in older guides don’t apply to 1.1.0 or later.
-
-For local builds, `npm run build` creates the archive and its checksum in `release/`.
 
 Media installations moving from a release before 0.5.6 must run `bash /opt/starnest/scripts/install-streaming-tls.sh` as root and restart `starnest-media`. The script creates a separate streaming certificate without changing portal trust. External recorders must use the RTSPS address and trust that certificate. It is valid for ten years. Plan ahead to update recorder trust when renewing it. Your camera selections, recording settings and HomeKit pairing can stay in place.
 
