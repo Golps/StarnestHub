@@ -1,0 +1,56 @@
+# Temporary: update a disposable machine from 1.2.0 to the live release. Not for main.
+name: Update check
+on:
+  push:
+    branches: [claude/project-thread-3y7ajd]
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - name: Install 1.2.0 with recording
+        run: |
+          mkdir old && cd old
+          for n in starnest.tar.gz starnest.sha256; do curl -fsSLO "https://github.com/Golps/StarnestHub/releases/download/1.2.0/$n"; done
+          sha256sum -c starnest.sha256
+          tar -xzf starnest.tar.gz scripts/install.py
+          python3 -I scripts/install.py --from .
+          sudo bash /opt/starnest/scripts/install-media.sh
+      - name: Set up, then update from the portal like an owner
+        run: |
+          set -euo pipefail
+          portal() { local path=$1; shift; sudo curl --silent --max-time 30 --cacert /etc/starnest/tls/cert.pem --resolve starnest.local:443:127.0.0.1 -b cookies -c cookies -H 'Content-Type: application/json' -H 'Origin: https://starnest.local' "$@" "https://starnest.local/api/$path"; }
+          wait_up() { for _ in $(seq 60); do [[ $(portal status | jq -r .bridge) == up ]] && return; sleep 2; done; portal status; return 1; }
+          identity() { sudo sh -c 'cat /var/lib/homebridge/persist/AccessoryInfo*.json' | jq -S '{username,pincode,signSk,setupID}' | sha256sum; }
+          portal setup -d '{"username":"owner","password":"synthetic-password"}'; echo
+          wait_up
+          before=$(identity); cert=$(sudo sha256sum /etc/starnest/tls/cert.pem)
+          grep '"version"' /opt/starnest/release.json
+          for _ in 1 2 3 4 5; do found=$(portal updates); echo "$found"; [[ $(jq .available <<< "$found") == true ]] && break; sleep 20; done
+          portal updates -d '{}'; echo
+          for _ in $(seq 180); do state=$(jq -r .state /run/starnest-update/status.json 2>/dev/null || true); [[ $state == done || $state == failed ]] && break; sleep 5; done
+          cat /run/starnest-update/status.json; echo
+          [[ $state == done ]]
+          [[ $(jq -r .version /opt/starnest/release.json) == 1.2.1 ]]
+          rm -f cookies
+          [[ $(portal bootstrap | jq .setup) == false ]]
+          portal login -d '{"username":"owner","password":"synthetic-password"}'; echo
+          wait_up
+          [[ $(portal hub | jq -r .version) == 1.2.1 ]]
+          [[ $(identity) == "$before" && $(sudo sha256sum /etc/starnest/tls/cert.pem) == "$cert" ]]
+          portal media/status | jq '{engine}' | tee media.json
+          [[ $(jq -r .engine.error media.json) == '' ]]
+          plugin=/var/lib/homebridge/node_modules/homebridge-nest-accfactory/dist
+          sudo grep -q 'new CameraMedia(this)' $plugin/plugins/camera.js
+          sudo cmp /opt/starnest/runtime/media-common.mjs $plugin/starnest-media-common.mjs
+          systemctl is-active homebridge starnest-portal starnest-media avahi-daemon starnest-connectivity.timer
+          [[ ! -e /etc/systemd/system/starnest-update-recovery.service ]]
+          pid=$(systemctl show -p MainPID --value starnest-portal)
+          curl -s --path-as-is -o /dev/null -w '%{http_code}\n' http://127.0.0.1//
+          sleep 2; [[ $(systemctl show -p MainPID --value starnest-portal) == "$pid" ]]
+          sudo ls -la /var/lib/starnest-maintenance /opt
+          echo 'Update from 1.2.0 to 1.2.1 works.'
+      - if: failure()
+        run: sudo journalctl --no-pager -u starnest-update -u starnest-portal -u starnest-media -u homebridge -n 200
