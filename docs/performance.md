@@ -1,6 +1,6 @@
 # Camera performance and reliability
 
-The 0.2.1 changes target repeated work and live-video startup without changing HomeKit pairing, device inclusion, recording parameters or Google account configuration.
+Starnest's camera patches target repeated work and live-video startup without changing HomeKit pairing, device inclusion, recording parameters or Google account configuration.
 
 ## Device Access snapshots
 
@@ -20,10 +20,10 @@ The reviewed camera policy adds `-probesize 131072 -analyzeduration 1000000` to 
 
 A synthetic 320x180 15 fps H.264 test on the target board measured first output at 3264 ms with previous defaults and 1206 ms with bounded probing. Both produced valid MPEG-TS packets. This isolates video input startup; it does not measure Google connection setup, encrypted HomeKit transport, audio startup, battery-camera wake-up or the Apple Home UI.
 
-## Verification and rollback
+## Verification
 
-`npm test` exercises snapshot coalescing, freshness expiry, failure recovery, timeout cancellation, capacity/byte limits and late results. `npm run test:policy` checks the pinned public source, both policies in either reapplication order, syntax, source drift refusal and byte-for-byte unchanged recording code.
+`npm test` exercises snapshot coalescing, freshness expiry, failure recovery, timeout cancellation, capacity/byte limits and late results. `npm run test:policy` checks the pinned public source, every state an earlier release can have left behind, a reinstalled plugin, syntax, source drift refusal and byte-for-byte unchanged recording code.
 
-Before modifying the installed integration, the policy checks original source hashes against the reviewed 0.4.4 version. Original modules remain in the local plugin backup directory. Unknown source modifications cause a refusal rather than an overwrite. To roll back performance, stop Homebridge, remove the optional media hook first if installed (`runuser -u homebridge -- python3 -B scripts/apply-camera-media.py --rollback`), then run `runuser -u homebridge -- python3 -B scripts/apply-camera-performance.py --rollback` from the installed Starnest folder, and restart. The unused helper may remain safely in place. Do not restore the entire account configuration or pairing identity.
+Before modifying the installed integration, the policy checks original source hashes against the reviewed 0.4.4 version. Original modules remain in the local plugin backup directory. Unknown source modifications cause a refusal rather than an overwrite. A failed update puts the previous plugins back by itself.
 
 Homebridge already has automatic service restart on failure. No arbitrary periodic restart, overclock, forced permanent camera connection or increased event polling is introduced. These would add load or disrupt recording without evidence of benefit.

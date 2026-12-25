@@ -27,6 +27,13 @@ class ReleaseInputs(unittest.TestCase):
                     manifest.write_text(invalid + "\n")
                     list(builder.inputs(root))
 
+    def test_nothing_the_hub_needs_is_left_out(self):
+        listed = {name for name, _ in builder.inputs(builder.ROOT)}
+        for folder in ("portal", "runtime", "systemd"):
+            for path in (builder.ROOT / folder).rglob("*"):
+                if path.is_file() and path.name != ".DS_Store":
+                    self.assertIn(path.relative_to(builder.ROOT).as_posix(), listed)
+
 
 if __name__ == "__main__":
     unittest.main()

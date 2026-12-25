@@ -3,15 +3,6 @@ README.md
 SECURITY.md
 THIRD_PARTY_NOTICES.md
 docs/MediaMTX-LICENSE.txt
-docs/assets/connection.png
-docs/assets/dashboard-mobile.png
-docs/assets/dashboard.png
-docs/assets/device-access.png
-docs/assets/existing.png
-docs/assets/model-selection.png
-docs/assets/owner-security.png
-docs/assets/recordings.png
-docs/assets/video-settings.png
 docs/homebridge-google-nest-sdm-LICENSE.txt
 docs/homebridge-nest-accfactory-LICENSE.txt
 docs/installation.md

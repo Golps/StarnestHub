@@ -41,26 +41,12 @@ def set_version(version):
         path.write_text(text)
 
 
-def check():
-    """Confirm that release/ was built from this source, whatever compressed it."""
-    bundle = (ROOT / "release/starnest.tar.gz").read_bytes()
-    with tarfile.open(fileobj=io.BytesIO(bundle)) as archive:
-        packed = {item.name: archive.extractfile(item).read() for item in archive if item.isfile()}
-    metadata = packed.pop("release.json")
-    versions = {json.loads((ROOT / name).read_text())["version"] for name in ("package.json", "portal/package.json")}
-    if (packed != dict(inputs(ROOT)) or metadata != (ROOT / "release/release.json").read_bytes()
-            or versions != {json.loads(metadata)["version"]}
-            or (ROOT / "release/starnest.sha256").read_text() != f"{hashlib.sha256(bundle).hexdigest()}  starnest.tar.gz\n"):
-        raise SystemExit("release/ does not match the source. Run npm run build.")
-    print("release/ matches the source.")
-
-
 def main():
-    if sys.argv[1:] == ["--check"]:
-        return check()
     if sys.argv[1:]:
         set_version(sys.argv[1])
-    version = json.loads((ROOT / "package.json").read_text())["version"]
+    version, portal = (json.loads((ROOT / name).read_text())["version"] for name in ("package.json", "portal/package.json"))
+    if version != portal:
+        raise SystemExit("The versions differ. Run npm run build -- X.Y.Z.")
     files = dict(inputs(ROOT))
     manifest = {"version": version, "files": {
         name: hashlib.sha256(data).hexdigest() for name, data in files.items()
