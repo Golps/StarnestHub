@@ -10,17 +10,30 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
     steps:
+      # The runner uses port 443 itself, so the simulated hub is a container with its own network.
+      - name: Start a simulated hub
+        run: |
+          cat > Dockerfile <<'D'
+          FROM debian:trixie
+          RUN apt-get update -qq && apt-get install -y -qq systemd systemd-sysv dbus sudo curl jq python3 openssl ca-certificates iproute2 procps
+          CMD ["/sbin/init"]
+          D
+          docker build -q -t hub .
+          docker run -d --name hub --hostname starnest --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp hub
+          sleep 5; docker exec hub systemctl is-system-running --wait || true
       - name: Install 1.2.0 with recording
         run: |
-          sudo ss -ltnp
+          docker exec -i -w /root hub bash -e <<'HUB'
           mkdir old && cd old
           for n in starnest.tar.gz starnest.sha256; do curl -fsSLO "https://github.com/Golps/StarnestHub/releases/download/1.2.0/$n"; done
           sha256sum -c starnest.sha256
           tar -xzf starnest.tar.gz scripts/install.py
           python3 -I scripts/install.py --from .
           sudo bash /opt/starnest/scripts/install-media.sh
+          HUB
       - name: Set up, then update from the portal like an owner
         run: |
+          docker exec -i -w /root hub bash <<'HUB'
           set -euo pipefail
           portal() { local path=$1; shift; sudo curl --silent --max-time 30 --cacert /etc/starnest/tls/cert.pem --resolve starnest.local:443:127.0.0.1 -b cookies -c cookies -H 'Content-Type: application/json' -H 'Origin: https://starnest.local' "$@" "https://starnest.local/api/$path" || true; }
           wait_up() { for _ in $(seq 60); do [[ $(portal status | jq -r .bridge) == up ]] && return; sleep 2; done; portal status; return 1; }
@@ -54,7 +67,6 @@ jobs:
           sleep 2; [[ $(systemctl show -p MainPID --value starnest-portal) == "$pid" ]]
           sudo ls -la /var/lib/starnest-maintenance /opt
           echo 'Update from 1.2.0 to 1.2.1 works.'
+          HUB
       - if: failure()
-        run: |
-          sudo ss -tanp | grep ':443 ' || true
-          sudo journalctl --no-pager -u starnest-update -u starnest-portal -u starnest-media -u homebridge -n 200
+        run: docker exec hub journalctl --no-pager -u starnest-update -u starnest-portal -u starnest-media -u homebridge -n 200
