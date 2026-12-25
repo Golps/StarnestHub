@@ -1,0 +1,35 @@
+# Deletes a branch when its pull request is closed without merging. GitHub already deletes merged ones.
+# To finish with a test branch, open a pull request for it and close it: the closed pull request
+# keeps the commits and has a "Restore branch" button.
+name: Clean up branches
+on:
+  # Runs main's copy of this file. It never checks out or runs code from the pull request.
+  pull_request_target:
+    types: [closed]
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  delete:
+    if: >-
+      !github.event.pull_request.merged &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref != github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          CLOSED_AT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/$BRANCH" |
+            jq -r --arg ref "refs/heads/$BRANCH" '.[] | select(.ref == $ref) | .object.sha')
+          if [[ -z $tip ]]; then echo "$BRANCH is already gone."; exit 0; fi
+          if [[ $tip != "$CLOSED_AT" ]]; then echo "Keeping $BRANCH: it has commits the pull request does not."; exit 0; fi
+          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,baseRefName |
+            jq --arg branch "$BRANCH" 'map(select(.headRefName == $branch or .baseRefName == $branch)) | length')
+          if [[ $open != 0 ]]; then echo "Keeping $BRANCH: an open pull request uses it."; exit 0; fi
+          gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH"
+          echo "Deleted $BRANCH. Its commits stay in the closed pull request."
