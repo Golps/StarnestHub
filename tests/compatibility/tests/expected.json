@@ -5,9 +5,10 @@
     "camera.motion", "camera.light-opt-in", "camera.light-writes", "camera.privacy", "camera.indicators",
     "camera.snapshot", "camera.transfer", "camera.events",
     "hksv.controller", "hksv.motion", "hksv.fragments",
-    "stream.events", "stream.admission", "stream.concurrent", "stream.publisher", "stream.replacement", "stream.recovery",
-    "recording.defaults", "recording.admission", "recording.events", "recording.continuous", "recording.retention", "recording.mp4",
-    "rtsps.policy", "rtsps.demand", "rtsps.invalid", "tls.trusted", "tls.hostname", "tls.untrusted",
+    "stream.events", "stream.episodes", "stream.admission", "stream.concurrent", "stream.publisher", "stream.replacement", "stream.dispatch", "stream.recovery",
+    "recording.defaults", "recording.admission", "recording.events", "recording.continuous", "recording.revocation", "recording.retention", "recording.mp4",
+    "recording.event-retry", "recording.catalog", "recording.pressure", "recording.publisher-timeout", "recording.resume",
+    "rtsps.policy", "rtsps.reconfigure", "rtsps.demand", "rtsps.invalid", "tls.trusted", "tls.hostname", "tls.untrusted",
     "pairing.restore", "pairing.scope", "pairing.integrity", "pairing.invalid",
     "safety.io", "safety.sources"
   ],

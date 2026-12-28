@@ -49,3 +49,7 @@ The H3/512 MB target is small. Recording uses a separate 48 MiB memory mount, pa
 These guards protect service availability; they do not establish capacity for nine simultaneous continuous camera recordings. Start with the cameras that matter most. An external recorder is better suited to a larger continuous archive.
 
 Recordings, credentials, metadata, and sessions remain in protected appliance state directories and are excluded from source and release bundles. Preserve those directories during updates. The hub’s [encrypted backup](installation.md#back-up-and-move-to-a-new-hub) does not include recordings. Nothing is uploaded to a cloud service.
+
+If clip assembly fails, the recorder retries up to twice using the saved fragments. If the hub restarts while a clip is being recorded, the recorder finishes that clip from the saved fragments when it starts again. Fragments that still can’t be assembled stay in `.pending` on the recording volume, count toward the storage limit and are removed after 7 days. Footage still in the memory buffer can be lost during shutdown.
+
+If the next segment would exceed a storage limit, the recorder keeps the segments it has already saved. It assembles the shorter clip when there is enough temporary space above the free-space reserve. The original video remains playable once saved. The recorder skips thumbnails and previews for these shortened clips to limit disk use.

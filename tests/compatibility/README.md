@@ -1,6 +1,6 @@
-# Starnest 1.2.1 camera compatibility lab
+# Starnest camera compatibility lab
 
-Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.4 and 1.0.0-beta.27. It compares **frozen sources**, including [the dual-version Starnest camera code](https://github.com/Golps/StarnestHub/tree/a10f1cfdcd3fef723caed74ee6a48a24f0abd634) based on 1.2.1. Released 1.2.1 predates these changes. The installer still selects 0.4.4. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
+Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.4 and 1.0.0-beta.27. It compares **frozen sources**, including [the Starnest camera and restore code](https://github.com/Golps/StarnestHub/tree/3bb87c0c171832fc2da34e226719579f01520ee0) based on 1.2.2. Released 1.2.2 predates these changes. The installer still selects 0.4.4. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
 
 ## Run
 
@@ -15,21 +15,31 @@ python3 -I run.py --json > results.json
 
 Use Linux with Python 3.10+, libseccomp.so.2, Node 24 (tested), GNU tar, gzip, OpenSSL 3, FFmpeg and ffprobe. The runner also accepts Node 22.20+ on 22.x or 26.x. It finds Node on PATH and resolves child tools from /usr/bin and /bin. Media fixtures require lavfi, libx264, AAC and MP4 support. No pip or npm installation is needed. Host FFmpeg is a fixture generator and decoder. A passing lab does not certify a production FFmpeg build, Homebridge 2.6.0 or its HAP version.
 
-Both lanes must pass all 47 checks. Use `--only baseline` or `--only beta` to diagnose one lane. The default and `--strict` gates both reject failures, skipped cases, blockers, unexpected passes, duplicate or missing checks and source drift. JSON includes commit IDs, runtime versions, full patch hashes and matching edit counts. A green matrix does not qualify a beta for deployment.
+Both lanes must pass all 56 checks. Use `--only baseline` or `--only beta` to diagnose one lane. The default and `--strict` gates both reject failures, skipped cases, blockers, unexpected passes, duplicate or missing checks and source drift. JSON includes commit IDs, runtime versions, full patch hashes and matching edit counts. A green matrix does not qualify a beta for deployment.
 
 ## Regression coverage
 
 | Former beta blocker | Required behavior |
 |---|---|
-| `patch.install` | Verify exact package identity and three SHA-256 digests. Match all 20 baseline or 10 beta sites. The lab still checks that only 8 of 20 legacy sites match the beta. Replay previously patched states in both lanes. |
+| `patch.install` | Verify exact package identity and every SHA-256 digest. Match 22 sites in four baseline modules or 10 sites in three beta modules. Only 8 of the original 20 sites match the beta. Replay previously patched states in both lanes. |
 | `camera.motion` | Hide the extra motion tile by default while preserving the controller's motion service and HKSV triggers. |
 | `camera.light-opt-in` | Remove a cached light service when disabled while retaining the camera. Check both controls against saved per-device settings. |
 | `camera.events` | Forward camera events to the media helper and stop it during teardown. |
 | `stream.publisher` | Publish video and optional audio to the same local MediaMTX path using 0.4.4 pipes or beta.27's session-owned loopback RTSP input. |
 
-`stream.admission` and `recording.admission` verify that offline, disabled, migrating or retrying cameras leave startup capacity available for other cameras. The two-second spacing and memory threshold still apply.
+- `stream.admission` and `recording.admission` verify that offline, disabled, migrating or retrying cameras leave startup capacity available for other cameras. The two-second spacing and memory threshold still apply.
+- `stream.replacement` exercises publisher demand across a protocol change. `stream.dispatch` uses the actual HomeKitDevice dispatcher, camera and Streamer with synthetic transports. It checks live view, recording, buffering and local publishing after migration, including a start queued behind a protocol switch.
+- `stream.recovery` checks failed publishers, late starts and mute or privacy changes during a delayed recorder response. Independent HKSV buffering must continue. A retired callback must leave the new publisher alone.
+- `stream.events` checks reclassification during delivery, retries, duplicate suppression, the 100-row limit and teardown. `stream.episodes` follows distinct doorbell presses with the same track ID through the recorder.
+- `stream.dispatch` also covers a failed event delivery followed by identical upstream polls. The adapter retries on registration for up to 30 seconds. `recording.event-retry` checks that a slow admission and its revision produce one job and that queued revisions respect an intervening opt-out.
+- `recording.resume` restarts the recorder in the middle of a capture and checks that the saved segments become a playable clip.
+- `recording.catalog` checks updates during a save and recovery after a write failure. `recording.pressure` checks that authorized jobs copy finished segments before cleanup. `recording.publisher-timeout` checks the last buffered segment after a publisher disappears and the return to continuous recording after it reconnects.
+- `recording.revocation` checks that changes to recording permissions retire incompatible jobs while preserving completed parts. `recording.mp4` decodes a recording after a failed remux and a shortened recording after the next segment exceeds the clip limit. It also checks that corrupt storage totals cannot cause automatic cleanup to remove a valid clip.
+- `rtsps.reconfigure` checks that a settings save revokes reader access even when maintenance stalls or fails. `rtsps.demand` runs the demand worker and IPC handler with synthetic process and socket boundaries. It checks worker overlap, expiry and stale requests after MediaMTX exits or export is disabled. `pairing.scope` checks that a restore clears stale destination sessions and recovery codes.
 
-`stream.replacement` exercises publisher-only demand across a protocol change. `stream.recovery` checks retry after a failed publisher, independent HKSV buffering, mute and privacy changes. A retired beta callback must not close its replacement. The separate `npm run test:policy` suite downloads both published packages and checks a round trip through the same backup root.
+From the repository root, run `node --test tests/media-recovery.mjs tests/backup.mjs` and `python3 -B tests/update.py` for additional fault injection against the checkout. These checks exercise concurrent deletion, a Linux file lock shared by maintenance operations, service failures and interrupted rollback. They use disposable files and simulate the service manager and separate filesystems. Actual power loss requires hardware testing.
+
+The separate `npm run test:policy` suite downloads both published packages and checks a round trip through the same backup root. The 0.4.4 camera now forwards commands to its current Streamer, as beta.27 already does. The matching 0.4.4 Streamer patch removes per-instance registrations that outlive a protocol change. For rollback, restore the application and its matching plugin tree together before restarting Homebridge. Replacing only one module can leave duplicate or missing handlers.
 
 ## Test boundaries
 
@@ -49,5 +59,5 @@ This is an accidental-access guard for reviewed code. It is not a sandbox for ar
 
 1. Keep 0.4.4 as the baseline. Review the candidate source, submodule revisions, package engines, configuration parser, camera lifecycle, FFmpeg and Streamer contracts. Give a supported version its own exact hashes and edit sites. Never refresh hashes just to accept an unknown file.
 2. Commit the Starnest runtime changes first. In `sources.lock.json` set the Starnest commit and URL to that reachable commit. Update the source description and SHA-256 of each changed input. Repeat for any reviewed upstream change. Recompute `sha256sum sources.lock.json` and update `LOCK_SHA` in `run.py`.
-3. Remove the ignored `sources.zip` and repeat the commands above. CI compares the frozen patcher, media adapter and recording engine byte-for-byte with the checkout. Commit the lock, runner and tests together. Preserve the source commit when integrating the branch.
+3. Remove the ignored `sources.zip` and repeat the commands above. CI compares the frozen patcher, media adapter, recorder, demand worker, IPC server and restore script byte-for-byte with the checkout. Commit the lock, runner and tests together. Preserve the source commit when integrating the branch.
 4. Review `tests/expected.json` alongside the assertions. Re-run the negative controls and both lanes. An isolated beta deployment still requires a disposable system with Homebridge 2.6.x or compatible 2.x, a supported Node version, a verified FFmpeg build and a separate test household. Keep household configuration, pairing state and recordings out of this lab.

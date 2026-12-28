@@ -2,9 +2,11 @@
 // All state and media are disposable. No MediaMTX server or socket is started.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {copyFile, mkdir, mkdtemp, readFile, stat, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {setImmediate} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
+import {demandFixture} from './demand.mjs';
 
 const a = 'a'.repeat(64), b = 'b'.repeat(64);
 const camera = {name:'Test camera', model:'Synthetic', online:true, status:'streaming'};
@@ -19,7 +21,7 @@ const probe = (dir, file) => JSON.parse(exec(dir, 'ffprobe', [
   '-v','error','-show_entries','stream=codec_name,codec_type,channels,width,avg_frame_rate:format=duration','-of','json',file,
 ]));
 
-async function loadEngine(dir, starnest) {
+export async function loadEngine(dir, starnest) {
   const source = join(starnest, 'runtime');
   await copyFile(join(source,'media-common.mjs'),join(dir,'media-common.mjs'));
   let code = await readFile(join(source,'media-engine.mjs'),'utf8');
@@ -79,7 +81,7 @@ export async function run({root, starnest, check}) {
       const rtsp=mode==='rtsps';
       const cameras=[a,b].map(id=>({...selection,id,rtsp,record:!rtsp,mode:rtsp?'events':mode}));
       await e.configure({...settings,cameras,recordingEnabled:!rtsp,rtspEnabled:rtsp});
-      if (rtsp) for (const id of [a,b]) e.demand.set(id,Date.now()+10000);
+      if (rtsp) for (const id of [a,b]) e.demand.set(id,new Map([['reader',performance.now()+10000]]));
       e.lastAdmission=0;
       assert.equal(e.register(a,{...idle,online:false}).wanted,false);
       assert.equal(e.register(a,{...idle,canStart:false}).wanted,false);
@@ -119,9 +121,146 @@ export async function run({root, starnest, check}) {
     assert.equal(e.jobs.size,1);
     assert.equal(job.endAt,now-500+8000);
     assert.deepEqual(job.categories,['person','animal']);
+    // An earlier press can arrive in another response after the newer one.
+    await e.events(a,[{...event,start:now-8000,end:now-8000}]);
+    assert.equal(e.jobs.size,1);
+    assert.equal(job.startAt,now-16000);
+    assert.equal(job.eventAt,now-8000);
+    assert.equal(job.endAt,now-500+8000);
     await e.finalize(job);
     assert.equal(e.clips.size,0);
     assert.match(e.error,/without buffered video/);
+
+    const retry = {...event,start:now-1000,end:now};
+    const create = e.createJob;
+    e.createJob = async () => { e.createJob=create; throw Error('Temporary admission failure'); };
+    await assert.rejects(e.events(a,[retry]),/Temporary admission failure/);
+    await e.events(a,[retry]);
+    assert.equal(e.jobs.size,1,'Failed admission must not suppress an identical retry');
+  });
+
+  await withEngine('recording.event-retry','Serialize retries during slow admission without losing a later classification',async e => {
+    await e.configure(settings);
+    const now=Date.now(), entered=Promise.withResolvers(), resume=Promise.withResolvers();
+    const press={id:a,start:now-3000,end:now-2000,categories:['person']};
+    const revision={...press,end:now,categories:['person','animal']};
+    const check=e.ensureVault;
+    e.ensureVault=async () => { e.ensureVault=check; entered.resolve(); await resume.promise; };
+    const first=e.events(a,[press]);
+    await entered.promise;
+    const second=e.events(a,[revision]);
+    try { await setImmediate(); } finally { resume.resolve(); }
+    await Promise.all([first,second]);
+    assert.equal(e.jobs.size,1,'Two overlapping requests created two recordings');
+    const [job]=e.jobs.values();
+    assert.equal(job.startAt,press.start-8000);
+    assert.equal(job.endAt,revision.end+8000);
+    assert.deepEqual(job.categories,revision.categories);
+    await e.discard(job);
+    await e.events(a,[{...revision,categories:['animal','person']}]);
+    assert.equal(e.jobs.size,0,'Category order replayed a completed event');
+
+    const blocked=Promise.withResolvers(), release=Promise.withResolvers();
+    e.ensureVault=async () => { e.ensureVault=check; blocked.resolve(); await release.promise; };
+    const fresh={...press,id:b};
+    const saving=e.events(a,[fresh]);
+    await blocked.promise;
+    const queued=e.events(a,[{...revision,id:b}]);
+    try {
+      await assert.rejects(e.events(a,[fresh]),{status:409});
+      await e.configure({...settings,recordingEnabled:false});
+      await e.configure(settings);
+    } finally { release.resolve(); }
+    await Promise.all([saving,queued]);
+    assert.equal(e.jobs.size,0,'A queued revision survived an opt-out');
+    await e.events(a,[{...fresh,firstAttempt:now}]);
+    assert.equal(e.jobs.size,0,'A rejected IPC retry survived an opt-out');
+    await e.events(a,[{...fresh,start:now-500,end:now}]);
+    assert.equal(e.jobs.size,1,'A new event after opt-in must still record');
+  });
+
+  await withEngine('recording.catalog','Persist changes arriving during a catalog write and retry failed writes',async e => {
+    const rows=e.cameraRows.bind(e);
+    const now=Date.now(), file=join(e.stateDir,'cameras.json');
+    let event;
+    e.cameraRows=() => {
+      const snapshot=rows();
+      e.cameraRows=rows;
+      queueMicrotask(() => {
+        e.register(a,{...camera,name:'Renamed'});
+        event=e.events(a,[{id:a,start:now,end:now,categories:['person']}]);
+      });
+      return snapshot;
+    };
+    await e.tick();
+    await event;
+    await e.tick();
+    const [stored]=await json(file);
+    assert.equal(stored.name,'Renamed');
+    assert.deepEqual(stored.categories,['person']);
+    await mkdir(file+'.tmp');
+    e.register(b,camera);
+    await e.tick();
+    assert.ok(e.problems.has('tick'));
+    await rm(file+'.tmp',{recursive:true});
+    await e.tick();
+    assert.equal((await json(file)).length,2);
+    assert.ok(!e.problems.has('tick'));
+  });
+
+  await withEngine('recording.pressure','Copy authorized parts before clearing a full memory buffer',async e => {
+    e.register(b,camera);
+    await e.configure({...settings,cameras:[selection,{...selection,id:b}]});
+    const now=Date.now();
+    await e.events(b,[{id:b,start:now-4000,end:now,categories:['person']}]);
+    await e.events(a,[{id:a,start:now-4000,end:now,categories:['person']}]);
+    const [blocked,job]=e.jobs.values();
+    const collect=e.collect.bind(e);
+    e.collect=async (item,segments) => {
+      if (item===blocked) throw Error('Synthetic copy failure');
+      await collect(item,segments);
+    };
+    const dir=join(e.bufferRoot,a);
+    await mkdir(dir);
+    const first=Math.floor(now/1000)-6;
+    const names=[first,first+2,first+4].map(t=>t+'-000000.mp4');
+    for (const name of names) await writeFile(join(dir,name),name);
+    const read=e.segments.bind(e);
+    e.segments=async id=>id===b ? [{closed:false,bytes:41*1024*1024}] : read(id);
+    await e.tick();
+    assert.equal(e.child,null);
+    assert.ok((await e.status()).engine.paused);
+    assert.ok(e.problems.has('tick'));
+    assert.deepEqual(job.parts.map(p=>p.file),names.slice(0,2));
+    for (const name of names.slice(0,2)) {
+      assert.equal(await readFile(join(e.pendingRoot,job.id,name),'utf8'),name);
+      await assert.rejects(stat(join(dir,name)),{code:'ENOENT'});
+    }
+    assert.equal(await readFile(join(dir,names[2]),'utf8'),names[2]);
+  });
+
+  await withEngine('recording.publisher-timeout','Preserve the last closed part without scheduling work for a lost publisher',async e => {
+    await e.configure(settings);
+    const now=Date.now(), time=Math.floor(now/1000)-16;
+    const folder=join(e.bufferRoot,a), file=time+'-000000.mp4';
+    await mkdir(folder);
+    await writeFile(join(folder,file),'last');
+    await utimes(join(folder,file),time+2,time+2);
+    const start=time*1000+1000;
+    await e.events(a,[{id:a,start,end:start,categories:['person']}]);
+    let saved;
+    e.finalize=async job=>{ saved=job.parts.map(p=>p.file); };
+    await e.tick();
+    assert.equal(saved,undefined,'Discarded a job while its last segment could still be open');
+    e.cameras.get(a).lastSeen=now-16000;
+    await e.tick();
+    assert.equal(e.cameraRows()[0].status,'waiting');
+    assert.deepEqual(saved,[file]);
+    await e.configure({...settings,cameras:[{...selection,mode:'continuous'}]});
+    assert.ok(![...e.jobs.values()].some(j=>j.mode==='continuous'));
+    e.register(a,camera);
+    await e.tick();
+    assert.equal([...e.jobs.values()].filter(j=>j.mode==='continuous').length,1);
   });
 
   await withEngine('recording.continuous','Continuous mode schedules one minute and pauses under buffer pressure',async e => {
@@ -136,6 +275,62 @@ export async function run({root, starnest, check}) {
     assert.match(e.error,/memory buffer limit/);
     assert.equal(e.register(a,camera).wanted,false);
     assert.equal((await e.status()).engine.paused,true);
+  });
+
+  await withEngine('recording.revocation','End superseded jobs at the settings change and never revive them',async (e,work) => {
+    await e.configure({...settings,cameras:[{...selection,mode:'continuous'}]});
+    const [continuous] = e.jobs.values();
+    const path = join(work,'part.mp4');
+    await writeFile(path,'sample');
+    const now = Date.now();
+    const part = (file,at,end) => ({path,file,at,end,closed:true,bytes:6});
+    await e.collect(continuous,[part('before.mp4',now-2000,now-500)]);
+    await e.configure(settings);
+    const cutoff = Date.now();
+    await e.collect(continuous,[
+      part('crossing.mp4',now-500,cutoff+1000),part('after.mp4',cutoff+1000,cutoff+3000),
+    ]);
+    assert.deepEqual(continuous.parts.map(p=>p.file),['before.mp4']);
+    assert.ok(continuous.endAt<=cutoff);
+    assert.equal(await readFile(join(e.pendingRoot,continuous.id,'before.mp4'),'utf8'),'sample');
+
+    const event = {id:a,start:now,end:now,categories:['person']};
+    await e.events(a,[event]);
+    const first = [...e.jobs.values()].find(job=>job.mode==='events');
+    await e.configure({...settings,cameras:[{...selection,categories:['animal']}]});
+    const stopped = first.endAt;
+    assert.ok(stopped<=Date.now());
+    await e.configure(settings);
+    await e.events(a,[{...event,id:b}]);
+    assert.equal(first.endAt,stopped);
+    const active = [...e.jobs.values()].find(job=>job.mode==='events' && job!==first);
+    assert.ok(active && active.endAt>Date.now());
+    await e.configure({...settings,recordingEnabled:false});
+    assert.ok(active.endAt<=Date.now());
+    await e.configure(settings);
+    await e.collect(active,[part('disabled.mp4',now-100,Date.now()+1000)]);
+    assert.equal(active.parts.length,0);
+
+    // A quota-only edit cannot revoke a pending camera event.
+    const entered = Promise.withResolvers(), release = Promise.withResolvers();
+    const vault = e.ensureVault;
+    e.ensureVault = async () => { e.ensureVault=vault; entered.resolve(); await release.promise; };
+    const delayed = {...event,start:now-10000,end:now-10000};
+    const pending = e.events(a,[delayed]);
+    await entered.promise;
+    try { await e.configure({...settings,maxStorageGB:2}); }
+    finally { release.resolve(); }
+    await pending;
+    const tail = [...e.jobs.values()].find(j=>j.eventAt===delayed.start);
+    assert.ok(tail,'An unrelated storage edit lost a pending job');
+    await e.events(a,[delayed]);
+    assert.equal([...e.jobs.values()].filter(j=>j.eventAt===delayed.start).length,1);
+
+    // The last segment crosses the normal clip end, but closed before opt-out.
+    await e.configure({...settings,recordingEnabled:false});
+    assert.equal(tail.endAt,now-2000);
+    await e.collect(tail,[part('tail.mp4',now-3000,now-1000)]);
+    assert.deepEqual(tail.parts.map(p=>p.file),['tail.mp4']);
   });
 
   await withEngine('recording.retention','Preserve clips when overwrite is off, then prune oldest first',async e => {
@@ -175,6 +370,20 @@ export async function run({root, starnest, check}) {
     await e.collect(job,segments);
     await e.collect(job,segments);
     assert.equal(job.parts.length,8);
+    const ffmpegRun=e.ffmpegRun.bind(e);
+    e.ffmpegRun=async args=>{
+      e.ffmpegRun=ffmpegRun;
+      await writeFile(args.at(-1),'partial output');
+      throw Error('Temporary remux failure');
+    };
+    await e.finalize(job);
+    assert.equal(e.clips.size,0,'A failed remux published its partial output');
+    assert.equal(e.jobs.get(job.id),job,'A failed remux lost the recording job');
+    assert.ok(job.retryAt>Date.now(),'Remux failure did not schedule a delayed retry');
+    const original=await readFile(seed);
+    for(const part of job.parts)
+      assert.deepEqual(await readFile(join(e.pendingRoot,job.id,part.file)),original);
+    job.retryAt=Date.now();
     await e.finalize(job);
     assert.equal(e.error,'');
     assert.equal(e.jobs.size,0);
@@ -194,6 +403,25 @@ export async function run({root, starnest, check}) {
     assert.equal(preview.streams[0].avg_frame_rate,'6/1');
     assert.ok(+preview.format.duration>0 && +preview.format.duration<=8.2);
     assert.equal(probe(work,name+'.jpg').streams[0].codec_name,'mjpeg');
+
+    // A later segment hits the clip cap. The first fragment can be remuxed
+    // on its own, using the same on-disk source and a simulated byte cost.
+    await e.events(a,[{id:b,start:time*1000,end:time*1000,categories:['person']}]);
+    const [shortJob]=e.jobs.values();
+    const [first,refused]=segments;
+    await e.collect(shortJob,[first,{...refused,bytes:256*1024**2}]);
+    assert.deepEqual(await readFile(join(e.pendingRoot,shortJob.id,first.file)),original);
+    await e.finalize(shortJob);
+    const short=e.clips.get(shortJob.id);
+    assert.equal(short.startedAt,first.at);
+    assert.equal(short.endedAt,first.end);
+    assert.equal(short.previewAvailable,false);
+    const saved=join(e.recordingsDir,short.id+'.mp4');
+    const shortMedia=probe(work,saved);
+    assert.deepEqual(shortMedia.streams.map(s=>s.codec_name),['h264','aac']);
+    assert.ok(+shortMedia.format.duration>=1.8 && +shortMedia.format.duration<=2.2);
+    exec(work,'ffmpeg',['-nostdin','-v','error','-xerror','-i',saved,'-f','null','-']);
+
     const previous = e.credentials.password;
     await e.close();
     const reopened = await new MediaEngine(paths).init();
@@ -204,6 +432,45 @@ export async function run({root, starnest, check}) {
       const {handle,size} = await reopened.openClip(row.id);
       try { assert.equal(size,row.bytes); } finally { await handle.close(); }
     } finally { await reopened.close(); }
+    // A corrupt cached total must not put a small, playable clip over quota.
+    await writeFile(name+'.json', JSON.stringify({...row,storageBytes:220_000_000_000}));
+    const repaired = await new MediaEngine(paths).init();
+    clearInterval(repaired.timer);
+    try {
+      repaired.settings.autoOverwrite = true;
+      await repaired.prune();
+      assert.deepEqual(repaired.clips.get(row.id),row);
+      assert.equal((await stat(name+'.mp4')).size,row.bytes);
+    } finally { await repaired.close(); }
+  });
+
+  await withEngine('recording.resume','Finish a clip after a restart interrupts its capture',async (e,work,paths) => {
+    await e.configure(settings);
+    const seed = join(work,'seed.mp4');
+    exec(work,'ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=size=160x90:rate=12','-t','2',
+      '-c:v','libx264','-threads','1','-preset','ultrafast','-movflags','+frag_keyframe+empty_moov+default_base_moof',seed]);
+    const time = Math.floor(Date.now()/1000)-9;
+    await e.events(a,[{id:a,start:time*1000,end:time*1000,categories:['person']}]);
+    const [job] = e.jobs.values();
+    await mkdir(join(e.bufferRoot,a));
+    for (const seconds of [-4,-2,0]) await copyFile(seed,join(e.bufferRoot,a,(time+seconds)+'-000000.mp4'));
+    await e.collect(job,await e.segments(a));
+    assert.equal(job.parts.length,2);
+    await e.close();
+    const next = await new MediaEngine(paths).init();
+    clearInterval(next.timer);
+    try {
+      const [resumed] = next.jobs.values();
+      await next.finalize(resumed);
+      const [row] = next.list({category:'person'}).clips;
+      assert.equal(row.id,job.id);
+      assert.equal(row.startedAt,(time-4)*1000);
+      assert.equal(row.previewAvailable,true);
+      const media = probe(work,join(next.recordingsDir,row.id+'.mp4'));
+      assert.ok(+media.format.duration>=3.8 && +media.format.duration<4.3);
+      assert.equal(next.error,'');
+      assert.equal(next.jobBytes(),0);
+    } finally { await next.close(); }
   });
 
   await withEngine('rtsps.policy','Generated MediaMTX config separates private publishing from authenticated LAN reads',async e => {
@@ -242,19 +509,163 @@ export async function run({root, starnest, check}) {
       assert.equal(cfg[flag],false,flag);
   });
 
-  await withEngine('rtsps.demand','Feed demand is per camera, expires, and does not enable recording',async e => {
+  await withEngine('rtsps.reconfigure','Revoke live reads even during busy or failed maintenance without restarting for storage edits',async e => {
+    const exported = {...settings,rtspEnabled:true,cameras:[{...selection,rtsp:true}]};
+    await e.configure(exported);
+    const original = e.child;
+    await e.configure({...exported,maxStorageGB:2});
+    assert.ok(e.child===original,'Storage-only changes interrupted the active stream');
+    const path = join(e.runDir,'mediamtx.json');
+    const assertPrivate = async previous => {
+      assert.ok(e.child && e.child!==previous,'Previous reader permissions are still active');
+      const cfg = await json(path);
+      assert.equal(cfg.paths[a].record,true);
+      assert.equal(cfg.rtspEncryption,'no');
+      assert.equal(cfg.authInternalUsers.length,1);
+      assert.equal(e.register(a,camera).wanted,true);
+    };
+
+    const busy = Promise.withResolvers(), resume = Promise.withResolvers();
+    const prune = e.prune;
+    e.prune = async () => { busy.resolve(); await resume.promise; };
+    const maintenance = e.tick();
+    try {
+      await busy.promise;
+      assert.equal(e.renewDemand(a,e.demandGeneration,'a'.repeat(32)),true);
+      await e.configure(settings);
+      await assertPrivate(original);
+      assert.equal(e.demand.has(a),false);
+    } finally {
+      resume.resolve();
+      await maintenance;
+      e.prune = prune;
+    }
+
+    await e.configure(exported);
+    const prior = e.child;
+    const blocked = join(e.stateDir,'cameras.json.tmp');
+    await mkdir(blocked);
+    e.register(a,{...camera,name:'Renamed'});
+    await e.configure({...settings,rtspEnabled:true});
+    assert.ok(e.problems.has('tick'));
+    await assertPrivate(prior);
+    await rm(blocked,{recursive:true});
+
+    await e.configure(exported);
+    await mkdir(path+'.tmp');
+    await assert.rejects(e.configure(settings));
+    assert.equal(e.child,null);
+    assert.ok(e.problems.has('engine'));
+    await rm(path+'.tmp',{recursive:true});
+    e.pauseUntil = Date.now()+10000;
+    await e.configure(settings);
+    assert.equal(e.child,null);
+    e.pauseUntil = 0;
+    await e.tick();
+    await assertPrivate(null);
+
+    // Hold a memory-pressure stop until an overlapping revocation is queued.
+    await e.configure(exported);
+    const child = e.child, stopping = Promise.withResolvers(), queued = Promise.withResolvers();
+    e.segments = async () => [{closed:false,bytes:41*1024*1024}];
+    child.kill = () => { stopping.resolve(); return true; };
+    const pressure = e.tick();
+    await stopping.promise;
+    let exited = false;
+    child.once('exit',() => { exited=true; });
+    const restart = e.restartMTX.bind(e);
+    e.restartMTX = (...args) => { queued.resolve(); return restart(...args); };
+    const revoked = e.configure(settings).then(() => exited);
+    await queued.promise;
+    await setImmediate();
+    child.emit('exit',0);
+    assert.equal(await revoked,true,'Revocation reported success while the old reader was still running');
+    await pressure;
+    assert.equal(e.child,null);
+  });
+
+  await withEngine('rtsps.demand','Scope demand to the worker and current MediaMTX process',async e => {
     e.register(b,camera);
-    await e.configure({...settings,rtspEnabled:true,recordingEnabled:false,cameras:[{...selection,rtsp:true}]});
+    const exported={...settings,rtspEnabled:true,recordingEnabled:false,cameras:[{...selection,rtsp:true}]};
+    await e.configure(exported);
+    const {request,startWorker}=await demandFixture(starnest,e,a);
     assert.equal(e.register(a,camera).wanted,false);
-    e.demand.set(a,Date.now()+10000);
+    const retiring=Promise.withResolvers();
+    const old=await startWorker(async (method,send) => {
+      if (method==='DELETE') await retiring.promise;
+      return send();
+    });
+    assert.equal(old.status,200,'MediaMTX worker did not post demand promptly');
     assert.equal(e.register(a,camera).wanted,true);
     assert.equal(e.register(b,camera).wanted,false);
     await e.events(a,[{id:a,start:Date.now(),end:Date.now(),categories:['person']}]);
     assert.equal(e.jobs.size,0);
-    e.demand.set(a,Date.now()-1);
+
+    const shutdown=old.stop();
+    const replacement=await startWorker();
+    assert.equal(replacement.status,200);
+    retiring.resolve();
+    await shutdown;
+    assert.equal(e.register(a,camera).wanted,true,'Old worker cleared replacement demand');
+    await replacement.stop();
+    assert.equal(e.register(a,camera).wanted,false,'Last worker left demand behind');
+
+    // Stop while the initial POST is outstanding. Never send DELETE before
+    // that POST has completed or start an overlapping heartbeat.
+    const inFlight=Promise.withResolvers();
+    const calls=[];
+    const busy=await startWorker(async (method,send) => {
+      calls.push(method);
+      if (method==='POST') await inFlight.promise;
+      return send();
+    });
+    await busy.heartbeat();
+    const stopping=busy.stop();
+    assert.deepEqual(calls,['POST']);
+    inFlight.resolve();
+    await stopping;
+    assert.deepEqual(calls,['POST','DELETE']);
     assert.equal(e.register(a,camera).wanted,false);
+
+    // Expiration also handles a worker that disappears without cleanup.
+    const abandoned=await startWorker();
+    const owner=abandoned.path.split('/').at(-1);
+    e.demand.get(a).set(owner,0);
+    assert.equal(e.register(a,camera).wanted,false);
+    assert.equal(e.demand.has(a),false);
+
+    const original=e.demandGeneration;
     await e.configure({...settings,recordingEnabled:false});
     assert.equal(e.child,null);
+    await e.configure(exported);
+    assert.notEqual(e.demandGeneration,original);
+    assert.equal(await request(abandoned.path,'POST'),410,'A retired worker renewed after policy opt-out');
+    assert.equal(e.register(a,camera).wanted,false);
+    const current=await startWorker();
+    assert.equal(current.status,200);
+    await abandoned.stop();
+    assert.equal(e.register(a,camera).wanted,true,'Prior generation cleared active demand');
+
+    // A capped overlap prevents stopped or stalled workers from consuming
+    // unbounded memory during rapid reconnects. An owner can still renew.
+    const path='/internal/demand/'+a+'/'+e.demandGeneration+'/';
+    for (let i=0;i<7;i++) assert.equal(await request(path+i.toString(16).padStart(32,'0'),'POST'),200);
+    assert.equal(await request(path+'f'.repeat(32),'POST'),409);
+    assert.equal(await request(current.path,'POST'),200);
+    assert.equal(e.demand.get(a).size,8);
+
+    e.child.emit('exit',1);
+    assert.equal(e.demand.size,0,'A failed MediaMTX process retained demand');
+    e.pauseUntil=0;
+    await e.tick();
+    assert.equal(await request(current.path,'POST'),410,'A worker renewed after its MediaMTX process exited');
+    await current.heartbeat();
+    assert.equal(current.exited,true,'An orphaned worker kept renewing after its MediaMTX process exited');
+    const afterCrash=await startWorker();
+    assert.equal(afterCrash.status,200);
+    assert.equal(e.register(a,camera).wanted,true);
+    await afterCrash.stop();
+    assert.equal(e.register(a,camera).wanted,false);
   });
 
   await withEngine('rtsps.invalid','Missing or malformed certificates and incomplete reader credentials fail closed',async (e,work,paths) => {
