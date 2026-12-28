@@ -5,7 +5,6 @@ Starnest now runs on Nest Accfactory 1.0, the biggest update yet to the plugin b
 ## What changed
 
 - **Steadier cameras.** Live views and recordings recover from lost video and clock changes, and interrupted streams reconnect more reliably.
-- **Recording follows your choices.** Clips and new Apple Home recordings leave out what happened while recording was off, and an old browser tab can’t undo newer video settings or share a hidden camera again.
 - **Newer foundation.** The update also moves the hub to Homebridge 2.6. Starnest checks this before it changes any plugin.
 - **Your setup stays.** Your account, passkeys, device choices and Apple Home pairing carry over. Apple Home may choose new recording settings for a camera once.
 
@@ -13,7 +12,7 @@ Hubs that connect with Google Device Access keep the same Google plugin as befor
 
 ## Update
 
-On 1.1.0 or later, open **Settings → Updates & backup → Check for updates**. On 1.0.0 or earlier, run the [one-time update](https://github.com/Golps/StarnestHub/blob/main/docs/installation.md#update-from-100) over SSH. If the update can’t finish, the previous version comes back by itself.
+On 1.1.0 or later, open **Settings → Updates & backup → Check for updates**. If you use recording or RTSP, live streams disconnect for a few minutes and a clip in progress can be lost. On 1.0.0 or earlier, run the [one-time update](https://github.com/Golps/StarnestHub/blob/main/docs/installation.md#update-from-100) over SSH. If the update can’t finish, the previous version comes back by itself.
 
 ## New hub
 
