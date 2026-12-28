@@ -18,7 +18,7 @@ const exec = (cwd, command, args) => execFileSync(command, args, {
   cwd, timeout:30000, stdio:['ignore','pipe','pipe'], encoding:'utf8',
 });
 const probe = (dir, file) => JSON.parse(exec(dir, 'ffprobe', [
-  '-v','error','-show_entries','stream=codec_name,codec_type,channels:format=duration','-of','json',file,
+  '-v','error','-show_entries','stream=codec_name,codec_type,channels,width,avg_frame_rate:format=duration','-of','json',file,
 ]));
 
 export async function loadEngine(dir, starnest) {
@@ -70,6 +70,32 @@ export async function run({root, starnest, check}) {
       bufferRoot:e.bufferRoot, binary:'mock-mediamtx',test:false});
     locked.register(a,camera);
     await assert.rejects(locked.configure(settings), /encrypted recording storage/);
+  });
+
+  await withEngine('recording.admission','Unavailable cameras leave startup capacity for recording and RTSPS',async e => {
+    const idle={...camera,status:'idle'};
+    assert.throws(()=>e.register(a,{...idle,canStart:'false'}),/Invalid camera registration/);
+    e.register(a,idle);
+    e.register(b,idle);
+    for (const mode of ['events','continuous','rtsps']) {
+      const rtsp=mode==='rtsps';
+      const cameras=[a,b].map(id=>({...selection,id,rtsp,record:!rtsp,mode:rtsp?'events':mode}));
+      await e.configure({...settings,cameras,recordingEnabled:!rtsp,rtspEnabled:rtsp});
+      if (rtsp) for (const id of [a,b]) e.demand.set(id,new Map([['reader',performance.now()+10000]]));
+      e.lastAdmission=0;
+      assert.equal(e.register(a,{...idle,online:false}).wanted,false);
+      assert.equal(e.register(a,{...idle,canStart:false}).wanted,false);
+      assert.equal(e.lastAdmission,0);
+      assert.equal(e.register(b,{...idle,canStart:true}).wanted,true);
+      assert.equal(e.register(a,idle).wanted,false);
+      assert.equal(e.cameras.get(a).status,'capacity');
+      e.lastAdmission=Date.now()-2000;
+      e.availableMemory=50*1024*1024-1;
+      assert.equal(e.register(a,idle).wanted,false);
+      assert.equal(e.register(b,camera).wanted,true);
+      e.availableMemory++;
+      assert.equal(e.register(a,idle).wanted,true); // Legacy helper with no canStart.
+    }
   });
 
   await withEngine('recording.events','Activity selection, stale events, revisions, deduplication and ±8 s padding',async e => {
@@ -373,6 +399,8 @@ export async function run({root, starnest, check}) {
     exec(work,'ffmpeg',['-nostdin','-v','error','-xerror','-i',name+'.mp4','-f','null','-']);
     const preview = probe(work,name+'.preview.mp4');
     assert.deepEqual(preview.streams.map(s=>s.codec_name),['h264']);
+    assert.equal(preview.streams[0].width,320);
+    assert.equal(preview.streams[0].avg_frame_rate,'6/1');
     assert.ok(+preview.format.duration>0 && +preview.format.duration<=8.2);
     assert.equal(probe(work,name+'.jpg').streams[0].codec_name,'mjpeg');
 
@@ -414,6 +442,35 @@ export async function run({root, starnest, check}) {
       assert.deepEqual(repaired.clips.get(row.id),row);
       assert.equal((await stat(name+'.mp4')).size,row.bytes);
     } finally { await repaired.close(); }
+  });
+
+  await withEngine('recording.resume','Finish a clip after a restart interrupts its capture',async (e,work,paths) => {
+    await e.configure(settings);
+    const seed = join(work,'seed.mp4');
+    exec(work,'ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=size=160x90:rate=12','-t','2',
+      '-c:v','libx264','-threads','1','-preset','ultrafast','-movflags','+frag_keyframe+empty_moov+default_base_moof',seed]);
+    const time = Math.floor(Date.now()/1000)-9;
+    await e.events(a,[{id:a,start:time*1000,end:time*1000,categories:['person']}]);
+    const [job] = e.jobs.values();
+    await mkdir(join(e.bufferRoot,a));
+    for (const seconds of [-4,-2,0]) await copyFile(seed,join(e.bufferRoot,a,(time+seconds)+'-000000.mp4'));
+    await e.collect(job,await e.segments(a));
+    assert.equal(job.parts.length,2);
+    await e.close();
+    const next = await new MediaEngine(paths).init();
+    clearInterval(next.timer);
+    try {
+      const [resumed] = next.jobs.values();
+      await next.finalize(resumed);
+      const [row] = next.list({category:'person'}).clips;
+      assert.equal(row.id,job.id);
+      assert.equal(row.startedAt,(time-4)*1000);
+      assert.equal(row.previewAvailable,true);
+      const media = probe(work,join(next.recordingsDir,row.id+'.mp4'));
+      assert.ok(+media.format.duration>=3.8 && +media.format.duration<4.3);
+      assert.equal(next.error,'');
+      assert.equal(next.jobBytes(),0);
+    } finally { await next.close(); }
   });
 
   await withEngine('rtsps.policy','Generated MediaMTX config separates private publishing from authenticated LAN reads',async e => {

@@ -195,6 +195,73 @@ test('stop and restart keep already captured segments for recovery',async t=>{
   assert.deepEqual((await readdir(recovered.pendingRoot)).sort(),[job.id,interrupted.job.id,failed.job.id]);
 });
 
+test('clips interrupted by a restart are finished from their saved segments',async t=>{
+  diskSpace(t);
+  const start=await fixture(t), engine=await start();
+  const selected={id,rtsp:false,record:true,mode:'events',categories:['person','vehicle']};
+  engine.register(id,{status:'streaming',online:true,name:'Porch',model:'Example'});
+  engine.restartMTX=async()=>{};
+  engine.settings={...defaults,recordingEnabled:true,cameras:[selected]};
+  await engine.tick(); // Saves the camera's name.
+  const now=Date.now(), at=Math.floor(now/1000)*1000-8000;
+  await engine.events(id,[{id:second,start:at,end:at,categories:['person']}]);
+  await engine.events(id,[{id:second,start:at,end:at+1000,categories:['vehicle']}]);
+  const [job]=engine.jobs.values();
+  const segments=[];
+  for(const offset of [0,2000]){
+    const file=(at+offset)/1000+'-000000.mp4', path=join(engine.runDir,file);
+    await writeFile(path,'part');
+    segments.push({file,path,at:at+offset,end:at+offset+2000,bytes:4,closed:true});
+  }
+  await engine.collect(job,segments);
+  // A power cut while the clip was being assembled leaves an unverified output.
+  await writeFile(join(engine.pendingRoot,job.id,'output.mp4'),'cut short');
+  await engine.close();
+
+  const recovered=await start();
+  assert.equal(recovered.error,'');
+  assert.equal(recovered.jobBytes(),8);
+  let inputs;
+  recovered.ffmpegRun=async args=>{
+    inputs??=await readFile(join(recovered.pendingRoot,job.id,'parts.txt'),'utf8');
+    await writeFile(args.at(-1),'finished');
+  };
+  const finalize=recovered.finalize.bind(recovered);
+  let publication;
+  recovered.finalize=job=>publication=finalize(job);
+  await recovered.tick();
+  await publication;
+  assert.equal(inputs,segments.map(row=>"file '"+row.file+"'\n").join(''));
+  const row=recovered.clips.get(job.id);
+  assert.deepEqual([row.name,row.mode,row.categories,row.startedAt,row.previewAvailable],
+    ['Porch','events',['person','vehicle'],at,true]);
+  assert.equal(await readFile(join(recovered.recordingsDir,job.id+'.mp4'),'utf8'),'finished');
+  assert.equal(recovered.jobs.size,0);
+  assert.equal(recovered.error,'');
+  assert.deepEqual(await readdir(recovered.pendingRoot),[]);
+});
+
+test('pieces that cannot be assembled count as storage and expire with their warning',async t=>{
+  diskSpace(t);
+  const start=await fixture(t), engine=await start();
+  let now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  const {job,segment,original}=await bufferedRecording(engine,'a'.repeat(32),now);
+  await engine.close();
+  const recovered=await start();
+  await recovered.tick();
+  assert.equal(recovered.jobBytes(),job.bytes);
+  assert.ok(recovered.problems.has('fragments'));
+  now+=6*86400000;
+  await recovered.tick();
+  assert.deepEqual(await readFile(segment),original);
+  now+=86400000;
+  await recovered.tick();
+  assert.deepEqual(await readdir(recovered.pendingRoot),[]);
+  assert.equal(recovered.jobBytes(),0);
+  assert.equal(recovered.problems.has('fragments'),false);
+});
+
 test('recording opt-out while promoting a segment excludes that segment',async t=>{
   diskSpace(t);
   const start=await fixture(t), engine=await start();
@@ -228,7 +295,7 @@ test('recording opt-out while promoting a segment excludes that segment',async t
   }
   assert.ok(job.retiredAt<now+60000);
   assert.deepEqual(job.parts,[]);
-  assert.deepEqual(await readdir(dir),[]);
+  assert.deepEqual(await readdir(dir),['job.json']);
 });
 
 for (const limit of ['free space', 'library budget', 'clip size', 'filesystem quota']) {
@@ -263,7 +330,7 @@ for (const limit of ['free space', 'library budget', 'clip size', 'filesystem qu
     engine.segments=async()=>[refused];
     await engine.collect(job,[refused]);
     assert.deepEqual(await readFile(segment),original);
-    assert.deepEqual(await readdir(join(engine.pendingRoot,job.id)),[prefix.file]);
+    assert.deepEqual((await readdir(join(engine.pendingRoot,job.id))).filter(name=>name!=='job.json'),[prefix.file]);
 
     const calls=[];
     engine.ffmpegRun=async args=>{
