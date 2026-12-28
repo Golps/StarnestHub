@@ -1,24 +1,15 @@
-// Execute the real camera, floodlight and standard HKSV code against in-memory
+// Execute the real camera, floodlight and HKSV delegates against in-memory
 // HAP, transport and encoder doubles. A local FFmpeg generates a synthetic clip.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { channel } from 'node:diagnostics_channel';
 import { EventEmitter } from 'node:events';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { compileFunction } from 'node:vm';
-
-// The runner checks the pinned files before loading them. Replace only module
-// linkage, leaving even private methods intact. This is not a security sandbox.
-function fixture(file, name, bindings) {
-  const source = readFileSync(file, 'utf8')
-    .replace(/^import [^;]+;/gm, '')
-    .replace(/^export \{[^;]+\} from [^;]+;/gm, '')
-    .replace(/^export (?:default )?/gm, '');
-  const load = compileFunction(source + '\nreturn ' + name + ';', Object.keys(bindings), { filename: file });
-  return load(...Object.values(bindings));
-}
+import { fixture } from './plugin.mjs';
+import { runModern } from './modern.mjs';
 
 const C = {
   Active: { ACTIVE: 1 }, HomeKitCameraActive: { ON: 1, OFF: 0 },
@@ -41,11 +32,12 @@ class Service {
   }
   updateCharacteristic(key, value) { this.getCharacteristic(key).value = value; }
 }
-class CameraController {
+class CameraController extends EventEmitter {
   constructor(options) {
+    super();
     this.options = options;
     this.motionService = options.sensors?.motion;
-    if (options.recording) {
+    if (options.recording || options.cameraCapabilities?.recording) {
       this.recordingManagement = {
         operatingModeService: new Service('mode'),
         recordingManagementService: new Service('record'),
@@ -102,7 +94,9 @@ class HomeKitDevice extends EventEmitter {
     return this.streamer.receive(action, message);
   }
 }
-class WebRTC {}
+class WebRTC {
+  constructor(options) { this.allowHEVC = options?.allowHEVC; }
+}
 class NexusTalk {}
 class CameraMedia {
   batches = [];
@@ -165,7 +159,7 @@ class FFmpeg extends EventEmitter {
 }
 class Streamer {
   static MESSAGE = 'Streamer.onMessage';
-  static MESSAGE_TYPE = { START_BUFFER: 'start-buffer', STOP_BUFFER: 'stop-buffer', START_RECORD: 'start-record', STOP_RECORD: 'stop-record' };
+  static MESSAGE_TYPE = { START_BUFFER: 'start-buffer', STOP_BUFFER: 'stop-buffer', START_RECORD: 'start-record', STOP_RECORD: 'stop-record', START_LIVE: 'start-live' };
   constructor(uuid, data, { transport }) {
     this.transport = transport;
     this.calls = [];
@@ -198,20 +192,24 @@ export async function run({ plugin, beta, check }) {
   const { DEVICE_TYPE, TIMERS } = constants;
   const bindings = {
     ...constants, EventEmitter, path, isDeepStrictEqual, HomeKitDevice, FFmpeg, Streamer,
-    WebRTC, NexusTalk, CameraMedia, HKSV3: class {},
+    WebRTC, NexusTalk, CameraMedia,
     fs: { existsSync: () => true, readFileSync: file => Buffer.from(path.basename(file)) },
   };
-  if (beta) bindings.HKSV = fixture(path.join(dist, 'camera/hksv.js'), 'HKSV', bindings);
+  if (beta) {
+    bindings.HKSV = fixture(path.join(dist, 'camera/hksv.js'), 'HKSV', bindings);
+    bindings.HKSV3 = fixture(path.join(dist, 'camera/hksv3.js'), 'HKSV3', { ...bindings, randomUUID, channel });
+  }
   const Camera = fixture(path.join(dist, 'plugins/camera.js'), 'NestCamera', bindings);
   const Floodlight = fixture(path.join(dist, 'plugins/floodlight.js'), 'NestFloodlight', { ...bindings, NestCamera: Camera });
-  function create(overrides = {}, Type = Camera) {
-    const camera = new Type(new Accessory(), { hap }, {
+  function create(overrides = {}, Type = Camera, api = hap, encoder) {
+    const camera = new Type(new Accessory(), { hap: api }, {
       type: Type.TYPE, description: 'Test', model: 'Test wired', nest_google_device_uuid: 'camera-id',
       online: true, streaming_enabled: true, has_motion_detection: true, motion_detection_enabled: true,
       has_microphone: true, audio_enabled: false, has_speaker: true, has_light: Type === Floodlight,
       light_brightness: 30, light_enabled: false, streaming_protocols: ['PROTOCOL_WEBRTC'],
       maxStreams: 2, motionCooldown: 5, ffmpeg: { binary: 'stub', valid: true }, ...overrides,
     });
+    if (encoder) Object.assign(camera.ffmpeg, encoder);
     // HomeKitDevice invokes the camera base and the floodlight subclass hooks.
     Camera.prototype.onAdd.call(camera);
     if (Type === Floodlight) camera.onAdd();
@@ -407,4 +405,6 @@ export async function run({ plugin, beta, check }) {
     assert.equal(streamer.calls[2].sessionID, 21);
     verifyClip(output);
   });
+
+  await runModern({ beta, check, dist, hap, create, change, detect, motion });
 }
