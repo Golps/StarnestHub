@@ -176,6 +176,16 @@ export async function run({root, starnest, check}) {
       const {handle,size} = await reopened.openClip(row.id);
       try { assert.equal(size,row.bytes); } finally { await handle.close(); }
     } finally { await reopened.close(); }
+    // A corrupt cached total must not put a small, playable clip over quota.
+    await writeFile(name+'.json', JSON.stringify({...row,storageBytes:220_000_000_000}));
+    const repaired = await new MediaEngine(paths).init();
+    clearInterval(repaired.timer);
+    try {
+      repaired.settings.autoOverwrite = true;
+      await repaired.prune();
+      assert.deepEqual(repaired.clips.get(row.id),row);
+      assert.equal((await stat(name+'.mp4')).size,row.bytes);
+    } finally { await repaired.close(); }
   });
 
   await withEngine('rtsps.policy','Generated MediaMTX config separates private publishing from authenticated LAN reads',async e => {

@@ -86,8 +86,10 @@ export async function run({root,plugin,starnest,beta,check}) {
       return {finished,diagnosticLines:[],stop:signal=>child.kill(signal)};
     }};
     const demand={wanted:false,rtspPort:8554};
+    const eventReplies=[];
     const Media=helper(launch,async (path,method,data)=>{
       requests.push({path,method,data});
+      if (path.startsWith('/internal/events/')) return eventReplies.shift();
       return demand;
     });
     const media=new Media(camera);
@@ -96,7 +98,7 @@ export async function run({root,plugin,starnest,beta,check}) {
       await setImmediate(); // finish the constructor's registration tick
       assert.equal(media.id, hash('starnest-device:'+uuid));
       assert.equal(requests[0].path,'/internal/cameras/'+media.id);
-      await test({streamer,transport,media,launches,requests,messages,demand,deviceData,camera});
+      await test({streamer,transport,media,launches,requests,messages,demand,deviceData,camera,eventReplies});
     } finally {
       await media.stop();
       if (camera.streamer !== streamer) await camera.streamer.stopEverything();
@@ -107,7 +109,7 @@ export async function run({root,plugin,starnest,beta,check}) {
   }
 
   await check('stream.events','Classifications cross the helper boundary once, with hashed IDs and finite event times',()=>
-    session(async({media,requests})=>{
+    session(async({media,requests,eventReplies})=>{
       const event={id:'fixture-event',start_time:1500,end_time:2400,types:['motion','animal-cat','motion','private']};
       await media.events([event,{...event,end_time:NaN}]);
       await media.events([event]);
@@ -117,6 +119,58 @@ export async function run({root,plugin,starnest,beta,check}) {
       ]}});
       await media.events([{...event,end_time:3000}]);
       assert.equal(requests[2].data.events[0].end,3000);
+
+      // The camera does not await these callbacks. Later polls can classify the
+      // same event, report another event, or repeat a batch before IPC finishes.
+      const hold=()=>{
+        const reply=Promise.withResolvers();
+        eventReplies.push(reply.promise);
+        return reply;
+      };
+      const slow=hold();
+      const motion={...event,id:'motion',types:['motion']};
+      const person={...motion,end_time:3500,types:['motion','person','private']};
+      const other={...event,id:'other'};
+      const pending=media.events([motion]);
+      void media.events([{...motion,end_time:3100},other]);
+      void media.events([person]);
+      void media.events([person]);
+      assert.equal(requests.length,4,'Only one events POST may be active');
+      slow.resolve();
+      await pending;
+      assert.equal(requests.length,5,'A person revision must be delivered without another poll');
+      assert.deepEqual(requests[4].data.events.sort((a,b)=>a.end-b.end),[
+        {id:hash(other.id),start:1500,end:2400,categories:['motion','animal']},
+        {id:hash(person.id),start:1500,end:3500,categories:['motion','person']},
+      ]);
+      await media.events([person,other]);
+      assert.equal(requests.length,5,'Repeated rows are already acknowledged');
+
+      const failed=hold();
+      const retry=media.events([{...event,id:'retry'}]);
+      void media.events([{...event,id:'new'}]);
+      failed.reject(Error('Recorder unavailable'));
+      await retry;
+      assert.equal(requests.length,7);
+      assert.deepEqual(requests[6].data.events.map(row=>row.id).sort(),[hash('retry'),hash('new')].sort());
+
+      const burst=hold();
+      const busy=media.events([{...event,id:'busy'}]);
+      for (let i=0;i<105;i++) void media.events([{...event,id:'burst-'+i}]);
+      burst.resolve();
+      await busy;
+      assert.equal(requests.length,9);
+      assert.equal(requests[8].data.events.length,100);
+      assert.equal(requests[8].data.events.at(-1).id,hash('burst-104'));
+
+      const last=hold();
+      const closing=media.events([{...event,id:'closing'}]);
+      void media.events([{...event,id:'queued'}]);
+      await media.stop();
+      last.resolve();
+      await closing;
+      await media.events([event]);
+      assert.equal(requests.length,10,'Shutdown discards queued updates');
     }));
 
   await check('stream.concurrent','Recording buffer, live viewer and recording output share one source and release independently',()=>

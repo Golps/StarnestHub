@@ -46,7 +46,10 @@ async function household(tmp, plugin, sealBackup, incomplete) {
     ],
   };
   if (incomplete) delete config.bridge.username;
-  const paired = () => ({signSk: dummy(), signPk: dummy(), pairedClients: {testController: dummy()}});
+  const paired = () => ({
+    signSk: randomBytes(64).toString('hex'), signPk: randomBytes(32).toString('hex'),
+    pairedClients: {testController: dummy()},
+  });
   const bridgeData = {
     'auth.json': [{username: 'testOwner', hash: dummy()}],
     [pairingFile]: paired(),
