@@ -200,6 +200,17 @@ In Starnest, fill in these four values. **Import OAuth JSON** reads the web clie
 
 When Google ends the hub’s access, the overview shows **Google sign-in needed**. Select **Reconnect Google** there or in **Settings → Nest connection**. Your project details stay saved, so you only approve access again and paste the new return address. If this happens every seven days, your Cloud project is still in Testing. Change sharing or revoke access in [Google Partner Connections](https://nestservices.google.com/partnerconnections). After changing device selection, use **Settings → Restart bridge**.
 
+### Reconnect an existing Accfactory hub
+
+These hubs sign in through home.nest.com, which Google retires with the Nest app on January 25, 2027. Google hasn’t said whether the sign-in behind it stops too. Google Home sign-in doesn’t use that site. It is new and marked experimental by the plugin’s developer. You need a Mac with macOS 14 or later once; the hub itself doesn’t change. If the hub still uses a legacy Nest account, move it to a Google account first.
+
+1. Open **Settings → Nest connection → Reconnect your Google account**.
+2. Download the [Nest Accfactory sign-in tool](https://github.com/n0rt0nthec4t/homebridge-nest-accfactory/releases/tag/mac-sign-in-v0.1.1) from the plugin’s developer and open the disk image.
+3. In Terminal, run `"/Volumes/Nest Accfactory Sign-in/nest-sign-in"` and sign in with the Google account that manages your Nest home.
+4. Paste the **Refresh token** and **Device ID** into the hub and choose **Check and restart bridge**.
+
+The hub first checks the sign-in with Google. If Google refuses it, your saved connection stays as it was. With a different Google account, your accessories stop responding until you reconnect with the right one. Your device choices and Apple Home pairing stay. Terminal keeps showing the token, so close its window afterwards. **Use the Nest website instead** keeps the earlier method while Google still offers it.
+
 Device Access uses its own Homebridge platform. The local recorder, RTSP feeds and per-accessory switches are available only for existing Accfactory connections. HomeKit Secure Video depends on the camera, event delivery, Apple Home settings and hub capacity.
 
 ## Pair and select devices

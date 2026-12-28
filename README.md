@@ -118,7 +118,7 @@ Existing Accfactory hubs can also expose temperature sensors, Protect alarms, He
 
 ### Google’s changes on January 25, 2027
 
-Google [retires the Nest app that day](https://developers.google.com/nest/device-access/release-notes) and moves its older cameras to WebRTC streaming. Still images and sound events stop for the migrated cameras. Check that your devices work in the Google Home app before that date. First and second generation Nest Learning Thermostats and Dropcam have already lost support. Hubs that use the Accfactory integration with a legacy Nest account may stop connecting when Google ends that access. Its developer [tracks the change here](https://github.com/n0rt0nthec4t/homebridge-nest-accfactory/issues/358).
+Google [retires the Nest app that day](https://developers.google.com/nest/device-access/release-notes) and moves its older cameras to WebRTC streaming. Still images and sound events stop for the migrated cameras. Check that your devices work in the Google Home app before that date. First and second generation Nest Learning Thermostats and Dropcam have already lost support. Hubs that use the Accfactory integration sign in through home.nest.com, which retires the same day, and may stop connecting then. Before that date, open **Settings → Nest connection → Reconnect your Google account** and [switch to Google Home sign-in](docs/installation.md#reconnect-an-existing-accfactory-hub). A legacy Nest account must move to a Google account first. The integration’s developer [tracks the change here](https://github.com/n0rt0nthec4t/homebridge-nest-accfactory/issues/358).
 
 ### Device thumbnails
 

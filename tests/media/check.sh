@@ -9,6 +9,7 @@ printf '%s\n' '{"name":"starnest-media-check","version":"1.0.0","private":true}'
 bash "$root/scripts/install-plugins.sh" "$work"
 plugin=$work/node_modules/homebridge-nest-accfactory
 python3 -B "$root/scripts/apply-camera-patches.py" --root "$plugin" --backup "$work/originals" --media
+node "$root/tests/media/sign-in.mjs" "$plugin"
 case "$(uname -m)" in x86_64) target=linux_amd64 ;; aarch64) target=linux_arm64 ;; *) echo 'Use 64-bit Linux.' >&2; exit 1 ;; esac
 read -r url digest < <(node -p '
   const media = require(process.argv[1]), asset = media.assets[process.argv[2]];
