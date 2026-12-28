@@ -275,6 +275,8 @@ From Starnest 1.1.0, open **Settings → Updates & backup → Check for updates*
 
 On hubs with local recording or RTSPS installed, the update also restarts the recorder and waits for its local status endpoint. Schedule the update for a quiet time. Live streams disconnect and a recording still in progress can be interrupted. Check playback and reconnect any external viewers after the update.
 
+If the application, Homebridge plugins and maintenance backup are on separate filesystems, recovery needs enough free space on each destination to stage its previous files. If recovery reports insufficient space, keep the maintenance snapshot and recovery journal intact. Free space on the affected filesystem before retrying recovery.
+
 The portal can’t install anything itself. It leaves a request, and a system service downloads the latest release, checks that it arrived intact, refuses anything that isn’t newer, and then installs it. If a step fails or the hub loses power, the previous version comes back with its plugins and settings. Homebridge itself comes from its own package repository and stays at the version that was installed.
 
 You can do the same over SSH.
@@ -325,7 +327,9 @@ ssh YOUR_USER@starnest.local
 sudo /opt/homebridge/bin/node /opt/starnest/scripts/restore-backup.mjs starnest-YYYY-MM-DD.backup
 ```
 
-Before replacing files, the restore checks the main bridge’s saved pairing identity, a Homebridge administrator account and any saved portal sign-in settings. If those checks fail, use another backup. A successful restore clears remembered sessions and recovery codes on the destination. It also removes any destination passkeys, device choices and photo selections absent from the backup. Sign in again using the restored account. Check the existing bridge, rooms and automations in Apple Home before retiring the old card. Keep the old hub switched off.
+Only one install, update or restore can run at a time. If another operation is in progress, wait for it to finish. Before replacing files, the restore checks the main bridge’s saved pairing identity, a Homebridge administrator account and any saved portal sign-in settings. If those checks fail, use another backup.
+
+A successful restore clears remembered sessions and recovery codes on the destination. It moves any destination accessory cache, passkeys, device choices and photo selections absent from the backup into the recovery copy. If the files were restored but services failed to start, keep the recovery copy and check service status before attempting another restore. Sign in using the restored account. Check the existing bridge, rooms and automations in Apple Home before retiring the old card. Keep the old hub switched off.
 
 The files replaced by the restore stay in `/var/lib/starnest-maintenance/before-restore-…`. If a file replacement fails, the script tries to put the originals back. If it reports a failed rollback, leave services stopped and keep that directory and any `.restoring-*` directories for recovery. They contain private credentials. Sudden power loss during replacement may require manual recovery.
 

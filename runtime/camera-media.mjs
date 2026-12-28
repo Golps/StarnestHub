@@ -4,6 +4,7 @@ import {spawn} from 'node:child_process';
 import {mediaRequest, normalCategories} from './starnest-media-common.mjs';
 const MESSAGE = 'Streamer.onMessage';
 const EVENT_LIMIT = 100; // MediaEngine's per-request limit
+const EVENT_WINDOW = 30000; // Match MediaEngine's rolling recording buffer.
 export class CameraMedia {
   constructor(camera) {
     this.camera = camera;
@@ -44,6 +45,9 @@ export class CameraMedia {
         status: this.running ? 'streaming' : 'idle',
       });
       if (this.stopped || this.owner !== owner) return;
+      // HomeKitDevice skips identical event polls. Retry failed deliveries
+      // after the recorder responds, without blocking publisher control.
+      if (this.retryEvents && !this.eventsPending) void this.flushEvents();
       if (this.running) {
         if (!result.wanted || !this.available || !this.currentSource) await this.stopSource();
       } else if (result.wanted && Date.now() >= this.retryAt) await this.start(result.rtspPort);
@@ -87,14 +91,23 @@ export class CameraMedia {
     try {
       do {
         this.eventsChanged = false;
-        const batch = [...this.eventRows.values()].filter(row => !row.sent);
+        this.retryEvents = false;
+        const now = Date.now();
+        const batch = [...this.eventRows.values()].filter(row => !row.sent && (row.retryUntil ?? Infinity) >= now);
         if (!batch.length) break;
         try {
-          await mediaRequest('/internal/events/' + this.id, 'POST', {events: batch.map(row => row.event)});
+          const events = batch.map(row => row.firstAttempt === undefined ? row.event :
+            {...row.event, firstAttempt: row.firstAttempt});
+          await mediaRequest('/internal/events/' + this.id, 'POST', {events});
           // Replacements have their own row and still need to be sent.
           for (const row of batch) row.sent = true;
         } catch {
-          // Retry unsent rows only when another update arrives.
+          // Do not extend the retry window on successive failures or future timestamps.
+          for (const row of batch) {
+            row.firstAttempt ??= now;
+            row.retryUntil ??= Math.min(row.event.end, now) + EVENT_WINDOW;
+          }
+          this.retryEvents = true;
         }
       } while (!this.stopped && this.eventsChanged);
     } finally {

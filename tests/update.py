@@ -1,8 +1,10 @@
 """Check which releases the updater accepts and that a failed update is undone."""
+import errno
 import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import tarfile
@@ -194,7 +196,7 @@ curl() {
             self.update(self.break_install)
         self.assert_previous()
 
-    def test_power_cut_is_recovered(self):
+    def interrupt_install(self):
         def cut(lock):
             try:
                 self.break_install(lock)
@@ -203,7 +205,93 @@ curl() {
         with self.assertRaises(KeyboardInterrupt):
             self.update(cut)
         self.assertTrue(updater.RECOVERY.exists())
+
+    def test_power_cut_is_recovered(self):
+        self.interrupt_install()
         with patch.object(updater, "run", self.system):
+            updater.recover()
+        self.assert_previous()
+
+    def test_rollback_across_filesystems_preserves_metadata_and_pairing(self):
+        modules = updater.BRIDGE / "node_modules"
+        plugin = modules / "plugin.js"
+        plugin.chmod(0o750)
+        original = plugin.stat()
+        (modules / "alias").symlink_to("plugin.js")
+        persist = updater.BRIDGE / "persist"
+        persist.mkdir()
+        pairing = persist / "fixture"
+        pairing.write_bytes(b"paired")
+        stat, rename = Path.stat, Path.rename
+
+        # Give /var/lib/starnest-maintenance a separate device. File copies
+        # are real, but any direct rename across that boundary must fail.
+        def split_stat(path, *args, **kwargs):
+            info = stat(path, *args, **kwargs)
+            if path.is_relative_to(updater.MAINTENANCE):
+                return os.stat_result((*info[:2], info.st_dev + 1, *info[3:]))
+            return info
+
+        def split_rename(path, target):
+            if path.parent.stat().st_dev != target.parent.stat().st_dev:
+                raise OSError(errno.EXDEV, "cross-device rename")
+            return rename(path, target)
+
+        with patch.object(Path, "stat", split_stat), patch.object(Path, "rename", split_rename):
+            with self.assertRaisesRegex(updater.Stopped, "1.1.0 is running again"):
+                self.update(self.break_install)
+        self.assert_previous()
+        self.assertEqual((modules / "alias").readlink(), Path("plugin.js"))
+        restored = plugin.stat()
+        self.assertEqual((restored.st_mode, restored.st_uid, restored.st_gid),
+                         (original.st_mode, original.st_uid, original.st_gid))
+        snapshot = updater.MAINTENANCE / "before-update-1.2.0/bridge/node_modules/plugin.js"
+        self.assertFalse(plugin.samefile(snapshot))
+        self.assertEqual(pairing.read_bytes(), b"paired")
+        self.assertEqual(list(updater.BRIDGE.glob(".starnest-rollback-*")), [])
+        self.assertEqual(list(updater.APP.parent.glob(".starnest-rollback-*")), [])
+
+    def test_failed_staging_leaves_live_tree_and_snapshot_for_retry(self):
+        self.interrupt_install()
+        snapshot = Path(json.loads(updater.JOURNAL.read_text())["snapshot"])
+        copy_tree = updater.copy_tree
+
+        def full_disk(source, target):
+            if source.name != "node_modules":
+                return copy_tree(source, target)
+            target.mkdir()
+            (target / "partial").touch()
+            raise OSError(errno.ENOSPC, "disk full")
+
+        with patch.object(updater, "run", self.system):
+            with patch.object(updater, "copy_tree", full_disk), self.assertRaisesRegex(OSError, "disk full"):
+                updater.recover()
+            self.assertEqual(self.app_version(), "1.2.0")
+            self.assertEqual((updater.BRIDGE / "node_modules/plugin.js").read_text(), "new plugin")
+            self.assertTrue((snapshot / "app/release.json").is_file())
+            self.assertTrue(updater.JOURNAL.is_file())
+            updater.recover()
+        self.assert_previous()
+
+    def test_recovery_can_retry_a_failed_and_an_interrupted_swap(self):
+        self.interrupt_install()
+        modules = updater.BRIDGE / "node_modules"
+        rename = Path.rename
+
+        def interrupt(path, target):
+            if target == modules and path.name == "ready":
+                raise failure
+            return rename(path, target)
+
+        with patch.object(updater, "run", self.system):
+            for failure in (OSError("rename failed"), KeyboardInterrupt()):
+                with patch.object(Path, "rename", interrupt), self.assertRaises(type(failure)):
+                    updater.recover()
+                self.assertTrue(updater.JOURNAL.is_file())
+                if isinstance(failure, OSError):
+                    self.assertEqual((modules / "plugin.js").read_text(), "new plugin")
+                else:
+                    self.assertFalse(modules.exists())
             updater.recover()
         self.assert_previous()
 

@@ -32,6 +32,16 @@ const bufferBudget = 40 * MiB;
 const storageLimit = 'Storage limit reached. Recording is paused.';
 const awaitingRecovery = 'A recording is awaiting recovery. Check storage and restart the recorder.';
 const extras = ['.jpg', '.preview.mp4'];
+const registrationTimeout = 15000;
+
+function cameraStatus(camera) {
+  return camera && Date.now() - camera.lastSeen < registrationTimeout ? camera.status : 'waiting';
+}
+
+function eventCategories(settings, id) {
+  const row = settings.cameras.find(c => c.id === id);
+  return settings.recordingEnabled && row?.record && row.mode === 'events' ? row.categories : [];
+}
 
 function validClip(row, id = row?.id) {
   return (
@@ -200,6 +210,8 @@ export class MediaEngine {
     this.clips = new Map();
     this.jobs = new Map();
     this.admitting = new Set();
+    this.eventBatches = new Map();
+    this.eventEnabledAt = new Map();
     this.seen = new Map();
     this.demand = new Map();
     this.child = null;
@@ -328,8 +340,8 @@ export class MediaEngine {
       name: camera.name,
       model: camera.model,
       online: camera.online,
-      available: Date.now() - camera.lastSeen < 15000,
-      status: Date.now() - camera.lastSeen < 15000 ? camera.status : 'waiting',
+      available: Date.now() - camera.lastSeen < registrationTimeout,
+      status: cameraStatus(camera),
       categories: [...(camera.categories || [])],
     }));
   }
@@ -387,9 +399,28 @@ export class MediaEngine {
       if (next.recordingEnabled && !this.test && Number(fs.type) !== 0x01021994)
         throw Error('Memory-backed recording buffer is unavailable.');
       await atomicJSON(join(this.stateDir, 'settings.json'), next);
+      const cutoff = Date.now();
+      // A rejected IPC request can arrive again after recording is re-enabled.
+      // Remember when each current category became eligible for retries.
+      const enabled = new Map();
+      for (const row of next.cameras) {
+        if (!next.recordingEnabled || !row.record || row.mode !== 'events') continue;
+        const prior = eventCategories(this.settings, row.id);
+        for (const key of row.categories) {
+          const id = row.id + ':' + key;
+          enabled.set(id, prior.includes(key) ? this.eventEnabledAt.get(id) ?? 0 : cutoff);
+        }
+      }
+      this.eventEnabledAt = enabled;
       this.settings = next;
       this.problems.delete('vault');
-      const cutoff = Date.now();
+      // A delayed batch can only lose permissions. Turning recording back on
+      // must not turn a request queued before the opt-out into a new clip.
+      for (const [id, queue] of this.eventBatches) {
+        const allowed = eventCategories(next, id);
+        for (const pending of queue.pending)
+          for (const key of pending) if (!allowed.includes(key)) pending.delete(key);
+      }
       for (const job of [...this.jobs.values(), ...this.admitting]) {
         if (job.finalizing || job.retiredAt !== undefined) continue;
         const row = next.cameras.find(c => c.id === job.cameraId);
@@ -449,8 +480,28 @@ export class MediaEngine {
   }
 
   async events(id, events) {
+    if (!this.cameras.has(id) || !Array.isArray(events) || events.length > 100) throw Error('Invalid event data');
+    // An IPC timeout does not cancel disk I/O. A retry or reclassification must
+    // see the result of the previous admission, without blocking other cameras.
+    const queue = this.eventBatches.get(id) || {tail: Promise.resolve(), pending: new Set()};
+    // One active request and one retry. CameraMedia keeps later revisions
+    // for retry so blocked disk I/O cannot build an unbounded queue.
+    if (queue.pending.size >= 2) throw Object.assign(Error('Camera event processing is busy'), {status: 409});
+    const allowed = new Set(eventCategories(this.settings, id));
+    queue.pending.add(allowed);
+    const batch = queue.tail.then(() => this.recordEvents(id, events, allowed));
+    queue.tail = batch.catch(() => {});
+    this.eventBatches.set(id, queue);
+    try {
+      await batch;
+    } finally {
+      queue.pending.delete(allowed);
+      if (!queue.pending.size) this.eventBatches.delete(id);
+    }
+  }
+
+  async recordEvents(id, events, allowed) {
     const camera = this.cameras.get(id);
-    if (!camera || !Array.isArray(events) || events.length > 100) throw Error('Invalid event data');
     const now = Date.now();
     // Upstream history is newest first. Start with the oldest press so a
     // later detection can extend the job without losing its pre-roll.
@@ -474,9 +525,11 @@ export class MediaEngine {
         now < this.pauseUntil
       )
         continue;
-      const selected = selectedCategories(chosen.categories, observed);
+      const selected = selectedCategories(chosen.categories, observed).filter(key =>
+        allowed.has(key) && (event.firstAttempt === undefined ||
+          event.firstAttempt > (this.eventEnabledAt.get(id + ':' + key) ?? 0)));
       if (!selected.length || event.end < now - 30000 || event.start > now + 5000) continue;
-      const key = id + ':' + event.id + ':' + event.start + ':' + selected.join(',');
+      const key = id + ':' + event.id + ':' + event.start + ':' + [...selected].sort().join(',');
       const previous = this.seen.get(key);
       if (previous && previous.end >= event.end) continue;
       const job = [...this.jobs.values()].find(
@@ -576,7 +629,7 @@ export class MediaEngine {
     return rows.map((r, i) => ({
       ...r,
       end: rows[i + 1]?.at || r.at + 4000,
-      closed: i < rows.length - 1 || (this.cameras.get(id)?.status !== 'streaming' && Date.now() - r.modified > 3000),
+      closed: i < rows.length - 1 || (cameraStatus(this.cameras.get(id)) !== 'streaming' && Date.now() - r.modified > 3000),
     }));
   }
 
@@ -775,27 +828,37 @@ export class MediaEngine {
     });
   }
 
+  #ownerDeletes = 0;
+
   async prune() {
     await this.ensureVault();
     if (this.pruning) return;
     this.pruning = true;
     try {
-      if (!this.settings.autoOverwrite || !this.clips.size) return;
+      // A manual deletion can free enough space by itself. Its revision is
+      // committed only after all files are removed, so track work in flight too.
+      const settings = this.settings;
+      let revision = this.clipsRevision;
+      const current = () => !this.closed && this.#ownerDeletes === 0 && this.clipsRevision === revision &&
+        this.settings === settings && settings.autoOverwrite;
+      if (!current() || !this.clips.size) return;
       const fs = await statfs(this.recordingsDir);
+      if (!current()) return;
       let free = fs.bavail * fs.bsize;
       const rows = [...this.clips.values()].sort((a, b) => a.startedAt - b.startedAt);
       let total = rows.reduce((n, c) => n + (c.storageBytes || c.bytes), 0) + this.jobBytes();
       if (!Number.isSafeInteger(total) || total < 0 || !Number.isFinite(free) || free < 0)
         throw Error('Invalid storage accounting');
       for (const row of rows) {
-        if (!this.settings.autoOverwrite || this.closed) break;
         const expired =
-          this.settings.retentionDays > 0 && row.endedAt <= Date.now() - this.settings.retentionDays * 86400000;
-        if (!expired && total < this.settings.maxStorageGB * GB - 256 * MiB && free > 5 * GB + 256 * MiB) break;
-        const revision = this.clipsRevision;
-        await this.removeClip(row.id);
+          settings.retentionDays > 0 && row.endedAt <= Date.now() - settings.retentionDays * 86400000;
+        if (!expired && total < settings.maxStorageGB * GB - 256 * MiB && free > 5 * GB + 256 * MiB) break;
+        await this.ensureVault();
+        if (!current()) break;
+        await this.#eraseClip(row.id);
         // A concurrent owner deletion or publication invalidates this snapshot.
-        if (this.clipsRevision !== revision + 1) break;
+        revision++;
+        if (!current()) break;
         total -= row.storageBytes || row.bytes;
         free += row.storageBytes || row.bytes;
       }
@@ -811,7 +874,16 @@ export class MediaEngine {
   }
 
   async removeClip(id) {
-    await this.ensureVault();
+    this.#ownerDeletes++;
+    try {
+      await this.ensureVault();
+      return await this.#eraseClip(id);
+    } finally {
+      this.#ownerDeletes--;
+    }
+  }
+
+  async #eraseClip(id) {
     if (!clipId(id) || !this.clips.has(id)) throw Object.assign(Error('Clip not found'), {status: 404});
     const row = this.clips.get(id);
     await this.deleteFiles(id);
@@ -936,14 +1008,22 @@ export class MediaEngine {
   async tick() {
     if (this.closed || this.ticking) return;
     this.ticking = true;
+    let drain;
     try {
       await this.ensureVault();
       if (this.catalogDirty) {
-        await atomicJSON(
-          join(this.stateDir, 'cameras.json'),
-          this.cameraRows().map(({id, name, model, categories}) => ({id, name, model, categories})),
-        );
+        // Registrations and new event categories can arrive while the
+        // snapshot is being written. Leave their dirty flag set for next tick.
         this.catalogDirty = false;
+        try {
+          await atomicJSON(
+            join(this.stateDir, 'cameras.json'),
+            this.cameraRows().map(({id, name, model, categories}) => ({id, name, model, categories})),
+          );
+        } catch (error) {
+          this.catalogDirty = true;
+          throw error;
+        }
       }
       for (const [key, event] of this.seen) if (Date.now() - event.at > 300000) this.seen.delete(key);
       if (this.seen.size > 5000) this.seen.clear();
@@ -964,7 +1044,9 @@ export class MediaEngine {
         this.problems.set('memory', 'Recording paused to protect HomeKit: memory buffer limit reached.');
         this.pauseUntil = Date.now() + 15000;
         await this.restartMTX();
-        for (const rows of all.values()) for (const row of rows) if (row.closed) await unlink(row.path).catch(() => {});
+        // First stop the producer. Retain completed parts until already
+        // authorized jobs have copied them, then free the memory even on error.
+        drain = all;
       }
       if (Date.now() >= this.pauseUntil) {
         this.problems.delete('memory');
@@ -985,7 +1067,7 @@ export class MediaEngine {
           row.mode === 'continuous' &&
           !this.storageFull &&
           Date.now() >= this.pauseUntil &&
-          this.cameras.get(row.id)?.status === 'streaming' &&
+          cameraStatus(this.cameras.get(row.id)) === 'streaming' &&
           ![...this.jobs.values()].some(j => j.cameraId === row.id && j.retiredAt === undefined && j.endAt > Date.now())
         ) {
           const startAt = Math.max(
@@ -995,21 +1077,43 @@ export class MediaEngine {
           await this.createJob(row.id, {mode: 'continuous', startAt, endAt: startAt + 60000, categories: []});
         }
       }
+      let collectionError;
       for (const job of this.jobs.values()) {
-        await this.collect(job, all.get(job.cameraId) || []);
-        if (job.retiredAt !== undefined && !job.parts.length && Date.now() > job.endAt + 6000) {
+        const segments = all.get(job.cameraId) || [];
+        try {
+          await this.collect(job, segments);
+        } catch (error) {
+          // Draining frees every camera's buffer. Give the other jobs a
+          // chance to copy their parts even when one camera's copy fails.
+          collectionError = error;
+          continue;
+        }
+        const overdue = Date.now() - job.endAt;
+        if (overdue <= 6000) continue;
+        // The last segment can still look open when the six-second grace
+        // expires. Allow one registration timeout for a lost publisher.
+        const tail = segments.at(-1);
+        if (tail && !tail.closed && tail.at < job.endAt && tail.end > job.startAt &&
+            overdue < registrationTimeout && (job.retiredAt === undefined || tail.end <= job.retiredAt)) continue;
+        if (job.retiredAt !== undefined && !job.parts.length) {
           await this.discard(job);
           continue;
         }
-        if (Date.now() > job.endAt + 6000 && !this.remuxing)
+        if (!this.remuxing)
           void this.finalize(job).catch(() =>
             this.problems.set('clip', 'A clip could not be finalized. Check storage.'),
           );
       }
+      if (collectionError) throw collectionError;
       this.problems.delete('tick');
     } catch {
       this.problems.set('tick', 'Recording engine encountered an error; it will retry.');
     } finally {
+      if (drain) {
+        for (const rows of drain.values()) {
+          for (const row of rows) if (row.closed) await unlink(row.path).catch(() => {});
+        }
+      }
       this.ticking = false;
     }
   }

@@ -12,6 +12,7 @@ const bridgeItems = ['config.json', 'auth.json', 'persist', 'accessories'];
 const defaults = {
   bridge:'/var/lib/homebridge', portal:'/var/lib/starnest-portal', tls:'/etc/starnest/tls',
   publicCertificate:'/usr/local/share/starnest/portal.crt', maintenance:'/var/lib/starnest-maintenance',
+  lock:'/run/lock/starnest-install.lock',
 };
 
 async function regular(path) {
@@ -157,8 +158,10 @@ export async function restore(backup, paths = defaults, now = Date.now()) {
       if (mode) await chmod(item.staged, mode);
     };
     const bridgeOwner = await lstat(paths.bridge), portalOwner = await lstat(paths.portal), tlsOwner = await lstat(paths.tls);
+    // Only the optional accessories cache can be absent after validation.
+    // An unrelated destination cache must not be paired with the new identity.
     for (const name of bridgeItems)
-      if (entries.has(name)) await stage(join(storage, name), join(paths.bridge, name), bridgeOwner);
+      await stage(entries.has(name) ? join(storage, name) : null, join(paths.bridge, name), bridgeOwner);
     const place = async (name, value, target, owner, mode) => {
       const source = join(work, name);
       await writeFile(source, Buffer.from(value, 'base64'), {mode:0o600});
@@ -200,22 +203,46 @@ function askPassphrase() {
 }
 
 export async function restoreWithServices(backup, paths, service) {
+  // Share the Linux installation lock with install.py and update.py. The
+  // inherited descriptor refers to the same open file description, so Node
+  // keeps the lock through the final restart even after flock exits.
+  const lock = await open(paths.lock, 'a', 0o600);
+  try {
+    try {
+      execFileSync('flock', ['-n', '-E', '75', '3'], {stdio:['ignore', 'ignore', 'pipe', lock.fd]});
+    } catch (error) {
+      if (error.status === 75) throw Error('An installation, update or restore is already in progress.');
+      throw error;
+    }
+    return await replaceWhileStopped(backup, paths, service);
+  } finally {
+    await lock.close();
+  }
+}
+
+async function replaceWhileStopped(backup, paths, service) {
   // Homebridge rewrites files on exit. Stop timers and in-flight checks that
   // could bring it back while the identity is being replaced.
-  service('stop', 'starnest-connectivity.timer', 'starnest-bridge-auth.timer',
-    'starnest-connectivity.service', 'starnest-bridge-auth.service', 'starnest-portal.service', 'homebridge.service');
-  let restart = true;
+  let previous, failure;
   try {
-    return await restore(backup, paths);
+    // A failed stop can leave some units down. Restart the existing household
+    // without attempting any file replacements in that case.
+    service('stop', 'starnest-connectivity.timer', 'starnest-bridge-auth.timer',
+      'starnest-connectivity.service', 'starnest-bridge-auth.service', 'starnest-portal.service', 'homebridge.service');
+    previous = await restore(backup, paths);
   } catch (error) {
-    restart = !(error instanceof RecoveryRequired);
-    throw error;
-  } finally {
-    if (restart) {
-      service('start', 'homebridge.service', 'starnest-bridge-auth.service', 'starnest-portal.service',
-        'starnest-bridge-auth.timer', 'starnest-connectivity.timer');
-    }
+    if (error instanceof RecoveryRequired) throw error;
+    failure = error;
   }
+  try {
+    service('start', 'homebridge.service', 'starnest-bridge-auth.service', 'starnest-portal.service',
+      'starnest-bridge-auth.timer', 'starnest-connectivity.timer');
+  } catch (error) {
+    if (failure) throw new AggregateError([failure, error], failure.message + ' Services could not restart.');
+    throw Error('Files restored, but services could not restart. Previous files kept in ' + previous, {cause:error});
+  }
+  if (failure) throw failure;
+  return previous;
 }
 
 async function main() {

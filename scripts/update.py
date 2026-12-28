@@ -154,9 +154,49 @@ def finish():
 def copy_tree(source, target):
     # Every tool that changes these files replaces them, so links keep the old
     # contents without copying hundreds of megabytes on a memory card.
-    if subprocess.run(["cp", "-al", str(source), str(target)], capture_output=True).returncode:
+    if source.stat().st_dev != target.parent.stat().st_dev or \
+            subprocess.run(["cp", "-al", str(source), str(target)], capture_output=True).returncode:
         shutil.rmtree(target, ignore_errors=True)
         run("cp", "-a", source, target)
+
+
+def restore_trees(*trees):
+    # /opt, /var/lib/homebridge and the maintenance snapshot can be on
+    # different filesystems. Stage both trees before switching either one.
+    staged = []
+    try:
+        for saved, target in trees:
+            if not saved.is_dir():
+                continue  # An interrupted update may not have moved the app yet.
+            work = target.with_name(".starnest-rollback-" + target.name)
+            current, ready = work / "current", work / "ready"
+            if work.exists():
+                if work.is_symlink() or work.stat().st_uid != os.geteuid() or \
+                        any(path not in (current, ready) for path in work.iterdir()):
+                    raise Stopped(f"Cannot use the rollback directory {work}.")
+                # A previous recovery may have stopped between the two renames.
+                if not target.exists() and current.is_dir():
+                    current.rename(target)
+                shutil.rmtree(work)
+            work.mkdir(mode=0o700)
+            staged.append((target, current, ready))
+            copy_tree(saved, ready)
+
+        for target, current, ready in staged:
+            if target.exists():
+                target.rename(current)
+            try:
+                ready.rename(target)
+            except OSError:
+                if current.is_dir():
+                    current.rename(target)
+                raise
+    finally:
+        # Keep a displaced tree if even its rollback failed. The snapshot
+        # and recovery journal remain available for another attempt.
+        for target, current, ready in staged:
+            if target.exists() or not current.exists():
+                shutil.rmtree(ready.parent, ignore_errors=True)
 
 
 def snapshot(folder):
@@ -177,22 +217,15 @@ def snapshot(folder):
 def restore(entry):
     """Put the previous application, plugins and units back without the network."""
     folder = Path(entry["snapshot"])
-    previous = folder / "app"
-    if previous.is_dir():
-        if APP.exists():
-            shutil.rmtree(APP)
-        previous.rename(APP)
     units = folder / "units"
     if units.is_dir():
         run("systemctl", "stop", "homebridge")
+    restore_trees((folder / "app", APP), (folder / "bridge/node_modules", BRIDGE / "node_modules"))
+    if units.is_dir():
         # Pairing and account files are not touched: installers only add to them.
         for name in ("package.json", "package-lock.json"):
             if (folder / "bridge" / name).exists():
                 run("cp", "-a", folder / "bridge" / name, BRIDGE / name)
-        saved = folder / "bridge/node_modules"
-        if saved.is_dir():
-            shutil.rmtree(BRIDGE / "node_modules", ignore_errors=True)
-            saved.rename(BRIDGE / "node_modules")
         for unit in UNITS.glob("starnest-*"):
             if unit != RECOVERY and unit.is_file() and not (units / unit.name).exists():
                 run("systemctl", "disable", "--now", unit.name)

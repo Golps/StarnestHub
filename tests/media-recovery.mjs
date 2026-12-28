@@ -243,6 +243,61 @@ test('an owner deletion during automatic cleanup frees space without sacrificing
   assert.deepEqual([...engine.clips.keys()],['3'.repeat(32),'4'.repeat(32)]);
 });
 
+for(const stage of ['disk measurement','vault check','owner unlink']){
+  test('cleanup gives priority to an owner deletion during '+stage,async t=>{
+    const start=await fixture(t), engine=await start();
+    const first=await clip(engine,'1'), second=await clip(engine,'2',1000);
+    const reserve=5_000_000_000+256*1024**2;
+    const inside=Promise.withResolvers(), resume=Promise.withResolvers();
+    const pause=async()=>{inside.resolve();await resume.promise;};
+    const free=()=>reserve-5+(2-engine.clips.size)*9; // Removing either clip is sufficient.
+    const disk=mock.method(fs,'statfs',async()=>{
+      const bavail=free();
+      if(stage==='disk measurement')await pause();
+      return {bsize:1,bavail};
+    });
+    syncBuiltinESMExports();
+    t.after(()=>{disk.mock.restore();syncBuiltinESMExports();});
+    if(stage==='vault check'){
+      let checks=0;
+      engine.ensureVault=async()=>{if(++checks===2)await pause();};
+    }
+    const remove=engine.deleteFiles.bind(engine);
+    if(stage==='owner unlink')engine.deleteFiles=async id=>{
+      if(id===second.id)await pause();
+      await remove(id);
+    };
+    const ownerFirst=stage==='owner unlink';
+    const pending=ownerFirst?engine.removeClip(second.id):engine.prune();
+    try{
+      await inside.promise;
+      if(ownerFirst)await engine.prune();
+      else await engine.removeClip(second.id);
+    }finally{resume.resolve();await pending;}
+    await engine.prune();
+    assert.deepEqual([...engine.clips.keys()],[first.id]);
+    assert.equal(await readFile(join(engine.recordingsDir,first.id+'.mp4'),'utf8'),'synthetic');
+  });
+}
+
+test('saving overwrite off during the final vault check cancels pending eviction',async t=>{
+  const start=await fixture(t), engine=await start();
+  const first=await clip(engine,'1'), second=await clip(engine,'2',1000);
+  diskSpace(t,()=>5_000_000_000+256*1024**2-5+(2-engine.clips.size)*9);
+  const inside=Promise.withResolvers(), resume=Promise.withResolvers();
+  let checks=0;
+  engine.ensureVault=async()=>{if(++checks===2){inside.resolve();await resume.promise;}};
+  const pending=engine.prune();
+  try{
+    await inside.promise;
+    await engine.configure({...defaults,autoOverwrite:false});
+  }finally{resume.resolve();await pending;}
+  assert.deepEqual([...engine.clips.keys()],[first.id,second.id]);
+  assert.equal(await readFile(join(engine.recordingsDir,first.id+'.mp4'),'utf8'),'synthetic');
+  await engine.configure(defaults);
+  assert.deepEqual([...engine.clips.keys()],[second.id]);
+});
+
 test('removing a camera during admission cancels the rest of the event batch',async t=>{
   diskSpace(t);
   const start=await fixture(t), engine=await start();

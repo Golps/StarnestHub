@@ -33,6 +33,7 @@ async function hub(root, label, username = label === 'fresh' ? freshUsername : o
   const paths = Object.fromEntries(['bridge', 'portal', 'tls', 'maintenance'].map(name => [name, join(root, label, name)]));
   for (const path of Object.values(paths)) await mkdir(path, {recursive:true});
   paths.publicCertificate = join(root, label, 'share/portal.crt');
+  paths.lock = join(root, label, 'starnest-install.lock');
   await mkdir(join(paths.bridge, 'persist'));
   await writeFile(join(paths.bridge, 'config.json'), JSON.stringify({bridge:{username, pin:'123-45-678'}, platforms:[{platform:'config', host:'0.0.0.0'}]}));
   if (label !== 'fresh') await writeFile(join(paths.bridge, 'auth.json'),
@@ -107,6 +108,9 @@ test('an older backup without portal files retires stale destination state and p
   const root = await mkdtemp(join(tmpdir(), 'starnest-backup-'));
   t.after(() => rm(root, {recursive:true, force:true}));
   const old = await hub(root, 'old'), fresh = await hub(root, 'fresh');
+  await mkdir(join(fresh.bridge, 'accessories'));
+  const cache = 'accessories/cachedAccessories';
+  await writeFile(join(fresh.bridge, cache), 'prior accessories');
   await rm(join(old.portal, 'video-security.json'));
   await writeFile(join(fresh.portal, 'devices.json'), '[{"serial":"prior"}]');
   await writeFile(join(fresh.portal, 'photo-selection.json'), '{"prior":"fixture"}');
@@ -116,6 +120,8 @@ test('an older backup without portal files retires stale destination state and p
   const backup = await openBackup(await pack(root, old), passphrase);
   assert.deepEqual(backup.portal, {});
   const previous = await restore(backup, fresh);
+  await assert.rejects(stat(join(fresh.bridge, 'accessories')), {code:'ENOENT'});
+  assert.equal(await readFile(join(previous, 'bridge', cache), 'utf8'), 'prior accessories');
   assert.deepEqual(await readdir(fresh.portal), ['unrelated']);
   for (const [name, data] of originals)
     assert(data.equals(await readFile(join(previous, 'portal', name))));
@@ -124,6 +130,47 @@ test('an older backup without portal files retires stale destination state and p
   assert.equal(status.passwordFallback, true);
   assert.equal(status.providers.icloud, false);
   assert((await readFile(join(old.bridge, 'auth.json'))).equals(await readFile(join(fresh.bridge, 'auth.json'))));
+});
+
+test('an install or second restore cannot interrupt a pairing swap, even during restart', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'starnest-backup-'));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  const old = await hub(root, 'old'), fresh = await hub(root, 'fresh');
+  const backup = await openBackup(await pack(root, old), passphrase);
+  const lock = await fs.open(fresh.lock, 'a', 0o600);
+  const actions = [];
+  try {
+    execFileSync('flock', ['-n', '3'], {stdio:['ignore', 'ignore', 'pipe', lock.fd]});
+    await assert.rejects(restoreWithServices(backup, fresh, (...args) => actions.push(args)), /already in progress/);
+    assert.deepEqual(actions, []);
+    assert.equal(await readFile(join(fresh.bridge, 'persist/pairing.json'), 'utf8'), 'fresh');
+  } finally { await lock.close(); }
+  const checkLock = () => assert.throws(() => execFileSync('flock', ['-n', fresh.lock, 'true']), {status:1});
+  beforeRename(t, checkLock);
+  await restoreWithServices(backup, fresh, (...args) => { checkLock(); actions.push(args); });
+  assert.deepEqual(actions, [stop, start]);
+  execFileSync('flock', ['-n', fresh.lock, 'true']);
+  assert.equal(await readFile(join(fresh.bridge, 'persist/pairing.json'), 'utf8'), 'old');
+});
+
+test('a restart failure reports the committed restore and releases the installation lock', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'starnest-backup-'));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  const old = await hub(root, 'old'), fresh = await hub(root, 'fresh');
+  const backup = await openBackup(await pack(root, old), passphrase);
+  const actions = [];
+  await assert.rejects(restoreWithServices(backup, fresh, (...args) => {
+    actions.push(args);
+    if (args[0] === 'stop') throw Error('synthetic partial stop');
+  }), /synthetic partial stop/);
+  assert.deepEqual(actions, [stop, start]);
+  assert.equal(await readFile(join(fresh.bridge, 'persist/pairing.json'), 'utf8'), 'fresh');
+  assert.deepEqual(await readdir(fresh.maintenance), []);
+  await assert.rejects(restoreWithServices(backup, fresh, action => {
+    if (action === 'start') throw Error('synthetic start failure');
+  }), /restored.*restart.*before-restore-/i);
+  assert.equal(await readFile(join(fresh.bridge, 'persist/pairing.json'), 'utf8'), 'old');
+  execFileSync('flock', ['-n', fresh.lock, 'true']);
 });
 
 test('a missing or invalid administrator cannot replace the destination owner', async t => {
