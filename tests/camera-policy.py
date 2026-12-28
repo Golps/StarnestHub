@@ -77,6 +77,10 @@ class CameraPatches(unittest.TestCase):
         self.assertIn("this.removeService(this.lightService)", floodlight)
         self.assertIn("starnestSnapshots.get(", system)
         self.assertNotIn("CameraMedia", camera)
+        # Sound stays encoded until an output uses it.
+        self.assertNotIn("Decoder", self.path("webrtc").read_text())
+        self.assertIn("outputAudio.write(pcmFor(output, audio))", self.path("streamer").read_text())
+        self.assertTrue((self.root / "dist/starnest-camera-audio.mjs").exists())
         for name, source in self.originals.items():
             self.assertEqual((self.backup / f"{name}.js").read_text(), source)
 

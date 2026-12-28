@@ -337,7 +337,7 @@ The files replaced by the restore stay in `/var/lib/starnest-maintenance/before-
 
 You never need to renew the certificate. The hub checks it every day and replaces it two months before it expires. Devices trust the hub’s authority, which lasts ten years, so they accept each new certificate.
 
-- **Hubs installed with 1.0.0 or earlier** switch to this when they update to 1.2.5. Their first certificate didn’t meet Apple’s requirements for iPhone and iPad. Devices that already trust the hub stay connected until the old certificate would have expired. The overview reminds you a month before that to set them up once more.
+- **Hubs installed with 1.0.0 or earlier** switch to this when they update to 1.2.5 or later. Their first certificate didn’t meet Apple’s requirements for iPhone and iPad. Devices that already trust the hub stay connected until the old certificate would have expired. The overview reminds you a month before that to set them up once more.
 - **Hubs installed with 1.1.0 to 1.2.4** keep their certificate, which every device accepts, for its 820 days. The hub then replaces it, and each device needs to trust the hub once more.
 
 If someone may have copied the hub’s private key, or the hub has a new IP address that you open directly, give it a new identity. Every device then has to trust it again. Passkeys keep working after that.

@@ -20,6 +20,12 @@ The reviewed camera policy adds `-probesize 131072 -analyzeduration 1000000` to 
 
 A synthetic 320x180 15 fps H.264 test on the target board measured first output at 3264 ms with previous defaults and 1206 ms with bounded probing. Both produced valid MPEG-TS packets. This isolates video input startup; it does not measure Google connection setup, encrypted HomeKit transport, audio startup, battery-camera wake-up or the Apple Home UI.
 
+## Camera sound
+
+Accfactory 0.4.4 decodes the sound of every WebRTC camera on arrival. A camera with Apple Home recording switched on streams all day, so this work never stops, even when nothing plays or records the sound. `runtime/camera-audio.mjs` keeps the Opus packets instead and decodes them for each live view or recording that uses sound. The format, timing and quality those outputs get are unchanged.
+
+On an Orange Pi Zero, decoding one 20 ms packet of synthetic speech took about 2 ms, or up to 40% of a processor core for four cameras. This saves the idle work only. Apple Home recordings are still encoded in software, so a small board can fall behind when several cameras record at once.
+
 ## Verification
 
 `npm test` exercises snapshot coalescing, freshness expiry, failure recovery, timeout cancellation, capacity/byte limits and late results. `npm run test:policy` checks the pinned public source, every state an earlier release can have left behind, a reinstalled plugin, syntax, source drift refusal and byte-for-byte unchanged recording code.
