@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {randomUUID} from 'node:crypto';
 import {chmod, unlink, readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pipeline} from 'node:stream/promises';
@@ -17,6 +18,14 @@ const engine = await new MediaEngine({
   bufferRoot: process.env.STARNEST_MEDIA_BUFFER,
 }).init();
 const body = req => readJson(req, 131072);
+const libraryInstance = randomUUID();
+const librarySummary = () => ({
+  instance: libraryInstance,
+  revision: engine.clipsRevision,
+  clips: engine.clips.size,
+  usedBytes: engine.clipBytes(),
+  error: engine.error,
+});
 const server = http.createServer(async (req, res) => {
   const reply = (data, status = 200) => {
     res.writeHead(status, {'Content-Type': 'application/json', 'Cache-Control': 'no-store'});
@@ -30,8 +39,8 @@ const server = http.createServer(async (req, res) => {
     if (path === '/rtsp-certificate' && req.method === 'GET') return reply(await engine.certificate());
     if (path === '/rtsp-credentials' && req.method === 'GET') return reply(engine.credentials);
     if (path === '/clips' && req.method === 'GET')
-      return reply(
-        engine.list({
+      return reply({
+        ...engine.list({
           camera: url.searchParams.get('camera') || undefined,
           category: url.searchParams.getAll('category'),
           cursor: url.searchParams.get('cursor') || undefined,
@@ -41,7 +50,8 @@ const server = http.createServer(async (req, res) => {
               .map(key => [key, Number(url.searchParams.get(key))]),
           ),
         }),
-      );
+        summary: librarySummary(),
+      });
     let match = /^\/internal\/cameras\/([a-f0-9]{64})$/.exec(path);
     if (match && req.method === 'POST') return reply(engine.register(match[1], await body(req)));
     match = /^\/internal\/events\/([a-f0-9]{64})$/.exec(path);
@@ -99,7 +109,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (match && !match[2] && req.method === 'DELETE') {
       await engine.removeClip(match[1]);
-      return reply({ok: true});
+      return reply({ok: true, summary: librarySummary()});
     }
     reply({error: 'Not found'}, 404);
   } catch (error) {
