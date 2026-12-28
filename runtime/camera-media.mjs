@@ -87,15 +87,17 @@ export class CameraMedia {
     if (input?.type !== 'rtp' || !/^rtsp:\/\/127\.0\.0\.1:\d{1,5}\/[a-f0-9]{24}$/.test(url))
       throw Error('Invalid local camera input');
     const codecs = this.camera.streamer.codecs;
-    const args = ['-hide_banner', '-loglevel', 'error'];
-    if (codecs.audio !== 'aac') args.push('-probesize', '32');
-    args.push(
-      '-analyzeduration', '200000', '-fflags', '+discardcorrupt+genpts',
-      '-rtsp_transport', 'tcp', '-i', url, '-map', '0:v:0',
-    );
+    // The input's SDP omits the picture size, and copied video cannot be published
+    // without it. Audio can arrive first, so allow time for the first keyframe.
+    const args = [
+      '-hide_banner', '-loglevel', 'error', '-probesize', '1000000', '-analyzeduration', '3000000',
+      '-fflags', '+discardcorrupt+genpts', '-rtsp_transport', 'tcp', '-i', url, '-map', '0:v:0',
+    ];
     // In modern mode WebRTC can still be negotiating HEVC when the handle arrives.
     if (codecs.video === 'h265' || this.camera.video?.videoCodec === 'hevc')
-      args.push('-c:v', 'libx264', '-preset', 'veryfast', '-bf', '0');
+      // Keep the camera's frame rate, and a keyframe for each two-second recording segment.
+      args.push('-c:v', 'libx264', '-preset', 'veryfast', '-bf', '0',
+        '-fps_mode', 'passthrough', '-force_key_frames', 'expr:gte(t,n_forced*2)');
     else args.push('-c:v', 'copy');
     if (this.includeAudio && codecs.audio)
       args.push('-map', '0:a:0?', '-c:a', 'libfdk_aac', '-ar', '16000', '-ac', '1', '-b:a', '32k');
