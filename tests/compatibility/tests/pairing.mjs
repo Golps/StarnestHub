@@ -51,7 +51,7 @@ async function household(tmp, plugin, sealBackup, incomplete) {
     pairedClients: {testController: dummy()},
   });
   const bridgeData = {
-    'auth.json': [{username: 'testOwner', hash: dummy()}],
+    'auth.json': [{id: 1, username: 'testOwner', admin: true, hash: dummy()}],
     [pairingFile]: paired(),
     'persist/AccessoryInfo.020000000022.json': paired(),
     'persist/IdentifierCache.020000000011.json': {cache: {[cameraID]: 3, [cameraID + '|motion']: 7}},
@@ -67,8 +67,13 @@ async function household(tmp, plugin, sealBackup, incomplete) {
   await put(paths.bridge, pairingFile, {prior: true});
   await put(state, 'devices.json', [{id: cameraID, serial: 'CAM-TEST'}]);
   await put(state, 'photo-selection.json', {[cameraID]: 'fixture'});
-  await put(state, 'video-security.json', {passkeys: [{id: dummy()}]});
-  for (const name of ['sessions.json', 'recovery.json', 'rtsp-auth.json']) await put(state, name, {test: dummy()});
+  await put(state, 'video-security.json', {
+    version: 1, userId: dummy(), passwordFallback: false,
+    providers: {icloud: true, google: false, 'security-key': false},
+    credentials: [{key: dummy(), id: dummy(), provider: 'icloud', publicKey: dummy(), counter: 1, label: 'Fixture'}],
+  });
+  for (const name of ['sessions.json', 'recovery.json', 'recovery-code.json', 'rtsp-auth.json'])
+    await put(state, name, {test: dummy()});
   const tlsKey = await put(source, 'key.pem', dummy());
   const tlsCert = await put(source, 'cert.pem', dummy());
 
@@ -119,8 +124,15 @@ export async function run({root, starnest, plugin, check}) {
       const files = ['devices.json', 'photo-selection.json', 'video-security.json'];
       assert.deepEqual(Object.keys(backup.portal).sort(), files);
       assert.deepEqual(Object.keys(backup).sort(), ['archive', 'created', 'portal', 'tls', 'version']);
-      await restore(backup, paths);
+      const prior = {};
+      for (const name of ['sessions.json', 'recovery-code.json']) {
+        prior[name] = dummy();
+        await put(paths.portal, name, prior[name]);
+      }
+      const before = await restore(backup, paths);
       assert.deepEqual((await readdir(paths.portal)).sort(), files);
+      for (const [name, old] of Object.entries(prior))
+        assert.ok((await readFile(join(before, 'starnest-portal', name), 'utf8')) === old, 'Prior portal state missing');
       for (const file of files) {
         await same(join(state, file), join(paths.portal, file), file);
         assert.equal((await stat(join(paths.portal, file))).mode & 0o777, 0o600);

@@ -1,6 +1,6 @@
 # Starnest 1.2.1 camera compatibility lab
 
-Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.4 and 1.0.0-beta.27. It compares **frozen sources**, including [the Starnest camera and restore code](https://github.com/Golps/StarnestHub/tree/72812e6aa8a767d68e85a9ba73eb6dacfa0831e3) based on 1.2.1. Released 1.2.1 predates these changes. The installer still selects 0.4.4. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
+Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.4 and 1.0.0-beta.27. It compares **frozen sources**, including [the Starnest camera and restore code](https://github.com/Golps/StarnestHub/tree/d089b19f6456576af2126f4b522b4d0bbbdc060c) based on 1.2.1. Released 1.2.1 predates these changes. The installer still selects 0.4.4. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
 
 ## Run
 
@@ -15,23 +15,27 @@ python3 -I run.py --json > results.json
 
 Use Linux with Python 3.10+, libseccomp.so.2, Node 24 (tested), GNU tar, gzip, OpenSSL 3, FFmpeg and ffprobe. The runner also accepts Node 22.20+ on 22.x or 26.x. It finds Node on PATH and resolves child tools from /usr/bin and /bin. Media fixtures require lavfi, libx264, AAC and MP4 support. No pip or npm installation is needed. Host FFmpeg is a fixture generator and decoder. A passing lab does not certify a production FFmpeg build, Homebridge 2.6.0 or its HAP version.
 
-Both lanes must pass all 45 checks. Use `--only baseline` or `--only beta` to diagnose one lane. The default and `--strict` gates both reject failures, skipped cases, blockers, unexpected passes, duplicate or missing checks and source drift. JSON includes commit IDs, runtime versions, full patch hashes and matching edit counts. A green matrix does not qualify a beta for deployment.
+Both lanes must pass all 49 checks. Use `--only baseline` or `--only beta` to diagnose one lane. The default and `--strict` gates both reject failures, skipped cases, blockers, unexpected passes, duplicate or missing checks and source drift. JSON includes commit IDs, runtime versions, full patch hashes and matching edit counts. A green matrix does not qualify a beta for deployment.
 
 ## Regression coverage
 
 | Former beta blocker | Required behavior |
 |---|---|
-| `patch.install` | Verify exact package identity and three SHA-256 digests. Match all 20 baseline or 10 beta sites. The lab still checks that only 8 of 20 legacy sites match the beta. Replay previously patched states in both lanes. |
+| `patch.install` | Verify exact package identity and every SHA-256 digest. Match 22 sites in four baseline modules or 10 sites in three beta modules. Only 8 of the original 20 sites match the beta. Replay previously patched states in both lanes. |
 | `camera.motion` | Hide the extra motion tile by default while preserving the controller's motion service and HKSV triggers. |
 | `camera.light-opt-in` | Remove a cached light service when disabled while retaining the camera. Check both controls against saved per-device settings. |
 | `camera.events` | Forward camera events to the media helper and stop it during teardown. |
 | `stream.publisher` | Publish video and optional audio to the same local MediaMTX path using 0.4.4 pipes or beta.27's session-owned loopback RTSP input. |
 
-`stream.replacement` exercises publisher-only demand across a protocol change. `stream.recovery` checks retry after a failed publisher, independent HKSV buffering, mute and privacy changes. A retired beta callback must not close its replacement. `stream.events` holds a recorder request open during reclassification and checks retries, duplicate suppression, the 100-row limit and teardown. `recording.mp4` reopens the generated clip a second time after corrupting its reported storage total and checks that automatic cleanup preserves it.
+- `stream.replacement` exercises publisher demand across a protocol change. `stream.dispatch` uses the actual HomeKitDevice dispatcher, camera and Streamer with synthetic transports. It checks live view, recording, buffering and local publishing after migration, including a start queued behind a protocol switch.
+- `stream.recovery` checks failed publishers, late starts and mute or privacy changes during a delayed recorder response. Independent HKSV buffering must continue. A retired callback must leave the new publisher alone.
+- `stream.events` checks reclassification during delivery, retries, duplicate suppression, the 100-row limit and teardown. `stream.episodes` follows distinct doorbell presses with the same track ID through the recorder.
+- `recording.revocation` checks that changes to recording permissions retire incompatible jobs while preserving completed parts. `recording.mp4` checks that corrupt storage totals do not cause automatic cleanup to remove a valid clip.
+- `rtsps.reconfigure` checks that a settings save revokes reader access even when maintenance stalls or fails. `pairing.scope` checks that a restore clears stale destination sessions and recovery codes.
 
 From the repository root, run `node --test tests/media-recovery.mjs tests/backup.mjs` for additional fault injection against the checkout. These tests interrupt publication, deletion and restore operations using disposable files and mock the service manager. They do not simulate abrupt loss of power.
 
-The separate `npm run test:policy` suite downloads both published packages and checks a round trip through the same backup root.
+The separate `npm run test:policy` suite downloads both published packages and checks a round trip through the same backup root. The 0.4.4 camera now forwards commands to its current Streamer, as beta.27 already does. The matching 0.4.4 Streamer patch removes per-instance registrations that outlive a protocol change. For rollback, restore the application and its matching plugin tree together before restarting Homebridge. Replacing only one module can leave duplicate or missing handlers.
 
 ## Test boundaries
 

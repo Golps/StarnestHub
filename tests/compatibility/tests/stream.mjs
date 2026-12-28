@@ -5,11 +5,13 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {EventEmitter} from 'node:events';
 import {cp,readFile,writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import path, {join} from 'node:path';
 import {PassThrough} from 'node:stream';
 import {setImmediate} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
+import {isDeepStrictEqual} from 'node:util';
 import {compileFunction} from 'node:vm';
+import {loadEngine} from './recorder.mjs';
 
 const hash = data => createHash('sha256').update(data).digest('hex');
 const input = 'rtsp://127.0.0.1:49152/0123456789abcdef01234567';
@@ -25,6 +27,7 @@ async function modules(root,plugin,starnest,beta) {
       '  closed=false; waitingForDrain=true;',
       `  input=Object.freeze({type:'rtp',url:'${input}'});`,
       '  async prepare() {}',
+      '  configureVideo() { return true; }',
       '  tick() {}',
       '  async close() { this.closed=true; }',
       '}',
@@ -53,20 +56,7 @@ export async function run({root,plugin,starnest,beta,check}) {
     async close() {this.active=false;}
     async shutdown() {this.active=false;}
   }
-  async function session(test, audio=true) {
-    const uuid='fixture-'+String(audio);
-    const deviceData={online:true,streaming_enabled:true,audio_enabled:audio,
-      description:'Synthetic',nest_google_device_uuid:'fixture-camera'};
-    const transport=new Source({uuid});
-    transport.video.codec='h264';
-    transport.audio.codec=beta?'opus':'pcm';
-    const streamer=new Streamer(uuid,deviceData,{transport});
-    const launches=[], messages=[], requests=[];
-    const camera={uuid,deviceData,streamer,async message(ns,type,data) {
-      const result=await this.streamer.onMessage(type,data);
-      messages.push({ns,type,data,result});
-      return result;
-    }};
+  function publisher(camera,launches) {
     const launch=(file,args)=>{
       const child=new EventEmitter();
       child.stdin=new PassThrough();
@@ -85,12 +75,29 @@ export async function run({root,plugin,starnest,beta,check}) {
         resolve({expected:child.killed===true,code,signal})));
       return {finished,diagnosticLines:[],stop:signal=>child.kill(signal)};
     }};
+    return launch;
+  }
+  async function session(test, audio=true) {
+    const uuid='fixture-'+String(audio);
+    const deviceData={online:true,streaming_enabled:true,audio_enabled:audio,
+      description:'Synthetic',nest_google_device_uuid:'fixture-camera'};
+    const transport=new Source({uuid});
+    transport.video.codec='h264';
+    transport.audio.codec=beta?'opus':'pcm';
+    const streamer=new Streamer(uuid,deviceData,{transport});
+    const launches=[], messages=[], requests=[];
+    const camera={uuid,deviceData,streamer,async message(ns,type,data) {
+      const result=await this.streamer.onMessage(type,data);
+      messages.push({ns,type,data,result});
+      return result;
+    }};
+    const launch=publisher(camera,launches);
     const demand={wanted:false,rtspPort:8554};
-    const eventReplies=[];
+    const eventReplies=[], cameraReplies=[];
     const Media=helper(launch,async (path,method,data)=>{
       requests.push({path,method,data});
       if (path.startsWith('/internal/events/')) return eventReplies.shift();
-      return demand;
+      return cameraReplies.shift() ?? demand;
     });
     const media=new Media(camera);
     clearInterval(media.timer);
@@ -98,7 +105,7 @@ export async function run({root,plugin,starnest,beta,check}) {
       await setImmediate(); // finish the constructor's registration tick
       assert.equal(media.id, hash('starnest-device:'+uuid));
       assert.equal(requests[0].path,'/internal/cameras/'+media.id);
-      await test({streamer,transport,media,launches,requests,messages,demand,deviceData,camera,eventReplies});
+      await test({streamer,transport,media,launches,requests,messages,demand,deviceData,camera,eventReplies,cameraReplies});
     } finally {
       await media.stop();
       if (camera.streamer !== streamer) await camera.streamer.stopEverything();
@@ -171,6 +178,39 @@ export async function run({root,plugin,starnest,beta,check}) {
       await closing;
       await media.events([event]);
       assert.equal(requests.length,10,'Shutdown discards queued updates');
+    }));
+
+  await check('stream.episodes','Reused doorbell track IDs preserve separate presses and their pre-roll',()=>
+    session(async({media,requests})=>{
+      const Engine=await loadEngine(root,starnest);
+      const engine=await new Engine({stateDir:join(root,'state'),recordingsDir:join(root,'clips'),
+        runDir:join(root,'run'),binary:'mock-mediamtx',test:true}).init();
+      clearInterval(engine.timer);
+      try {
+        engine.register(media.id,requests[0].data);
+        await engine.configure({...engine.settings,recordingEnabled:true,cameras:[
+          {id:media.id,record:true,mode:'events',rtsp:false,categories:['doorbell']},
+        ]});
+        // Google Home returns newest first and can reuse a track ID for different presses.
+        const now=Date.now();
+        const press=start=>({id:'shared-track',start_time:start,end_time:start,types:['doorbell']});
+        const first=press(now-20000), last=press(now-1000);
+        await media.events([last,first]);
+        const rows=requests[1].data.events;
+        assert.equal(rows.length,2);
+        assert.ok(rows.every(row=>row.id===hash(first.id)));
+        await engine.events(media.id,rows);
+        const jobs=[...engine.jobs.values()].sort((a,b)=>a.startAt-b.startAt);
+        assert.deepEqual(jobs.map(job=>[job.startAt,job.endAt]),
+          [first,last].map(event=>[event.start_time-8000,event.end_time+8000]));
+        await media.events([last,first]);
+        assert.equal(requests.length,2,'Repeated history is already acknowledged');
+        await media.events([{...first,end_time:first.end_time+500}]);
+        await engine.events(media.id,requests[2].data.events);
+        assert.equal(jobs[0].endAt,first.end_time+8500);
+        assert.equal(jobs[1].endAt,last.end_time+8000);
+        assert.equal(engine.jobs.size,2);
+      } finally { await engine.close(); }
     }));
 
   await check('stream.concurrent','Recording buffer, live viewer and recording output share one source and release independently',()=>
@@ -287,8 +327,103 @@ export async function run({root,plugin,starnest,beta,check}) {
       assert.equal(next.active,false);
     }));
 
-  await check('stream.recovery','Publisher failure, retry, mute and privacy changes retain independent HKSV sessions',()=>
-    session(async({streamer,media,launches,messages,demand,deviceData,transport})=>{
+  await check('stream.dispatch','Only the current camera source receives HomeKit, HKSV and publisher commands after migration',async()=>{
+    // Use the same HomeKitDevice module as the copied Streamer. Bypassing its
+    // listener registry would hide duplicate dispatch after a protocol switch.
+    const dist=join(root,'dist');
+    const {default:HomeKitDevice}=await import(pathToFileURL(join(dist,'HomeKitDevice.js')));
+    const constants=await import(pathToFileURL(join(dist,'consts.js')));
+    const transports=[];
+    class Remote extends Source {
+      constructor(options) {
+        super(options);
+        this.video.codec='h264';
+        this.audio.codec=beta?'opus':'pcm';
+        transports.push(this);
+      }
+    }
+    const bindings={...constants,HomeKitDevice,Streamer,EventEmitter,path,isDeepStrictEqual,
+      WebRTC:Remote,NexusTalk:Remote,HKSV3:class {},fs:{existsSync:()=>false}};
+    const source=(await readFile(join(dist,'plugins/camera.js'),'utf8'))
+      .replace(/^import [^;]+;/gm,'').replace(/^export \{[^;]+\} from [^;]+;/gm,'').replace(/^export (?:default )?/gm,'');
+    const Camera=compileFunction(source+'\nreturn NestCamera;',Object.keys(bindings))(...Object.values(bindings));
+    HomeKitDevice.PLUGIN_NAME='homebridge-nest-accfactory';
+    const api={version:2.6,hap:{Characteristic:{HomeKitCameraActive:{ON:1}},uuid:{generate:hash}}};
+    const camera=new Camera(undefined,api,{serialNumber:'fixture-switch',manufacturer:'Test',softwareVersion:'1',
+      model:'Test',online:true,streaming_enabled:true,audio_enabled:true,description:'Synthetic',
+      nest_google_device_uuid:'fixture-camera',streaming_protocols:['PROTOCOL_WEBRTC']});
+    camera.controller={};
+    const launches=[], owners=new Set();
+    const Media=helper(publisher(camera,launches),async()=>({wanted:false}));
+    const media=new Media(camera);
+    clearInterval(media.timer);
+    const update=changes=>camera.message(HomeKitDevice.UPDATE,changes,{force:true});
+    const send=(type,sessionID)=>camera.message(Streamer.MESSAGE,type,{sessionID,options:{includeAudio:false}});
+    async function exercise() {
+      const current=camera.streamer;
+      owners.add(current);
+      await send('start-buffer');
+      const live=await send('start-live','home');
+      const recording=await send('start-record','hksv');
+      for (const output of [live,recording]) {
+        if (beta) assert.deepEqual(Object.keys(output).sort(),['fragments','start','stop']);
+        else assert.ok(output.video instanceof PassThrough,'Missing video pipe from the active Streamer');
+      }
+      const count=launches.length;
+      await media.start(8554);
+      assert.equal(launches.length,count+1);
+      assert.equal(media.running,true);
+      await send('stop-live','home');
+      for (const owner of owners) {
+        assert.equal(owner.isLiveStreaming(),owner===current);
+        assert.equal(owner.isBuffering(),owner===current);
+        assert.equal(owner.isRecording(),owner===current);
+      }
+      await media.stopSource();
+      assert.equal(launches.at(-1).child.killed,true);
+      assert.equal(current.isLiveStreaming(),false);
+      assert.equal(current.isRecording(),true);
+      await send('stop-record','hksv');
+      await send('stop-buffer');
+      assert.equal(current.hasActiveStreams(),false);
+    }
+    try {
+      await setImmediate();
+      await update({});
+      await exercise();
+      const original=camera.streamer, opened=transports[0].opened;
+      await update({migrating:true});
+      assert.equal(camera.streamer,undefined);
+      await update({migrating:false,streaming_protocols:['PROTOCOL_NEXUSTALK']});
+      const replacement=camera.streamer;
+      assert.ok(replacement && replacement!==original);
+      await exercise();
+      await update({});
+      assert.ok(camera.streamer===replacement);
+      await exercise();
+      assert.equal(transports.length,2);
+      assert.equal(transports[0].opened,opened,'Retired camera transport was reopened');
+
+      // Admission can capture the old owner while a protocol change ahead
+      // of it in HomeKitDevice's queue creates the output on the new one.
+      const count=launches.length;
+      await Promise.all([update({streaming_protocols:['PROTOCOL_WEBRTC']}),media.start(8554)]);
+      owners.add(camera.streamer);
+      assert.notEqual(camera.streamer,replacement);
+      assert.equal(launches.length,count);
+      assert.equal(media.running,false);
+      assert.equal(camera.streamer.hasActiveStreams(),false);
+      assert.ok(transports.every(t=>!t.active));
+      await exercise();
+    } finally {
+      await media.stop();
+      for (const owner of owners) await owner.stopEverything();
+      assert.ok(transports.every(t=>!t.active));
+    }
+  });
+
+  await check('stream.recovery','Publisher failure, retry, mute and privacy changes retain independent HKSV sessions',async()=>{
+    await session(async({streamer,media,launches,messages,demand,deviceData,transport})=>{
       await streamer.onMessage('start-buffer',{});
       demand.wanted=true;
       await media.tick();
@@ -334,5 +469,57 @@ export async function run({root,plugin,starnest,beta,check}) {
         assert.throws(()=>media.startPublisher({input:{type:'rtp',url:input.replace('127.0.0.1','192.0.2.1')}}),
           /Invalid local camera input/);
       }
-    }));
+    });
+
+    await session(async({streamer,media,launches,requests,demand,deviceData,cameraReplies})=>{
+      await streamer.onMessage('start-buffer',{});
+      demand.wanted=true;
+      await media.tick();
+      for (const setting of ['audio_enabled','streaming_enabled']) {
+        const held=Promise.withResolvers();
+        cameraReplies.push(held.promise);
+        const poll=media.tick();
+        const count=requests.length, previous=launches.at(-1);
+        deviceData[setting]=false;
+        await streamer.onUpdate(deviceData);
+        await media.tick();
+        assert.equal(requests.length,count,'Do not overlap registration requests');
+        assert.equal(previous.child.killed,true,'Stop on privacy change even while registration is blocked');
+        assert.equal(streamer.isLiveStreaming(),false);
+        assert.equal(streamer.isBuffering(),true);
+        held.resolve(demand);
+        await poll;
+        assert.equal(launches.at(-1),previous,'An old response cannot restart the retired publisher');
+        if (setting==='audio_enabled') {
+          await media.tick();
+          assert.ok(launches.at(-1).args.includes('-an'));
+        }
+      }
+    });
+
+    // In 0.4.4 the output is registered only after transport.open completes,
+    // so a stop-live delivered during setup can miss its output entirely.
+    for (const restart of [false,true]) {
+      await session(async({streamer,media,transport,launches})=>{
+        const entered=Promise.withResolvers(), held=Promise.withResolvers();
+        const open=transport.open.bind(transport);
+        transport.open=async(...args)=>{entered.resolve();await held.promise;return open(...args);};
+        const pending=media.start(8554);
+        await entered.promise;
+        const stopping=restart ? media.stopSource() : media.stop();
+        const replacement=restart ? media.start(8554) : undefined;
+        held.resolve();
+        await Promise.all([pending,stopping,replacement]);
+        assert.equal(launches.length,restart ? 1 : 0);
+        assert.equal(streamer.isLiveStreaming(),restart);
+        if (restart) {
+          assert.equal(media.running,true);
+          assert.equal(media.currentSource,true);
+          await media.stop();
+        }
+        assert.equal(streamer.isLiveStreaming(),false);
+        assert.equal(transport.active,false);
+      });
+    }
+  });
 }
