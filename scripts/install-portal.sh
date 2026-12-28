@@ -28,16 +28,23 @@ install -m 644 /opt/starnest/systemd/starnest-portal.service /etc/systemd/system
 for unit in starnest-update.service starnest-update.path; do
   install -m 644 "/opt/starnest/systemd/$unit" "/etc/systemd/system/$unit"
 done
-# Homebridge signs newly issued remembered sessions for up to 30 days.
-runuser -u homebridge -- /usr/bin/python3 - <<'PYCONFIG'
+# Set Starnest defaults while bootstrapping Homebridge. Reinstalling the
+# portal or upgrading an existing hub keeps the owner's settings.
+first_install=/etc/systemd/system/homebridge.service.d/starnest-first-install.conf
+runuser -u homebridge -- /usr/bin/python3 - "$first_install" <<'PYCONFIG'
 from pathlib import Path
-import json, os, tempfile
+import json, os, stat, sys, tempfile
 p=Path('/var/lib/homebridge/config.json')
 d=json.loads(p.read_text())
 ui=next(x for x in d['platforms'] if x['platform']=='config')
-ui['sessionTimeout']=2592000
+if Path(sys.argv[1]).is_file():
+    ui['sessionTimeout']=2592000
+    d['bridge']['name']='Starnest'
+elif ui.get('host')=='127.0.0.1':
+    existing=p.lstat()
+    if existing.st_mode==(stat.S_IFREG | 0o600) and existing.st_uid==os.geteuid():
+        raise SystemExit(0)
 ui['host']='127.0.0.1'
-d['bridge']['name']='Starnest'
 with tempfile.NamedTemporaryFile(mode='w', dir=p.parent, delete=False) as out:
     name = out.name
     try:
@@ -50,8 +57,8 @@ with tempfile.NamedTemporaryFile(mode='w', dir=p.parent, delete=False) as out:
         Path(name).unlink(missing_ok=True)
 PYCONFIG
 # Restore HomeKit and Google networking only after the UI binds to loopback.
-if [[ -f /etc/systemd/system/homebridge.service.d/starnest-first-install.conf ]]; then
-  rm -f /etc/systemd/system/homebridge.service.d/starnest-first-install.conf
+if [[ -f $first_install ]]; then
+  rm -f "$first_install"
   systemctl daemon-reload
 fi
 systemctl restart homebridge
