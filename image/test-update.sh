@@ -65,7 +65,9 @@ if last_start | grep -i 'error\|ffmpeg binary\|Missing .* in ffmpeg\|requires'; 
 
 step 'The recorder runs the new version'
 inside systemctl is-active starnest-media
-recorder status | jq -e '.engine.error == ""'
+recorder status | jq '{engine, storage}'
+# The recorder keeps 5 GB free, which this card can't offer. It may report that, but nothing else.
+recorder status | jq -e '.engine.error == "" or (.storage.freeBytes < .storage.reservedBytes and .engine.error == "Storage limit reached. Recording is paused.")'
 [[ $(recorder status | jq -cS .settings) == "$recording" ]]
 # Only the new recorder sends a summary. The clip saved by the previous version is still in it.
 recorder clips | jq -e --arg id "$clip" '.summary.clips == 1 and .clips[0].id == $id'
