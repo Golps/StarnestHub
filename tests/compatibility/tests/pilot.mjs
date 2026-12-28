@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from 'node:util';
+
 // Offline preview only. No file, transport, restart or persistence API. Callers
 // supply the pinned plugin's isolated connection check and a fresh mapper view.
 const supported = pkg => pkg?.name === 'homebridge-nest-accfactory' && pkg.version === '1.0.0-beta.27';
@@ -42,14 +44,18 @@ function overrides(config) {
 
 // Restrict the rehearsal to one existing Accfactory Google connection. A new
 // Device Access installation, mixed accounts or old keyed overrides stay put.
-export async function previewGoogleHome({pkg, platforms, handoff, useHomeGraph, current}, probes) {
-  if (!supported(pkg)) return {status:'unsupported'};
-  if (!Array.isArray(platforms) || platforms.some(p => p?.platform === 'homebridge-google-nest-sdm'))
-    return {status:'configuration'};
+function singleConfig(platforms) {
+  if (!Array.isArray(platforms) || platforms.some(p => p?.platform === 'homebridge-google-nest-sdm')) return;
   const configs = platforms.filter(p => p?.platform === 'NestAccfactory');
-  const [config] = configs;
+  if (configs.length === 1) return configs[0];
+}
+
+export async function previewGoogleHome(input, probes) {
+  const {pkg, platforms, handoff, current, useHomeGraph:requested} = input;
+  if (!supported(pkg)) return {status:'unsupported'};
+  const config = singleConfig(platforms);
   const account = config?.accounts?.[0];
-  if (configs.length !== 1 || !Array.isArray(config.accounts) || config.accounts.length !== 1 ||
+  if (!Array.isArray(config?.accounts) || config.accounts.length !== 1 ||
       !['google','googlehome'].includes(account?.type) || account.exclude === true || account.fieldTest === true ||
       (account.useHomeGraph !== undefined && typeof account.useHomeGraph !== 'boolean') ||
       typeof account.name !== 'string' || !account.name.trim() || !overrides(config) ||
@@ -57,8 +63,8 @@ export async function previewGoogleHome({pkg, platforms, handoff, useHomeGraph, 
     return {status:'configuration'};
 
   // A renewal inherits its route. A first SSO connection defaults to Protobuf.
-  if (useHomeGraph === undefined)
-    useHomeGraph = account.type === 'googlehome' && account.useHomeGraph === true;
+  const useHomeGraph = requested === undefined
+    ? account.type === 'googlehome' && account.useHomeGraph === true : requested;
 
   // Keep the helper's two fields together. Never copy over a cookie, an SDM
   // client secret or a routing choice from the supplied sign-in result.
@@ -67,6 +73,13 @@ export async function previewGoogleHome({pkg, platforms, handoff, useHomeGraph, 
     return {status:'handoff'};
   const before = structuredClone(current);
   if (!cameras(before)) return {status:'inventory'};
+  // Never accept an old result after a privacy change or a replacement
+  // account. Compare the inputs at both asynchronous boundaries.
+  const original = structuredClone(config);
+  const supplied = structuredClone(handoff);
+  const stillCurrent = () => supported(input.pkg) && input.useHomeGraph === requested &&
+    isDeepStrictEqual(input.handoff, supplied) && isDeepStrictEqual(singleConfig(input.platforms), original) &&
+    compareCameras(before, input.current);
   const candidate = structuredClone(config);
   const source = useHomeGraph ? 'HomeGraph' : 'Protobuf';
   try {
@@ -74,7 +87,9 @@ export async function previewGoogleHome({pkg, platforms, handoff, useHomeGraph, 
     const replacement = {name:account.name, type:'googlehome', ...credentials, useHomeGraph};
     candidate.accounts = [replacement];
     if (await probes.testConnection({...replacement}) !== 'success') return {status:'authorization'};
+    if (!stillCurrent()) return {status:'stale'};
     const result = await probes.discover(candidate);
+    if (!stillCurrent()) return {status:'stale'};
     if (result?.source !== source || !compareCameras(before, result.rows)) return {status:'inventory'};
     return {status:'matched', source, cameras:before.length};
   } catch {

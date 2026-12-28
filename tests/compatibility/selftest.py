@@ -52,7 +52,7 @@ class Controls(unittest.TestCase):
                      'recording.revocation', 'recording.event-retry', 'recording.pressure',
                      'recording.catalog', 'recording.publisher-timeout', 'rtsps.reconfigure',
                      'google.routing', 'google.session', 'google.discovery', 'google.camera-mapping',
-                     'google.camera-scope', 'google.preflight', 'google.refusal', 'google.parity',
+                     'google.camera-scope', 'google.preflight', 'google.refusal', 'google.parity', 'google.pending',
                      'modern.selection', 'modern.controller', 'modern.privacy', 'modern.publisher',
                      'pairing.pilot'}
         self.assertTrue(mandatory.issubset(contract['required']))

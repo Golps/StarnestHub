@@ -3,7 +3,7 @@
     "source.pins", "source.engines", "patch.contract", "patch.install", "patch.refusal", "patch.replay", "patch.syntax",
     "identity.seed", "identity.qr", "portal.controls", "portal.reject", "portal.sdm",
     "google.routing", "google.session", "google.discovery", "google.camera-mapping",
-    "google.camera-scope", "google.preflight", "google.refusal", "google.parity",
+    "google.camera-scope", "google.preflight", "google.refusal", "google.parity", "google.pending",
     "modern.selection", "modern.controller", "modern.privacy", "modern.publisher",
     "camera.motion", "camera.light-opt-in", "camera.light-writes", "camera.privacy", "camera.indicators",
     "camera.snapshot", "camera.transfer", "camera.events",

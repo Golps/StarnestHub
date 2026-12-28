@@ -79,6 +79,41 @@ export async function run({plugin, beta, check}) {
     assert.ok(isDeepStrictEqual(config,initial));
   });
 
+  await check('google.pending','Reject changes to access or camera state during sign-in and discovery',async()=>{
+    const edits = [
+      input => { input.useHomeGraph = true; },
+      input => { input.handoff.refreshToken = 'replaced'; },
+      input => { input.current[0].data.streaming_enabled = false; },
+      input => { input.current[0].data.audio_enabled = true; },
+      input => { input.current[0].data.online = false; },
+      input => { input.current[0].data.migrating = true; },
+      input => { input.platforms[0].devices[0].exclude = true; },
+      input => { input.platforms[0].devices[0].starnestExposeMotion = false; },
+      input => { input.platforms[0].accounts[0].cookie = 'replaced'; },
+      input => { input.platforms = [...input.platforms,{platform:'homebridge-google-nest-sdm'}]; },
+    ];
+    for (const phase of ['sign-in','discovery']) {
+      for (const edit of edits) {
+        const input = structuredClone(args);
+        let discoveries = 0;
+        const result = await previewGoogleHome(input,{
+          accountCredentials,
+          async testConnection() {
+            if (phase === 'sign-in') edit(input);
+            return 'success';
+          },
+          async discover() {
+            discoveries++;
+            if (phase === 'discovery') edit(input);
+            return {source:'Protobuf',rows:current};
+          },
+        });
+        assert.deepEqual(result,{status:beta ? 'stale' : 'unsupported'});
+        assert.equal(discoveries,beta && phase === 'discovery' ? 1 : 0);
+      }
+    }
+  });
+
   await check('google.parity','Require a complete one-to-one WebRTC camera inventory with unchanged privacy',()=>{
     const rows = beta ? homegraph : current;
     const [entry] = rows;
