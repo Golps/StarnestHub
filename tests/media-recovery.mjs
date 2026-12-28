@@ -200,6 +200,7 @@ test('a failed remux preserves footage and the next eligible tick saves it',asyn
   engine.jobs.set(job.id,job);
   let calls=0;
   engine.ffmpegRun=async args=>{
+    if(args.at(-1)==='/dev/null')return; // The check for damaged parts
     if(args.includes('concat') && ++calls===1){
       await writeFile(args.at(-1),'incomplete remux output');
       throw Object.assign(Error('Synthetic ENOSPC during remux'),{code:'ENOSPC'});
@@ -400,7 +401,7 @@ for (const limit of ['free space', 'library budget', 'clip size', 'filesystem qu
 
     const calls=[];
     engine.ffmpegRun=async args=>{
-      calls.push(args);
+      if(args.at(-1)!=='/dev/null')calls.push(args);
       const inputs=await readFile(join(engine.pendingRoot,job.id,'parts.txt'),'utf8');
       assert.equal(inputs,"file '"+prefix.file+"'\n");
       await writeFile(args.at(-1),original);
@@ -511,6 +512,54 @@ async function pendingClip(engine,row){
   await writeFile(join(dir,'ready.json'),JSON.stringify(row));
   return dir;
 }
+
+test('losing recorder settings cannot enable automatic deletion on an existing vault',async t=>{
+  diskSpace(t,()=>5_200_000_000); // Below the cleanup threshold, above the recording reserve.
+  const start=await fixture(t), engine=await start();
+  assert.equal(engine.settings.autoOverwrite,true,'An empty vault still gets the installation default');
+  await engine.configure({...defaults,autoOverwrite:false});
+  const original=await clip(engine,'1');
+  const ready={...original,id:'2'.repeat(32),startedAt:2000,endedAt:3000};
+  await pendingClip(engine,ready);
+  await engine.close();
+  await rm(join(engine.stateDir,'settings.json'));
+  const recovered=await start();
+  await recovered.tick();
+  assert.equal(recovered.clips.size,2);
+  assert.equal(recovered.settings.autoOverwrite,false);
+  assert.equal(await readFile(join(engine.recordingsDir,original.id+'.mp4'),'utf8'),'synthetic');
+  assert.equal(await readFile(join(engine.recordingsDir,ready.id+'.mp4'),'utf8'),'different');
+  await assert.rejects(readFile(join(engine.stateDir,'settings.json')),{code:'ENOENT'});
+  await recovered.configure({...recovered.settings,autoOverwrite:true});
+  assert.equal(recovered.clips.size,0,'The owner can explicitly restore automatic cleanup');
+});
+
+for(const autoOverwrite of [true,false]){
+  test('an existing library honors saved overwrite '+autoOverwrite+' after a restart',async t=>{
+    diskSpace(t,()=>5_200_000_000);
+    const start=await fixture(t), engine=await start();
+    await engine.configure({...defaults,autoOverwrite});
+    const original=await clip(engine,'1');
+    await engine.close();
+    const recovered=await start();
+    assert.equal(recovered.settings.autoOverwrite,autoOverwrite);
+    await recovered.tick();
+    assert.equal(recovered.clips.has(original.id),!autoOverwrite);
+  });
+}
+
+test('unpublished fragments alone prevent the fresh-install overwrite default',async t=>{
+  const start=await fixture(t), engine=await start();
+  const dir=join(engine.pendingRoot,'f'.repeat(32));
+  await mkdir(dir);
+  await writeFile(join(dir,'job.json'),JSON.stringify({cameraId:id,mode:'continuous',startAt:0,categories:[]}));
+  await writeFile(join(dir,Math.floor(Date.now()/1000)+'-000000.mp4'),'synthetic');
+  await engine.close();
+  const recovered=await start();
+  assert.equal(recovered.clips.size,0);
+  assert.equal(recovered.jobs.size,1);
+  assert.equal(recovered.settings.autoOverwrite,false);
+});
 
 test('damaged clip sizes or times cannot evict recordings or erase the original files',async t=>{
   diskSpace(t);

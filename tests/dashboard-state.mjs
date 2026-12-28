@@ -7,7 +7,7 @@ class E {
  get selectedOptions(){return this.children.filter(o=>o.selected)}
  append(...nodes){this.children.push(...nodes)} replaceChildren(...nodes){this.children=nodes}
  setAttribute(){} removeAttribute(){} addEventListener(name,fn){this['on'+name]??=fn} after(){} insertBefore(){} focus(){} reset(){} pause(){} load(){} querySelectorAll(){return []}
- querySelector(){return new E()} click(){return this.onclick?.()} close(){this.open=false} showModal(){this.open=true}
+ closest(){return new E()} querySelector(){return new E()} click(){return this.onclick?.()} close(){this.open=false} showModal(){this.open=true}
 }
 let nodes=new Map(),timers={},owner=false,setup=true,provider=null,requests=[]
 for(let m of fs.readFileSync('portal/public/index.html','utf8').matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)){
@@ -76,3 +76,33 @@ await $('refreshClips').click();await settle()
 assert.equal($('clipGrid').children.length,30)
 const before=requests.length;timers[15000]();await settle();assert.equal(requests.length,before+1)
 console.log('Owner lock clears pairing, provider controls and library pagination passed.')
+
+// A switch carries the settings the owner saw. If both the save and the status
+// refresh fail, the next switch must not silently retry the unconfirmed edit.
+const {createDeviceControls}=await import('../portal/public/device-controls.js')
+const panel=new E(), edits=[]
+const controls=createDeviceControls({
+ container:panel,status:new E(),filters:new E(),notify(){},setReconnecting(){},
+ async save([edit]){edits.push(edit);throw Error('Lost response')},
+ async refresh(){throw Error('Offline')}
+})
+const settings={homekitEnabled:true,controls:{motion:false,light:false}}
+const id='c'.repeat(64)
+controls.render([{id,name:'Fixture',capabilities:{motion:true,light:true},...settings}])
+function findSwitch(element,key){
+ if(element.dataset?.control===id+'-'+key)return element
+ for(const child of element.children||[]){
+   const input=findSwitch(child,key)
+   if(input)return input
+ }
+}
+for(const key of ['light','motion']){
+ const input=findSwitch(panel,key)
+ assert.equal(input.checked,false)
+ input.checked=true
+ input.onchange()
+ await settle()
+ assert.equal(controls.busy,false)
+ assert.equal(findSwitch(panel,key).checked,false)
+ assert.deepEqual(edits.at(-1),{id,enabled:true,options:{motion:false,light:false,[key]:true},previous:settings})
+}

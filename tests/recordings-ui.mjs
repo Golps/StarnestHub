@@ -9,6 +9,7 @@ import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {EventEmitter} from 'node:events';
+import {Readable} from 'node:stream';
 import {tmpdir} from 'node:os';
 
 const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
@@ -23,9 +24,14 @@ async function connect(engine){
     {createServer(fn){handle=fn;return {listen(){}};}},
     class{init(){return engine;}},
     proc,async()=>{},'/synthetic/socket',readJson,randomUUID);
-  return async(method,path)=>{
+  return async(method,path,data)=>{
     let status,body;
-    await handle({url:'/'+path.replace('media/',''),method},{writeHead(x){status=x;},end(x){body=JSON.parse(x);}});
+    const req=Readable.from(data===undefined?[]:[JSON.stringify(data)]);
+    req.headers={'content-type':'application/json'};
+    req.url='/'+path.replace('media/','');
+    req.method=method;
+    await handle(req,{writeHead(x){status=x;},end(x){body=JSON.parse(x);}});
+    if(status>=400)throw Object.assign(Error(body.error),{status});
     assert.equal(status,200,JSON.stringify(body));
     return body;
   };
@@ -142,6 +148,86 @@ test('Video changes require Done and Save. Validation, navigation and owner lock
   assert.equal($('cameraMediaEditor').open,false);
   assert.equal($('cameraEditorContent').children.length,0);
   assert.equal($('clipCamera').children.length,0);
+});
+
+test('an older tab cannot restore recording, feed access or age deletion by editing the storage limit',async t=>{
+  const $=fixture();
+  const dir=await mkdtemp(join(tmpdir(),'recordings-edit-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const engine=new MediaEngine({test:true,stateDir:dir,runDir:dir,recordingsDir:dir,bufferRoot:dir});
+  engine.restartMTX=async()=>{};
+  const cameraId='a'.repeat(64),id='b'.repeat(32);
+  engine.register(cameraId,{name:'Front door',model:'Synthetic',online:true,status:'idle'});
+  await engine.configure({...engine.settings,recordingEnabled:true,rtspEnabled:true,retentionDays:1,
+    cameras:[{id:cameraId,record:true,rtsp:true,mode:'events',categories:['person']}]});
+  const ipc=await connect(engine);
+  const tab=createRecordings({notice:assert.fail,request:(path,method='GET',data)=>ipc(method,path,data)});
+  await tab.openSettings('storage');
+  const other=await ipc('GET','media/status');
+  // A GET that read the old settings can finish after the other tab saves.
+  const status=engine.status.bind(engine);
+  const read=Promise.withResolvers(),release=Promise.withResolvers();
+  engine.status=async()=>{
+    engine.status=status;
+    const result=await status();
+    read.resolve();
+    await release.promise;
+    return result;
+  };
+  const delayed=ipc('GET','media/status');
+  await read.promise;
+  const saved=await ipc('POST','media/settings',{...other.settings,
+    autoOverwrite:false,recordingEnabled:false,rtspEnabled:false});
+
+  // Simulate an existing recording that aged past the old retention limit.
+  const pending=join(dir,'pending');
+  await mkdir(pending);
+  await writeFile(join(pending,'output.mp4'),'original');
+  const end=Date.now()-2*86400000;
+  await engine.publishClip(pending,{id,cameraId,bytes:8,startedAt:end-1000,endedAt:end,
+    mode:'events',categories:['person']});
+  const edit=async limit=>{
+    $('storageLimit').value=limit;
+    $('storageLimit').oninput();
+    await $('mediaSettingsForm').onsubmit({preventDefault(){}});
+  };
+  release.resolve();
+  const late=await delayed;
+  await edit(30);
+  assert.equal(engine.clips.size,1,'The stale storage edit deleted a protected clip');
+  await assert.rejects(ipc('POST','media/settings',late.settings),{status:409});
+  assert.equal(await readFile(join(dir,id+'.mp4'),'utf8'),'original');
+  assert.deepEqual(engine.settings,validateSettings(saved.settings));
+  assert.match($('mediaSaveState').textContent,/reload/i);
+  assert.equal($('saveMediaSettings').disabled,false);
+  globalThis.confirm=()=>true;
+  await tab.openSettings('storage');
+  await edit(30);
+  await edit(40);
+  const expected={...validateSettings(saved.settings),maxStorageGB:40};
+  assert.deepEqual(engine.settings,expected);
+  const persisted=JSON.parse(await readFile(join(dir,'settings.json'),'utf8'));
+  assert.deepEqual(validateSettings(persisted),expected);
+  assert.ok(!Object.hasOwn(persisted,'settingsRevision'));
+  assert.equal(engine.clips.size,1);
+});
+
+test('settings revisions expire on recorder restart and cannot be omitted',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'recordings-restart-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const engine=new MediaEngine({test:true,stateDir:dir,runDir:dir,recordingsDir:dir,bufferRoot:dir});
+  const request=await connect(engine);
+  const previous=await request('GET','media/status');
+  const restarted=await connect(engine);
+  const update={...previous.settings,maxStorageGB:15};
+  await assert.rejects(restarted('POST','media/settings',update),{status:409});
+  await assert.rejects(restarted('POST','media/settings',validateSettings(update)),/reload/i);
+  assert.equal(engine.settings.maxStorageGB,220);
+  const current=await restarted('GET','media/status');
+  const invalid={...current.settings,autoOverwrite:'no'};
+  await assert.rejects(restarted('POST','media/settings',invalid),/valid recording switches/);
+  await restarted('POST','media/settings',{...current.settings,maxStorageGB:15});
+  assert.equal(engine.settings.maxStorageGB,15);
 });
 
 test('Library groups clips by local day and ignores responses after the owner locks',async()=>{

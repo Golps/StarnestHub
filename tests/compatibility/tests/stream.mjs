@@ -7,7 +7,8 @@ import {EventEmitter} from 'node:events';
 import {cp,mkdir,readFile,rm,writeFile} from 'node:fs/promises';
 import path, {join} from 'node:path';
 import {PassThrough} from 'node:stream';
-import {setImmediate} from 'node:timers/promises';
+import {setImmediate,setTimeout as delay} from 'node:timers/promises';
+import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import {compileFunction} from 'node:vm';
@@ -26,7 +27,10 @@ async function modules(root,plugin,starnest,beta) {
       'export default class Endpoint {',
       '  closed=false; waitingForDrain=true;',
       `  input=Object.freeze({type:'rtp',url:'${input}'});`,
-      '  async prepare() {}',
+      '  static normaliseAudio(data){return {frames:[{samples:1024,data}]};}',
+      '  async prepare() { Object.assign(this,Endpoint.sink); }',
+      '  blocked() { return false; }',
+      '  setSourceEpoch(time,id) { this.sourceGeneration=id; }',
       '  configureVideo() { return true; }',
       '  tick() {}',
       '  async close() { this.closed=true; }',
@@ -341,6 +345,97 @@ export async function run({root,plugin,starnest,beta,check}) {
       await poll(true);
     }));
 
+  await check('stream.mute','Suppress microphone packets on active outputs and resume with fresh audio',async()=>{
+    const frame=execFileSync('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','color=size=160x90:rate=10',
+      '-c:v','libx264','-threads','1','-preset','ultrafast','-frames:v','1','-f','h264','-']);
+    for(const codec of beta?['aac']:['pcm','aac']){
+      await session(async({streamer,media,transport,deviceData,launches})=>{
+        const blank=codec==='pcm'?Buffer.alloc(3840):execFileSync('ffmpeg',[
+          '-nostdin','-v','error','-f','lavfi','-i','anullsrc=r=48000:cl=mono','-frames:a','1','-c:a','aac','-f','adts','-']);
+        const packet=Buffer.alloc(blank.length,11);
+        Object.assign(transport.audio,{codec,sampleRate:48000,channels:codec==='pcm'?2:1,
+          blank:codec==='aac'?blank:undefined});
+        const change=async enabled=>{
+          deviceData.audio_enabled=enabled;
+          await streamer.onUpdate(deviceData);
+        };
+        const video=timestamp=>transport.emitMedia({type:'video',codec:'h264',data:frame,keyFrame:true,timestamp});
+        const audio=timestamp=>transport.emitMedia({type:'audio',codec,data:packet,timestamp});
+        await streamer.onMessage('start-buffer',{});
+        const now=Date.now();
+        if(beta){
+          // The RTP implementation rejects these frames before muxing.
+          assert.equal(video(now),true);
+          assert.equal(audio(now+1),true);
+          await change(false);
+          assert.equal(audio(now+50),false);
+          assert.equal(video(now+100),true);
+          await change(true);
+          assert.equal(audio(now+80),false);
+          assert.equal(audio(now+120),true);
+          return;
+        }
+
+        const output=(type,sessionID)=>streamer.onMessage(type,{sessionID,options:{includeAudio:true}});
+        const live=await output('start-live','viewer');
+        const recording=await output('start-record','recording');
+        await media.start(8554);
+        const local=launches[0].child;
+        const tracks=[live,recording,{video:local.stdin,audio:local.stdio[3]}];
+        const expect=async (key,bytes)=>{
+          const start=performance.now();
+          while(tracks.some(track=>track[key].readableLength<bytes.length)&&performance.now()-start<2500)
+            await delay(5);
+          for(const track of tracks)assert.deepEqual(track[key].read(),bytes,codec+' '+key);
+        };
+        video(now);
+        await expect('video',frame);
+        audio(now+1);
+        await expect('audio',packet);
+        audio(now+20); // Retained in the timeline when mute arrives.
+        await change(false);
+        await expect('audio',blank);
+        assert.equal((await output('start-live','muted')).audio,null);
+        video(now+40);
+        audio(now+41);
+        await expect('video',frame);
+        await expect('audio',blank);
+        audio(now+110); // Audio can lead the video clock.
+        await change(true);
+        audio(now+70); // Delayed packet before the new video position is known.
+        video(now+100);
+        audio(now+90); // Older source timestamp even though it arrived later.
+        audio(now+110); // Same source packet as during mute.
+        audio(now+120);
+        await expect('video',frame);
+        await expect('audio',Buffer.concat([blank,blank,blank,blank,packet]));
+        // A camera can pause its audio clock while muted. Its fresh audio then
+        // carries old timestamps, which must not keep the microphone silent.
+        await change(false);
+        await change(true);
+        video(now+140);
+        audio(now+125);
+        const clock=Date.now;
+        Date.now=()=>clock()+5001;
+        try { audio(now+126); } finally { Date.now=clock; }
+        await expect('video',frame);
+        await expect('audio',Buffer.concat([blank,packet]));
+        if(codec==='aac'){
+          // Do not substitute the 48 kHz frame for an unrecognized format.
+          transport.audio.sampleRate=16000;
+          await change(false);
+          audio(now+140);
+          await change(true);
+          video(now+160);
+          audio(now+180);
+          await expect('video',frame);
+          await expect('audio',packet);
+        }
+        assert.equal(transport.opened,1);
+      });
+    }
+  });
+
   await check('stream.concurrent','Recording buffer, live viewer and recording output share one source and release independently',()=>
     session(async({streamer:s,transport:t})=>{
       const viewer={sessionID:'home-view',options:{includeAudio:false}};
@@ -362,6 +457,61 @@ export async function run({root,plugin,starnest,beta,check}) {
       await s.onMessage('stop-buffer',{});
       assert.equal(s.hasActiveStreams(),false);
       assert.equal(t.active,false);
+    }));
+
+  await check('stream.recording-window','Exclude retained live media from before HKSV was re-enabled',()=>
+    session(async({streamer,transport})=>{
+      const Endpoint=beta?(await import(pathToFileURL(join(root,'dist/camera/rtpmuxer.js')))).default:undefined;
+      const frame=execFileSync('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','color=size=160x90:rate=10',
+        '-c:v','libx264','-threads','1','-preset','ultrafast','-frames:v','1','-f','h264','-']);
+      const codec=beta?'aac':'pcm';
+      Object.assign(transport.audio,{codec,sampleRate:48000,channels:beta?1:2});
+      const now=Date.now()-500;
+      const emit=id=>{
+        const timestamp=now+100*id;
+        // A distinct H.264 filler NAL marks each keyframe on the pipe-based lane.
+        const data=Buffer.concat([frame,Buffer.from([0,0,0,1,12]),Buffer.alloc(id,255),Buffer.from([128])]);
+        transport.emitMedia({type:'video',codec:'h264',keyFrame:true,timestamp,data});
+        // Disabled audio can be timestamped after the first newly authorized video.
+        transport.emitMedia({type:'audio',codec,timestamp:timestamp+120,data:Buffer.alloc(48,id)});
+      };
+      const open=async type=>{
+        const video=[], audio=[];
+        if(beta) Endpoint.sink={waitingForDrain:false,hasAudio:true,
+          writeVideo(nals,time){video.push((time-now)/100);return true;},
+          writeAudio(batch){audio.push(batch.frames[0].data[0]);return true;}};
+        const options={includeAudio:true};
+        if(type==='record')options.recordTime=(beta?performance.now():Date.now())-4000;
+        const output=await streamer.onMessage('start-'+type,{sessionID:type,options});
+        if(!beta){
+          output.video.on('data',data=>video.push(data.length-frame.length-6));
+          output.audio.on('data',data=>audio.push(data[0]));
+        }
+        return {video,audio};
+      };
+      try {
+        await streamer.onMessage('start-buffer',{});
+        const live=await open('live');
+        emit(1);
+        await streamer.onMessage('stop-buffer',{});
+        emit(2);
+        await streamer.onMessage('start-buffer',{});
+        emit(3);
+        await streamer.onMessage('start-buffer',{}); // Repeated enable must keep authorized pre-roll.
+        const recording=await open('record');
+        const start=performance.now();
+        while(!recording.video.includes(3)&&performance.now()-start<2500)await delay(5);
+        emit(4); // Fresh media must still reach both outputs.
+        while((!live.audio.includes(4)||!recording.audio.includes(4)||!live.video.includes(4)||!recording.video.includes(4))
+          &&performance.now()-start<2500)await delay(5);
+        assert.deepEqual(live.audio,[1,2,3,4]);
+        assert.deepEqual(live.video,[1,2,3,4]);
+        assert.deepEqual(recording.video,[3,4]);
+        // 0.4.4 may drop pre-roll audio before it sees the first keyframe.
+        const validAudio=isDeepStrictEqual(recording.audio,[3,4]) || (!beta && isDeepStrictEqual(recording.audio,[4]));
+        assert.ok(validAudio,'Unexpected recording audio sequence: '+recording.audio.join(','));
+        assert.equal(transport.opened,1);
+      } finally { if(beta)delete Endpoint.sink; }
     }));
 
   await check('stream.publisher','Check live source contract, optional audio, publisher arguments and independent HKSV buffering',async()=>{

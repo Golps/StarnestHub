@@ -98,6 +98,62 @@ class Update(unittest.TestCase):
         script = script.replace("'/var/lib/homebridge/config.json'", repr(str(config)))
         subprocess.run([updater.sys.executable, "-c", script, str(marker)], cwd=self.root, check=True)
 
+    def configure_discovery(self, limit=None):
+        # Exercise just the Python settings step. A file-size limit forces a
+        # real short write without filling a disk or touching system services.
+        installer = Path(updater.__file__).with_name("install-video-security.sh").read_text()
+        script = installer.split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+        for source, target in (("/etc/avahi/avahi-daemon.conf", self.root / "avahi-daemon.conf"),
+                               ("/etc/starnest/portal.env", self.root / "portal.env"),
+                               ("/var/lib/starnest-maintenance/avahi-daemon.conf", updater.MAINTENANCE / "avahi-daemon.conf")):
+            self.assertIn(source, script)
+            script = script.replace(source, str(target))
+        if limit:
+            script = ("import resource, signal\nsignal.signal(signal.SIGXFSZ, signal.SIG_IGN)\n"
+                      f"resource.setrlimit(resource.RLIMIT_FSIZE, ({limit}, {limit}))\n" + script)
+        return subprocess.run([updater.sys.executable, "-IB", "-c", script], cwd=self.root, check=True, capture_output=True)
+
+    def test_short_discovery_writes_preserve_settings_and_first_backup(self):
+        avahi, env = self.root / "avahi-daemon.conf", self.root / "portal.env"
+        backup = updater.MAINTENANCE / avahi.name
+        for target in (backup, avahi, env):
+            with self.subTest(target=target):
+                avahi.write_text("[server]\nallow-interfaces=eth0\n" + ("[extra]\nnote=" + "x" * 1024 if target != env else ""))
+                env.write_text("STARNEST_HOSTS=localhost\nCUSTOM=" + "x" * 1024 + "\n")
+                backup.unlink(missing_ok=True)
+                if target != backup:
+                    backup.write_bytes(b"original configuration")
+                original = {p: p.read_bytes() for p in (avahi, env, backup) if p.exists()}
+
+                def install(_lock):
+                    with self.assertRaises(subprocess.CalledProcessError) as failure:
+                        self.configure_discovery(limit=512)
+                    self.assertIn(f"Errno {errno.EFBIG}".encode(), failure.exception.stderr)
+                    raise OSError(errno.EFBIG, "short write") from failure.exception
+
+                with self.assertRaisesRegex(updater.Stopped, "1.1.0 is running again"):
+                    self.update(install)
+                self.assert_previous()
+                self.assertEqual({p: p.read_bytes() for p in (avahi, env, backup) if p.exists()}, original)
+                self.assertEqual(list(self.root.rglob(".starnest-config-*")), [])
+
+    def test_discovery_retry_preserves_first_backup_and_custom_values(self):
+        avahi, env = self.root / "avahi-daemon.conf", self.root / "portal.env"
+        backup = updater.MAINTENANCE / avahi.name
+        original = b"[server]\nallow-interfaces=eth0\n"
+        avahi.write_bytes(original)
+        env.write_text("STARNEST_HOSTS=localhost\nCUSTOM=example\n")
+        for _ in range(2):
+            self.configure_discovery()
+            self.assertEqual(backup.read_bytes(), original)
+            self.assertIn("allow-interfaces=eth0", avahi.read_text())
+            self.assertIn("host-name=starnest", avahi.read_text())
+            self.assertIn("disallow-other-stacks=no", avahi.read_text())
+            self.assertEqual(env.read_text(), "STARNEST_HOSTS=localhost,starnest.local\nCUSTOM=example\n"
+                                              "STARNEST_PASSKEY_RPID=starnest.local\n")
+            for path, mode in ((backup, 0o600), (avahi, 0o644), (env, 0o600)):
+                self.assertEqual(path.stat().st_mode & 0o777, mode)
+
     def test_successful_update_preserves_owner_portal_settings(self):
         config = updater.BRIDGE / "config.json"
         original = {

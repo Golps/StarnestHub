@@ -44,8 +44,8 @@ async function hub(root, label, username = label === 'fresh' ? freshUsername : o
   await writeFile(join(paths.portal, 'video-security.json'), JSON.stringify(security(label)));
   await writeFile(join(paths.portal, 'sessions.json'), 'private-session');
   await writeFile(join(paths.portal, 'recovery-code.json'), JSON.stringify({label}));
-  await writeFile(join(paths.tls, 'key.pem'), 'key ' + label);
-  await writeFile(join(paths.tls, 'cert.pem'), 'cert ' + label);
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes',
+    '-days', '1', '-subj', '/CN=starnest.local', '-keyout', 'key.pem', '-out', 'cert.pem'], {cwd:paths.tls, stdio:'pipe'});
   return paths;
 }
 async function bridgeArchive(root, paths) {
@@ -76,7 +76,7 @@ test('a backup moves pairing, passkeys and trust to a new hub', async t => {
   t.after(() => rm(root, {recursive:true, force:true}));
   const old = await hub(root, 'old'), fresh = await hub(root, 'fresh');
   const file = await pack(root, old);
-  for (const secret of ['old', '123-45-678', 'private-session', 'key old']) assert(!file.includes(secret));
+  for (const secret of ['old', '123-45-678', 'private-session', await readFile(join(old.tls, 'key.pem'))]) assert(!file.includes(secret));
   const backup = await openBackup(file, passphrase);
   assert(!JSON.stringify(backup.portal).includes(Buffer.from('private-session').toString('base64')));
   const actions = [];
@@ -95,8 +95,9 @@ test('a backup moves pairing, passkeys and trust to a new hub', async t => {
     assert(!Object.hasOwn(backup.portal, name));
     await assert.rejects(readFile(join(fresh.portal, name)), {code:'ENOENT'});
   }
-  assert.equal(await readFile(join(fresh.tls, 'key.pem'), 'utf8'), 'key old');
-  assert.equal(await readFile(fresh.publicCertificate, 'utf8'), 'cert old');
+  for (const name of ['key.pem', 'cert.pem'])
+    assert.ok((await readFile(join(fresh.tls, name))).equals(await readFile(join(old.tls, name))));
+  assert.ok((await readFile(fresh.publicCertificate)).equals(await readFile(join(old.tls, 'cert.pem'))));
   assert.equal((await stat(join(fresh.tls, 'key.pem'))).mode & 0o777, 0o640);
   // The replaced identity stays recoverable, and nothing temporary is left behind.
   assert.equal(await readFile(join(previous, 'bridge/persist/pairing.json'), 'utf8'), 'fresh');
@@ -218,6 +219,56 @@ test('invalid explicit portal sign-in state fails before any identity swap', asy
   assert.equal(await readFile(join(fresh.bridge, 'persist/pairing.json'), 'utf8'), 'fresh');
 });
 
+test('a portal certificate renewal between reads cannot create an unusable backup', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'starnest-backup-'));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  const old = await hub(root, 'old'), renewal = await hub(root, 'renewal');
+  const tlsKey = join(old.tls, 'key.pem'), tlsCert = join(old.tls, 'cert.pem');
+  const read = fs.readFile;
+  let rotated = false;
+  const mock = t.mock.method(fs, 'readFile', async (path, ...args) => {
+    const data = await read(path, ...args);
+    if (path === tlsKey && !rotated) {
+      await fs.rename(join(renewal.tls, 'key.pem'), tlsKey);
+      await fs.rename(join(renewal.tls, 'cert.pem'), tlsCert);
+      rotated = true;
+    }
+    return data;
+  });
+  syncBuiltinESMExports();
+  t.after(() => { mock.mock.restore(); syncBuiltinESMExports(); });
+  const parts = [];
+  await assert.rejects(async () => {
+    for await (const part of sealBackup({passphrase, stateDir:old.portal, tlsKey, tlsCert, archive:[]}))
+      parts.push(part);
+  }, /portal certificate and key/);
+  assert.equal(rotated, true);
+  assert.equal(parts.length, 0);
+  await openBackup(await pack(root, old), passphrase);
+});
+
+test('an invalid portal certificate or mismatched key cannot replace a working hub', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'starnest-backup-'));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  const old = await hub(root, 'old'), fresh = await hub(root, 'fresh');
+  const backup = await openBackup(await pack(root, old), passphrase);
+  const identity = await readFile(fresh.identity), cert = await readFile(join(fresh.tls, 'cert.pem'));
+  const key = await readFile(join(fresh.tls, 'key.pem'));
+  beforeRename(t, () => assert.fail('Invalid TLS must fail before replacement'));
+  for (const change of [{key:key.toString('base64')}, {cert:cert.toString('base64')}, {key:''}, {cert:null},
+    {key:Buffer.from('bad key').toString('base64')}, {cert:Buffer.from('bad certificate').toString('base64')},
+    {key:backup.tls.key + '!'}, {cert:backup.tls.cert + '!'}]) {
+    const invalid = {...backup, tls:{...backup.tls, ...change}};
+    await assert.rejects(restore(invalid, fresh), /portal certificate and key/);
+    await assert.rejects(restoreWithServices(invalid, fresh, () => assert.fail('Unexpected service action')),
+      /portal certificate and key/);
+  }
+  assert.deepEqual(await readdir(fresh.maintenance), []);
+  assert.ok(identity.equals(await readFile(fresh.identity)));
+  assert.ok(key.equals(await readFile(join(fresh.tls, 'key.pem'))));
+  assert.ok(cert.equals(await readFile(join(fresh.tls, 'cert.pem'))));
+});
+
 test('a wrong passphrase, damage or a hostile archive changes nothing', async t => {
   const root = await mkdtemp(join(tmpdir(), 'starnest-backup-'));
   t.after(() => rm(root, {recursive:true, force:true}));
@@ -300,6 +351,7 @@ for (const failRollback of [false, true]) {
     const backup = await openBackup(await pack(root, old), passphrase);
     let attempts = 0;
     const cert = join(fresh.tls, 'cert.pem');
+    const priorCert = await readFile(cert), priorKey = await readFile(join(fresh.tls, 'key.pem'));
     beforeRename(t, (_from, to) => {
       if (to === cert && (++attempts === 1 || failRollback)) throw Error('synthetic certificate swap failure');
     });
@@ -315,13 +367,13 @@ for (const failRollback of [false, true]) {
     assert.equal(await readFile(join(fresh.portal, 'devices.json'), 'utf8'), '[{"serial":"prior"}]');
     assert.equal(await readFile(join(fresh.portal, 'sessions.json'), 'utf8'), 'private-session');
     assert.equal(await readFile(join(fresh.portal, 'recovery-code.json'), 'utf8'), '{"label":"fresh"}');
-    assert.equal(await readFile(join(fresh.tls, 'key.pem'), 'utf8'), 'key fresh');
+    assert.ok(priorKey.equals(await readFile(join(fresh.tls, 'key.pem'))));
     const [previous] = await readdir(fresh.maintenance);
-    assert.equal(await readFile(join(fresh.maintenance, previous, 'tls/cert.pem'), 'utf8'), 'cert fresh');
+    assert.ok(priorCert.equals(await readFile(join(fresh.maintenance, previous, 'tls/cert.pem'))));
     const remaining = (await readdir(fresh.tls)).filter(name => name.startsWith('.restoring-'));
     assert.equal(remaining.length, failRollback ? 1 : 0);
     const original = failRollback ? join(fresh.tls, remaining[0], 'original') : cert;
-    assert.equal(await readFile(original, 'utf8'), 'cert fresh');
+    assert.ok(priorCert.equals(await readFile(original)));
   });
 }
 

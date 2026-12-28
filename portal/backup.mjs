@@ -1,6 +1,7 @@
-import {createCipheriv, createDecipheriv, randomBytes, scrypt} from 'node:crypto';
+import {createCipheriv, createDecipheriv, createPrivateKey, randomBytes, scrypt, X509Certificate} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {createSecureContext} from 'node:tls';
 import {promisify} from 'node:util';
 
 // File layout: MAGIC, 16-byte salt, 12-byte nonce, AES-256-GCM ciphertext, 16-byte tag.
@@ -22,13 +23,31 @@ async function optional(path) {
   catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
 }
 
+// Renewal can swap the files between the two reads. Check the exact pair
+// before export and again when restoring an older backup.
+export function checkPortalTLS(tls) {
+  try {
+    const decode = value => {
+      if (typeof value !== 'string' || !value) throw Error();
+      const pem = Buffer.from(value, 'base64');
+      if (pem.toString('base64') !== value) throw Error();
+      return pem;
+    };
+    const key = decode(tls?.key), cert = decode(tls?.cert);
+    // A TLS context alone can accept a key and certificate of different types.
+    if (!new X509Certificate(cert).checkPrivateKey(createPrivateKey(key))) throw Error();
+    createSecureContext({key, cert, minVersion:'TLSv1.2'});
+  } catch {
+    throw Error('The portal certificate and key are missing, invalid or do not match.');
+  }
+}
+
 export async function* sealBackup({passphrase, version, stateDir, tlsKey, tlsCert, archive, now = Date.now()}) {
   const files = {};
   for (const name of portalFiles) files[name] = await optional(join(stateDir, name));
-  const header = Buffer.from(JSON.stringify({
-    version, created:new Date(now).toISOString(), portal:files,
-    tls:{key:(await readFile(tlsKey)).toString('base64'), cert:(await readFile(tlsCert)).toString('base64')},
-  }));
+  const tls = {key:(await readFile(tlsKey)).toString('base64'), cert:(await readFile(tlsCert)).toString('base64')};
+  checkPortalTLS(tls);
+  const header = Buffer.from(JSON.stringify({version, created:new Date(now).toISOString(), portal:files, tls}));
   const length = Buffer.alloc(4);
   length.writeUInt32BE(header.length);
   const salt = randomBytes(16), nonce = randomBytes(12);

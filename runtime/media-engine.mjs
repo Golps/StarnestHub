@@ -255,6 +255,7 @@ export class MediaEngine {
 
   async init() {
     await this.ensureVault();
+    let missingSettings = false;
     for (const dir of [this.stateDir, this.recordingsDir, this.runDir, this.bufferRoot, this.pendingRoot])
       await mkdir(dir, {recursive: true, mode: 0o700});
     try {
@@ -272,6 +273,7 @@ export class MediaEngine {
       }
     } catch (e) {
       if (e.code !== 'ENOENT') throw e;
+      missingSettings = true;
     }
     if (!this.test && process.env.STARNEST_RECORDINGS_ENCRYPTED !== '1' && this.settings.recordingEnabled) {
       this.settings.recordingEnabled = false;
@@ -312,9 +314,14 @@ export class MediaEngine {
       const batch = await Promise.all(indexes.slice(i, i + 8).map(readIndex));
       for (const row of batch) if (row) this.clips.set(row.id, row);
     }
+    // The vault can outlast the separate settings file. Never grant permission
+    // to erase existing clips or pending captures from installation defaults.
+    const pending = await readdir(this.pendingRoot);
+    if (missingSettings && (files.some(name => /^[a-f0-9]{32}\.mp4$/.test(name)) || pending.some(clipId)))
+      this.settings.autoOverwrite = false;
     // Replay only fully prepared recordings. Failed publication is recoverable
     // even if the process exited after moving the video but before its index.
-    for (const id of await readdir(this.pendingRoot)) {
+    for (const id of pending) {
       if (!clipId(id)) continue;
       const dir = join(this.pendingRoot, id);
       if (!(await lstat(dir)).isDirectory()) continue;
@@ -928,14 +935,31 @@ export class MediaEngine {
         return;
       }
       job.parts.sort((a, b) => a.at - b.at);
-      await writeFile(join(dir, 'parts.txt'), job.parts.map(p => "file '" + p.file + "'").join('\n') + '\n', {
-        mode: 0o600,
-      });
+      try {
+        await this.checkParts(dir, job.parts);
+      } catch (error) {
+        if (job.finalizeAttempts < remuxAttempts || job.parts.length === 1) throw error;
+        // A fragment that is still damaged on the last attempt must not hold
+        // back the rest of the clip. Leave out only what cannot be read.
+        const readable = [];
+        for (const part of job.parts) {
+          try {
+            // FFmpeg ignores a cut-off end unless something follows it.
+            await this.checkParts(dir, [part, part]);
+            readable.push(part);
+          } catch {}
+        }
+        if (!readable.length || readable.length === job.parts.length) throw error;
+        await this.checkParts(dir, readable);
+        job.parts = readable;
+      }
       const output = join(dir, 'output.mp4');
       await this.ffmpegRun([
         '-hide_banner',
         '-loglevel',
         'error',
+        '-abort_on',
+        'empty_output',
         '-f',
         'concat',
         '-safe',
@@ -1041,6 +1065,16 @@ export class MediaEngine {
       job.finalizing = false;
       this.remuxing = false;
     }
+  }
+
+  // FFmpeg can report success after a demux error, leaving only a playable
+  // prefix. Read every part strictly before joining them. The null output has no
+  // timestamp rules, so a late burst of frames is not mistaken for damage.
+  async checkParts(dir, parts) {
+    const list = join(dir, 'parts.txt');
+    await writeFile(list, parts.map(part => "file '" + part.file + "'").join('\n') + '\n', {mode: 0o600});
+    await this.ffmpegRun(['-hide_banner', '-loglevel', 'error', '-xerror', '-abort_on', 'empty_output',
+      '-f', 'concat', '-safe', '1', '-i', list, '-c', 'copy', '-f', 'null', '/dev/null']);
   }
 
   ffmpegRun(args) {

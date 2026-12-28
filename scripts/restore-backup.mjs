@@ -6,7 +6,7 @@ import {basename, dirname, join, resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 import {pathToFileURL} from 'node:url';
 import {Writable} from 'node:stream';
-import {openBackup, portalFiles} from '../portal/backup.mjs';
+import {checkPortalTLS, openBackup, portalFiles} from '../portal/backup.mjs';
 
 const bridgeItems = ['config.json', 'auth.json', 'persist', 'accessories'];
 const defaults = {
@@ -111,6 +111,7 @@ async function commit(items, previous) {
 }
 
 export async function restore(backup, paths = defaults, now = Date.now()) {
+  checkPortalTLS(backup.tls);
   const work = await mkdtemp(join(paths.maintenance, 'restore-'));
   const items = [];
   try {
@@ -203,6 +204,9 @@ function askPassphrase() {
 }
 
 export async function restoreWithServices(backup, paths, service) {
+  // Reject an unusable portal identity before interrupting the bridge.
+  // The standalone restore entry point checks again before staging files.
+  checkPortalTLS(backup.tls);
   // Share the Linux installation lock with install.py and update.py. The
   // inherited descriptor refers to the same open file description, so Node
   // keeps the lock through the final restart even after flock exits.

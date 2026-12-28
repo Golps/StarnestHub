@@ -383,8 +383,29 @@ export async function run({root, starnest, check}) {
     const original=await readFile(seed);
     for(const part of job.parts)
       assert.deepEqual(await readFile(join(e.pendingRoot,job.id,part.file)),original);
+    // FFmpeg can return success after a demux error, leaving a playable prefix
+    // and silently losing all later parts. Simulate a damaged middle fragment.
+    const middle=join(e.pendingRoot,job.id,job.parts[3].file);
+    const tail=join(e.pendingRoot,job.id,job.parts.at(-1).file);
+    await writeFile(middle,original.subarray(0,8));
     job.retryAt=Date.now();
     await e.finalize(job);
+    assert.equal(e.clips.size,0,'A failed concat published only the prefix');
+    assert.equal(e.jobs.get(job.id),job);
+    assert.ok(job.retryAt>Date.now());
+    assert.deepEqual(await readFile(tail),original);
+    await assert.rejects(stat(join(e.pendingRoot,job.id,'working.mp4')), {code:'ENOENT'});
+    await writeFile(middle,original);
+    job.retryAt=Date.now();
+    const commands=[];
+    e.ffmpegRun=args=>{commands.push(args);return ffmpegRun(args);};
+    await e.finalize(job);
+    e.ffmpegRun=ffmpegRun;
+    // A late burst can give two frames the same timestamp in the joined MP4.
+    // FFmpeg corrects that, but refuses the whole clip when told to be strict.
+    const joining=commands.find(args=>args.at(-1).endsWith('working.mp4'));
+    assert.ok(commands[0].includes('-xerror') && commands[0].at(-1)==='/dev/null');
+    assert.ok(joining && !joining.includes('-xerror'));
     assert.equal(e.error,'');
     assert.equal(e.jobs.size,0);
     const [row] = e.list({category:'person'}).clips;
@@ -421,6 +442,24 @@ export async function run({root, starnest, check}) {
     assert.deepEqual(shortMedia.streams.map(s=>s.codec_name),['h264','aac']);
     assert.ok(+shortMedia.format.duration>=1.8 && +shortMedia.format.duration<=2.2);
     exec(work,'ffmpeg',['-nostdin','-v','error','-xerror','-i',saved,'-f','null','-']);
+
+    // A fragment that stays damaged costs only its own two seconds.
+    await e.events(a,[{id:'c'.repeat(64),start:time*1000,end:time*1000,categories:['person']}]);
+    const [damaged]=e.jobs.values();
+    await e.collect(damaged,segments);
+    assert.equal(damaged.parts.length,8);
+    const last=damaged.parts.at(-1).end;
+    await writeFile(join(e.pendingRoot,damaged.id,damaged.parts[3].file),original.subarray(0,original.length/2));
+    for(let attempt=1;attempt<=3;attempt++){
+      assert.equal(e.clips.has(damaged.id),false);
+      damaged.retryAt=0;
+      await e.finalize(damaged);
+    }
+    assert.equal(e.jobs.size,0);
+    assert.equal(e.leftovers.size,0);
+    assert.equal(e.clips.get(damaged.id).endedAt,last);
+    const kept=+probe(work,join(e.recordingsDir,damaged.id+'.mp4')).format.duration;
+    assert.ok(kept>=13.5 && kept<15.5,'Unexpected duration '+kept);
 
     const previous = e.credentials.password;
     await e.close();
@@ -461,6 +500,21 @@ export async function run({root, starnest, check}) {
     clearInterval(next.timer);
     try {
       const [resumed] = next.jobs.values();
+      // A header-only fMP4 has a valid container but no packets. A nonempty
+      // output file by itself does not establish that any media was copied.
+      const original=await readFile(seed);
+      const boundary=original.indexOf('moof')-4;
+      assert.ok(boundary>0);
+      const saved=resumed.parts.map(p=>join(next.pendingRoot,resumed.id,p.file));
+      for(const file of saved)await writeFile(file,original.subarray(0,boundary));
+      await next.finalize(resumed);
+      assert.equal(next.clips.size,0,'A streamless MP4 was published');
+      assert.equal(next.jobs.get(resumed.id),resumed);
+      for(const file of saved){
+        assert.deepEqual(await readFile(file),original.subarray(0,boundary));
+        await writeFile(file,original);
+      }
+      resumed.retryAt=Date.now();
       await next.finalize(resumed);
       const [row] = next.list({category:'person'}).clips;
       assert.equal(row.id,job.id);
