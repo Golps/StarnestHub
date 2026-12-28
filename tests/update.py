@@ -88,6 +88,64 @@ class Update(unittest.TestCase):
                 patch.object(updater, "ready"), patch.object(updater, "NEEDED_SPACE", 0):
             updater.update(self.release("1.2.0"), None)
 
+    def write_portal_config(self, marker):
+        """Run the installer's actual configuration step on the disposable hub."""
+        config = updater.BRIDGE / "config.json"
+        installer = Path(updater.__file__).with_name("install-portal.sh").read_text()
+        script = installer.split("<<'PYCONFIG'\n", 1)[1].split("\nPYCONFIG", 1)[0]
+        script = script.replace("'/var/lib/homebridge/config.json'", repr(str(config)))
+        subprocess.run([updater.sys.executable, "-c", script, str(marker)], cwd=self.root, check=True)
+
+    def test_successful_update_preserves_owner_portal_settings(self):
+        config = updater.BRIDGE / "config.json"
+        original = {
+            "bridge": {"name": "Kitchen bridge", "username": "02:00:00:00:00:11", "pin": "123-45-678"},
+            "platforms": [{"platform": "config", "host": "0.0.0.0", "sessionTimeout": 1200},
+                          {"platform": "NestAccfactory", "device": {"show_motion": True}}],
+        }
+        config.write_text(json.dumps(original))
+        config.chmod(0o640)
+        self.update(lambda _lock: self.write_portal_config(self.root / "no-first-install-marker"))
+        original["platforms"][0]["host"] = "127.0.0.1"
+        self.assertEqual(json.loads(config.read_bytes()), original)
+        self.assertEqual(config.stat().st_mode & 0o777, 0o600)
+
+    def test_reinstall_preserves_absent_optional_defaults(self):
+        config = updater.BRIDGE / "config.json"
+        original = {"bridge": {"username": "02:00:00:00:00:11"},
+                    "platforms": [{"platform": "config"}]}
+        config.write_text(json.dumps(original))
+        self.write_portal_config(self.root / "no-first-install-marker")
+        original["platforms"][0]["host"] = "127.0.0.1"
+        self.assertEqual(json.loads(config.read_bytes()), original)
+
+    def test_first_install_keeps_starnest_defaults(self):
+        config = updater.BRIDGE / "config.json"
+        original = {"bridge": {"name": "Homebridge", "username": "02:00:00:00:00:11", "pin": "123-45-678"},
+                    "platforms": [{"platform": "config", "host": "0.0.0.0"}]}
+        marker = self.root / "starnest-first-install.conf"
+        marker.write_text("[Service]\nPrivateNetwork=yes\n")
+        config.write_text(json.dumps(original))
+        self.write_portal_config(marker)
+        original["bridge"]["name"] = "Starnest"
+        original["platforms"][0].update(host="127.0.0.1", sessionTimeout=2592000)
+        self.assertEqual(json.loads(config.read_bytes()), original)
+
+    def test_only_an_already_private_configuration_skips_the_rewrite(self):
+        config = updater.BRIDGE / "config.json"
+        marker = self.root / "no-first-install-marker"
+        original = b'{"bridge":{"name":"Owner bridge"},"platforms":[{"platform":"config","host":"127.0.0.1"}]}'
+        config.write_bytes(original)
+        config.chmod(0o640)
+        self.write_portal_config(marker)
+        self.assertEqual(config.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(json.loads(config.read_bytes()), json.loads(original))
+        config.write_bytes(original)  # Preserve the owner's formatting on a normal upgrade.
+        inode = config.stat().st_ino
+        self.write_portal_config(marker)
+        self.assertEqual(config.stat().st_ino, inode)
+        self.assertEqual(config.read_bytes(), original)
+
     def test_success_leaves_no_recovery_behind(self):
         (self.root / ".starnest-interrupted/app").mkdir(parents=True)
         self.update(lambda lock: None)
@@ -114,6 +172,27 @@ class Update(unittest.TestCase):
         with self.assertRaisesRegex(updater.Stopped, "1.1.0 is running again"):
             self.update(self.break_install)
         self.assert_previous()
+
+    def test_failed_update_preserves_owner_config_and_new_pairing_data(self):
+        config = updater.BRIDGE / "config.json"
+        pairing = updater.BRIDGE / "persist/AccessoryInfo.020000000011.json"
+        pairing.parent.mkdir()
+        original = {"bridge": {"name": "Custom bridge", "username": "02:00:00:00:00:11", "pin": "123-45-678"},
+                    "platforms": [{"platform": "config", "host": "127.0.0.1", "sessionTimeout": 1200},
+                                  {"platform": "NestAccfactory", "device": {"show_motion": True}}]}
+        config.write_text(json.dumps(original))
+        pairing.write_text('{"pairedClients":["synthetic-original"]}')
+
+        def fail_after_portal(lock):
+            self.write_portal_config(self.root / "no-first-install-marker")
+            pairing.write_text('{"pairedClients":["synthetic-original","synthetic-new"]}')
+            self.break_install(lock)
+
+        with self.assertRaisesRegex(updater.Stopped, "1.1.0 is running again"):
+            self.update(fail_after_portal)
+        self.assert_previous()
+        self.assertEqual(json.loads(config.read_bytes()), original)
+        self.assertEqual(json.loads(pairing.read_bytes())["pairedClients"], ["synthetic-original", "synthetic-new"])
 
     def test_power_cut_is_recovered(self):
         def cut(lock):
