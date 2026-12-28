@@ -25,6 +25,7 @@ BETA_MODULES = {
     "camera": ("dist/plugins/camera.js", "c588b82af21c24873b089dd11e8ad6774659f13f3d1f77ed34e110a73e27415f"),
     "floodlight": ("dist/plugins/floodlight.js", "2d7baa35df075059e9525e5c7b644dc9e5628270a1755055ddb927cb4d32112f"),
     "system": ("dist/system.js", "7efd8ebc44a109fc5461cfeab53c173b73a3d6a7a3a31d60e5992bfad2d54736"),
+    "streamer": ("dist/camera/streamer.js", "9f9e1197e030dfbd4d94b03f6568f5e2b19bc4a7b4b92b00b6e8177fbc15c12a"),
 }
 STRICT = "'use strict';"
 
@@ -172,6 +173,7 @@ AUDIO_PRIVACY = [
         this.#starnestAudioStart = this.#itemIndex;
         // Reject delayed audio from the old source position on re-enable.
         this.#lastMediaTime.audioFloor = Infinity;
+        this.#lastMediaTime.audioChanged = Date.now();
       }
       this.audioEnabled = deviceData.audio_enabled === true;"""),
     ('  addMedia(media) {', """  #starnestSilence(codec, data) {
@@ -185,6 +187,7 @@ AUDIO_PRIVACY = [
   addMedia(media) {"""),
     ('    // Ensure monotonic media time.', """    // Compare source timestamps before the playout scheduler adjusts them.
     // Either track can lead. A source reset clears these limits with its clocks.
+    // A camera may pause its audio clock while muted, so stop comparing after five seconds.
     const clock = this.#lastMediaTime;
     if (mediaType === Streamer.MEDIA_TYPE.VIDEO) {
       clock.latestVideo = Math.max(sourceTimestamp, clock.latestVideo ?? -Infinity);
@@ -193,7 +196,8 @@ AUDIO_PRIVACY = [
     }
     if (mediaType === Streamer.MEDIA_TYPE.AUDIO) {
       clock.latestAudio = Math.max(sourceTimestamp, clock.latestAudio ?? -Infinity);
-      if (!this.audioEnabled || sourceTimestamp < (clock.audioFloor ?? -Infinity)) {
+      if (!this.audioEnabled ||
+          (sourceTimestamp < (clock.audioFloor ?? -Infinity) && now - clock.audioChanged < 5000)) {
         data = this.#starnestSilence(codec, data);
         if (!data) return;
       }
@@ -210,6 +214,34 @@ AUDIO_PRIVACY = [
           this.#statsWrite(output, Streamer.MEDIA_TYPE.AUDIO, dateNow);
         }"""),
 ]
+
+
+# A viewer or local publisher can keep a camera's timeline alive while HKSV
+# is off. Record the next index on each transition into buffering. A new
+# recording may seek later, but never earlier, even if audio leads video.
+RECORDING_WINDOW = {
+    VERSION: [
+        ("  #bufferEnabled = false;", "  #starnestRecordStart = 0;\n  #bufferEnabled = false;"),
+        ("    this.#bufferEnabled = true;", """    if (this.#bufferEnabled !== true) this.#starnestRecordStart = this.#itemIndex;
+    this.#bufferEnabled = true;"""),
+        ("      // Never allow cursor to point before current retained window.", """      startCursor = Math.max(startCursor, this.#bufferEnabled ? this.#starnestRecordStart : this.#itemIndex);
+      // Never allow cursor to point before current retained window."""),
+    ],
+    BETA_VERSION: [
+        ("  #bufferEnabled = false;", "  #starnestRecordStart;\n  #bufferEnabled = false;"),
+        ("      this.#bufferEnabled = true;", """      if (this.#bufferEnabled !== true) {
+        this.#starnestRecordStart = { video: this.#timeline.end('video'), audio: this.#timeline.end('audio') };
+      }
+      this.#bufferEnabled = true;"""),
+        ("      for (let index = timeline.start('video'); index < timeline.end('video'); index++) {",
+         """      let floor = this.#bufferEnabled ? this.#starnestRecordStart.video : timeline.end('video');
+      for (let index = Math.max(floor, timeline.start('video')); index < timeline.end('video'); index++) {"""),
+        ("    output.prebufferEnd = prebuffer", """    if (prebuffer && this.#bufferEnabled) {
+      output.audioCursor = Math.max(output.audioCursor, this.#starnestRecordStart.audio);
+    }
+    output.prebufferEnd = prebuffer"""),
+    ],
+}
 
 
 def policy(version):
@@ -247,6 +279,8 @@ def versions(name, original, version=VERSION):
         states.extend(edit(source, ROUTING[name]) for source in targets)
     if version == VERSION and name == "streamer":
         states.append(edit(states[-1], AUDIO_PRIVACY))
+    if name == "streamer":
+        states.append(edit(states[-1], RECORDING_WINDOW[version]))
     return states
 
 

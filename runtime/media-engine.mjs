@@ -935,17 +935,28 @@ export class MediaEngine {
         return;
       }
       job.parts.sort((a, b) => a.at - b.at);
-      await writeFile(join(dir, 'parts.txt'), job.parts.map(p => "file '" + p.file + "'").join('\n') + '\n', {
-        mode: 0o600,
-      });
+      try {
+        await this.checkParts(dir, job.parts);
+      } catch (error) {
+        if (job.finalizeAttempts < remuxAttempts || job.parts.length === 1) throw error;
+        // A fragment that is still damaged on the last attempt must not hold
+        // back the rest of the clip. Leave out only what cannot be read.
+        const readable = [];
+        for (const part of job.parts) {
+          try {
+            await this.checkParts(dir, [part]);
+            readable.push(part);
+          } catch {}
+        }
+        if (!readable.length || readable.length === job.parts.length) throw error;
+        await this.checkParts(dir, readable);
+        job.parts = readable;
+      }
       const output = join(dir, 'output.mp4');
       await this.ffmpegRun([
         '-hide_banner',
         '-loglevel',
         'error',
-        // A demux error can otherwise yield a successful exit and a playable
-        // prefix. Keep all original parts for retry instead of deleting them.
-        '-xerror',
         '-abort_on',
         'empty_output',
         '-f',
@@ -1053,6 +1064,16 @@ export class MediaEngine {
       job.finalizing = false;
       this.remuxing = false;
     }
+  }
+
+  // FFmpeg can report success after a demux error, leaving only a playable
+  // prefix. Read every part strictly before joining them. The null output has no
+  // timestamp rules, so a late burst of frames is not mistaken for damage.
+  async checkParts(dir, parts) {
+    const list = join(dir, 'parts.txt');
+    await writeFile(list, parts.map(part => "file '" + part.file + "'").join('\n') + '\n', {mode: 0o600});
+    await this.ffmpegRun(['-hide_banner', '-loglevel', 'error', '-xerror', '-abort_on', 'empty_output',
+      '-f', 'concat', '-safe', '1', '-i', list, '-c', 'copy', '-f', 'null', '/dev/null']);
   }
 
   ffmpegRun(args) {

@@ -200,6 +200,7 @@ test('a failed remux preserves footage and the next eligible tick saves it',asyn
   engine.jobs.set(job.id,job);
   let calls=0;
   engine.ffmpegRun=async args=>{
+    if(args.at(-1)==='/dev/null')return; // The check for damaged parts
     if(args.includes('concat') && ++calls===1){
       await writeFile(args.at(-1),'incomplete remux output');
       throw Object.assign(Error('Synthetic ENOSPC during remux'),{code:'ENOSPC'});
@@ -400,7 +401,7 @@ for (const limit of ['free space', 'library budget', 'clip size', 'filesystem qu
 
     const calls=[];
     engine.ffmpegRun=async args=>{
-      calls.push(args);
+      if(args.at(-1)!=='/dev/null')calls.push(args);
       const inputs=await readFile(join(engine.pendingRoot,job.id,'parts.txt'),'utf8');
       assert.equal(inputs,"file '"+prefix.file+"'\n");
       await writeFile(args.at(-1),original);
