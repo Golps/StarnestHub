@@ -26,6 +26,22 @@ def published(version):
         return {item.name.removeprefix('package/'): bundle.extractfile(item).read() for item in bundle if item.isfile()}
 
 
+def fit(name, source):
+    """Run the patcher's own edits, but collect the ones that no longer fit instead of stopping at the first."""
+    fits, missing = set(), set()
+
+    def edit(text, edits):
+        for before, after in edits:
+            found = text.count(before) == 1
+            (fits if found else missing).add(before)
+            text = text.replace(before, after) if found else text
+        return text
+
+    patches.edit = edit
+    patches.versions(name, source, patches.BETA_VERSION)
+    return fits, missing
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
@@ -39,12 +55,11 @@ def main():
     broken = False
     for name, (path, digest) in patches.BETA_MODULES.items():
         source = new.get(path, b'')
-        edits = [old for layer in patches.policy(patches.BETA_VERSION)[1] for old, _ in layer.get(name, [])]
-        missing = [text for text in edits if source.decode().count(text) != 1]
+        fits, missing = fit(name, source.decode())
         broken |= bool(missing)
         print(f'{path}: {hashlib.sha256(source).hexdigest()}', 'reviewed' if hashlib.sha256(source).hexdigest() == digest else 'CHANGED',
-              f'- {len(edits) - len(missing)}/{len(edits)} edits fit')
-        for text in missing:
+              f'- {len(fits)}/{len(fits | missing)} edits fit')
+        for text in sorted(missing):
             print('  no longer fits:', text.strip().splitlines()[0])
     print('changed files:')
     for path in sorted(old.keys() | new.keys()):
