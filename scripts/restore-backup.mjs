@@ -2,7 +2,7 @@
 // Run as root: sudo /opt/homebridge/bin/node /opt/starnest/scripts/restore-backup.mjs FILE
 import {execFileSync} from 'node:child_process';
 import {chmod, chown, cp, lstat, mkdir, mkdtemp, open, readFile, readdir, rename, rm, writeFile} from 'node:fs/promises';
-import {basename, join, resolve} from 'node:path';
+import {basename, dirname, join, resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 import {pathToFileURL} from 'node:url';
 import {Writable} from 'node:stream';
@@ -28,9 +28,55 @@ async function own(path, {uid, gid}) {
   if ((await lstat(path)).isDirectory()) for (const name of await readdir(path)) await own(join(path, name), {uid, gid});
 }
 
-// Everything is checked before the first change. Existing files are kept in `previous`.
+// HAP's storage key removes colons and preserves hyphens. A child bridge can
+// have its own valid keys even when the main bridge's record is missing.
+async function checkIdentity(storage, username) {
+  const id = username.replaceAll(':', '').toUpperCase();
+  const file = join(storage, 'persist', 'AccessoryInfo.' + id + '.json');
+  let info;
+  try {
+    if ((await lstat(file)).isFile()) info = JSON.parse(await readFile(file, 'utf8'));
+  } catch (error) {
+    // Do not expose key material from a JSON parse error.
+    if (!(error instanceof SyntaxError) && !['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
+  }
+  if (typeof info?.signSk !== 'string' || !/^[0-9a-f]{128}$/i.test(info.signSk) ||
+      typeof info?.signPk !== 'string' || !/^[0-9a-f]{64}$/i.test(info.signPk))
+    throw Error('The backup has missing or invalid main bridge pairing data.');
+}
+
+class RecoveryRequired extends AggregateError {}
+
+// Keep each original on its own filesystem until every replacement succeeds.
+async function commit(items, previous) {
+  const changed = [];
+  try {
+    for (const item of items) {
+      if (item.original) await rename(item.target, item.original);
+      changed.push(item);
+      await rename(item.staged, item.target);
+      item.installed = true;
+    }
+  } catch (failure) {
+    const errors = [failure];
+    for (const item of changed.reverse()) {
+      try {
+        if (item.installed) await rename(item.target, item.staged);
+        if (item.original) await rename(item.original, item.target);
+      } catch (error) {
+        item.keep = true;
+        errors.push(error);
+      }
+    }
+    if (errors.length > 1) throw new RecoveryRequired(errors,
+      'Rollback failed. Keep services stopped and recover the previous files from ' + previous);
+    throw failure;
+  }
+}
+
 export async function restore(backup, paths = defaults, now = Date.now()) {
   const work = await mkdtemp(join(paths.maintenance, 'restore-'));
+  const items = [];
   try {
     const archive = join(work, 'bridge.tar.gz'), bridge = join(work, 'bridge');
     await writeFile(archive, backup.archive, {mode:0o600});
@@ -38,46 +84,64 @@ export async function restore(backup, paths = defaults, now = Date.now()) {
     execFileSync('tar', ['-xzf', archive, '-C', bridge, '--no-same-owner', '--no-same-permissions'], {stdio:'pipe'});
     const storage = join(bridge, 'storage');
     await regular(storage);
+    const entries = new Map((await readdir(storage, {withFileTypes:true})).map(entry => [entry.name, entry]));
+    if (!entries.get('config.json')?.isFile() ||
+        (entries.has('auth.json') && !entries.get('auth.json').isFile()) ||
+        (entries.has('accessories') && !entries.get('accessories').isDirectory()))
+      throw Error('The backup has an unexpected bridge file type.');
     const config = JSON.parse(await readFile(join(storage, 'config.json'), 'utf8'));
     const ui = config.platforms?.find(row => row.platform === 'config');
-    if (!config.bridge?.username || !config.bridge?.pin || !ui) throw Error('The backup has no Starnest bridge configuration.');
+    const username = config.bridge?.username;
+    if (typeof username !== 'string' || !/^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(username) || !config.bridge.pin || !ui)
+      throw Error('The backup has no Starnest bridge configuration.');
+    await checkIdentity(storage, username);
     ui.host = '127.0.0.1';
     await writeFile(join(storage, 'config.json'), JSON.stringify(config, null, 2) + '\n');
     const security = Buffer.from(backup.portal['video-security.json'] || '', 'base64').toString();
     if (security) JSON.parse(security);
 
     const previous = join(paths.maintenance, 'before-restore-' + new Date(now).toISOString().replace(/[:.]/g, '-'));
-    await mkdir(previous, {mode:0o700});
-    const replace = async (source, target, owner, mode) => {
+    const snapshot = join(work, 'previous');
+    await mkdir(snapshot, {mode:0o700});
+    const stage = async (source, target, owner, mode) => {
+      const dir = await mkdtemp(join(dirname(target), '.restoring-'));
+      const item = {dir, target, staged:join(dir, 'new')};
+      items.push(item);
       if (await exists(target)) {
-        await mkdir(join(previous, basename(join(target, '..'))), {recursive:true});
-        await cp(target, join(previous, basename(join(target, '..')), basename(target)), {recursive:true, preserveTimestamps:true});
+        const saved = join(snapshot, basename(dirname(target)));
+        await mkdir(saved, {recursive:true});
+        await cp(target, join(saved, basename(target)), {recursive:true, preserveTimestamps:true});
+        item.original = join(dir, 'original');
       }
-      const staged = target + '.restoring';
-      await rm(staged, {recursive:true, force:true});
-      await cp(source, staged, {recursive:true});
-      await own(staged, owner);
-      if (mode) await chmod(staged, mode);
-      await rm(target, {recursive:true, force:true});
-      await rename(staged, target);
+      await cp(source, item.staged, {recursive:true});
+      await own(item.staged, owner);
+      if (mode) await chmod(item.staged, mode);
     };
     const bridgeOwner = await lstat(paths.bridge), portalOwner = await lstat(paths.portal), tlsOwner = await lstat(paths.tls);
     for (const name of bridgeItems)
-      if (await exists(join(storage, name))) await replace(join(storage, name), join(paths.bridge, name), bridgeOwner);
+      if (entries.has(name)) await stage(join(storage, name), join(paths.bridge, name), bridgeOwner);
     const place = async (name, value, target, owner, mode) => {
       const source = join(work, name);
       await writeFile(source, Buffer.from(value, 'base64'), {mode:0o600});
-      await replace(source, target, owner, mode);
+      await stage(source, target, owner, mode);
     };
     for (const name of portalFiles)
       if (backup.portal[name]) await place(name, backup.portal[name], join(paths.portal, name), portalOwner, 0o600);
     // Keep the same identity so that trusted devices and passkeys go on working.
     await place('key.pem', backup.tls.key, join(paths.tls, 'key.pem'), tlsOwner, 0o640);
     await place('cert.pem', backup.tls.cert, join(paths.tls, 'cert.pem'), tlsOwner, 0o644);
-    await mkdir(join(paths.publicCertificate, '..'), {recursive:true});
+    await mkdir(dirname(paths.publicCertificate), {recursive:true});
     await place('portal.crt', backup.tls.cert, paths.publicCertificate, {uid:tlsOwner.uid, gid:tlsOwner.uid}, 0o644);
+    await rename(snapshot, previous);
+    await commit(items, previous);
     return previous;
-  } finally { await rm(work, {recursive:true, force:true}); }
+  } finally {
+    // Never discard a displaced original or mask a rollback failure with a cleanup error.
+    for (const dir of [work, ...items.filter(item => !item.keep).map(item => item.dir)]) {
+      try { await rm(dir, {recursive:true, force:true}); }
+      catch (error) { console.warn('Could not remove temporary restore files in ' + dir, error.message); }
+    }
+  }
 }
 
 function askPassphrase() {
@@ -88,6 +152,25 @@ function askPassphrase() {
     prompt.question('Backup passphrase: ', value => { prompt.close(); process.stdout.write('\n'); done(value); });
     muted = true;
   });
+}
+
+export async function restoreWithServices(backup, paths, service) {
+  // Homebridge rewrites files on exit. Stop timers and in-flight checks that
+  // could bring it back while the identity is being replaced.
+  service('stop', 'starnest-connectivity.timer', 'starnest-bridge-auth.timer',
+    'starnest-connectivity.service', 'starnest-bridge-auth.service', 'starnest-portal.service', 'homebridge.service');
+  let restart = true;
+  try {
+    return await restore(backup, paths);
+  } catch (error) {
+    restart = !(error instanceof RecoveryRequired);
+    throw error;
+  } finally {
+    if (restart) {
+      service('start', 'homebridge.service', 'starnest-bridge-auth.service', 'starnest-portal.service',
+        'starnest-bridge-auth.timer', 'starnest-connectivity.timer');
+    }
+  }
 }
 
 async function main() {
@@ -104,14 +187,7 @@ async function main() {
   console.log('Turn off the old hub first. Two hubs with one Apple Home identity interfere with each other.');
   const service = (...args) => execFileSync('systemctl', args, {stdio:'inherit'});
   await mkdir(defaults.maintenance, {recursive:true, mode:0o700});
-  // homebridge.service rewrites its files on exit, so stop it before replacing them.
-  service('stop', 'starnest-connectivity.timer', 'starnest-portal', 'homebridge');
-  try {
-    console.log('Previous files kept in ' + await restore(backup));
-  } finally {
-    service('start', 'homebridge', 'starnest-portal', 'starnest-connectivity.timer');
-    service('restart', 'starnest-bridge-auth.service');
-  }
+  console.log('Previous files kept in ' + await restoreWithServices(backup, defaults, service));
   console.log('Restored. Sign in at https://starnest.local the way you already do.');
 }
 
