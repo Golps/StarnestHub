@@ -18,6 +18,17 @@ const engine = await new MediaEngine({
   bufferRoot: process.env.STARNEST_MEDIA_BUFFER,
 }).init();
 const body = req => readJson(req, 131072);
+// The portal edits a complete settings snapshot. Bind its revision to that
+// exact object, even if a status response is delayed across another save.
+// configure() replaces the object on commit and serializes competing writes.
+const revisions = new WeakMap();
+function settingsRevision(settings) {
+  if (!revisions.has(settings)) revisions.set(settings, randomUUID());
+  return revisions.get(settings);
+}
+function withRevision(status) {
+  return {...status, settings: {...status.settings, settingsRevision: settingsRevision(status.settings)}};
+}
 const libraryInstance = randomUUID();
 const librarySummary = () => ({
   instance: libraryInstance,
@@ -34,8 +45,13 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     const path = url.pathname;
-    if (path === '/status' && req.method === 'GET') return reply(await engine.status());
-    if (path === '/settings' && req.method === 'POST') return reply(await engine.configure(await body(req)));
+    if (path === '/status' && req.method === 'GET') return reply(withRevision(await engine.status()));
+    if (path === '/settings' && req.method === 'POST') {
+      const next = await body(req);
+      if (next.settingsRevision !== settingsRevision(engine.settings))
+        return reply({error: 'Video settings changed. Reload the page and review your changes before saving.'}, 409);
+      return reply(withRevision(await engine.configure(next)));
+    }
     if (path === '/rtsp-certificate' && req.method === 'GET') return reply(await engine.certificate());
     if (path === '/rtsp-credentials' && req.method === 'GET') return reply(engine.credentials);
     if (path === '/clips' && req.method === 'GET')

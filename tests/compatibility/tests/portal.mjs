@@ -92,8 +92,9 @@ export async function run({root, plugin, starnest, beta, check}) {
     assert.equal(devices[0].id,mediaId);
     assert.equal(devices[0].homekitEnabled,true);
     assert.deepEqual(devices[0].controls,{motion:false,light:false});
+    let previous={homekitEnabled:devices[0].homekitEnabled,controls:devices[0].controls};
     for(const [enabled,motion,light] of [[true,true,false],[true,false,true],[false,false,false],[true,true,true]]) {
-      const result=await inventory.apply([{id:mediaId,enabled,options:{motion,light}}],'synthetic');
+      const result=await inventory.apply([{id:mediaId,enabled,options:{motion,light},previous}],'synthetic');
       assert.equal(result.restarting,true);
       const expected=structuredClone(original);
       Object.assign(expected.devices[0],{exclude:!enabled,starnestExposeMotion:motion,starnestExposeLight:light});
@@ -106,12 +107,25 @@ export async function run({root, plugin, starnest, beta, check}) {
       assert.equal(reloaded[0].homekitEnabled,enabled);
       assert.deepEqual(reloaded[0].controls,{motion,light});
       assert.equal(reloaded[0].id,mediaId);
+      previous={homekitEnabled:reloaded[0].homekitEnabled,controls:reloaded[0].controls};
     }
     const malformed=structuredClone(config);
     Object.assign(malformed.devices[0],{starnestExposeMotion:'true',starnestExposeLight:1});
     for(const id of [serial, 'missing']) assert.deepEqual(map(malformed,id,false),
       {excluded:false,starnestExposeMotion:false,starnestExposeLight:false});
     assert.deepEqual(calls,Array(4).fill(['GET','POST','PUT']).flat());
+
+    // A motion toggle from an older tab carries the old sharing and light switches.
+    const stale={id:mediaId,enabled:true,options:{motion:false,light:true},previous};
+    const before=structuredClone(config);
+    for(const field of ['exclude','starnestExposeLight']) {
+      config=structuredClone(before);
+      config.devices[0][field]=!config.devices[0][field];
+      const saved=structuredClone(config);
+      await assert.rejects(inventory.apply([stale],'synthetic'),{status:409});
+      assert.deepEqual(config,saved);
+    }
+    assert.deepEqual(calls.slice(12),['GET','GET']);
   });
   await check('portal.reject','Ambiguous platforms and unsupported controls cause no write or restart', async()=>{
     const calls=[];
