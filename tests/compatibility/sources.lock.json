@@ -2,9 +2,9 @@
   "description": "Exact UTF-8 source snapshots. HomeKitDevice paths come from the indicated gitlinks.",
   "sources": {
     "starnest": {
-      "ref": "1.2.3 + recording, microphone and settings safeguards",
-      "url": "https://github.com/Golps/StarnestHub/tree/25bf68f378eebf81c3a391aa1beb983ed8b797b3",
-      "commit": "25bf68f378eebf81c3a391aa1beb983ed8b797b3"
+      "ref": "1.2.5",
+      "url": "https://github.com/Golps/StarnestHub/tree/a61f301c3d0e6d69766d63e5884eb56c0fd84df7",
+      "commit": "a61f301c3d0e6d69766d63e5884eb56c0fd84df7"
     },
     "baseline": {
       "ref": "v0.4.4",
@@ -60,9 +60,9 @@
     "beta/src/ringbuffer.js": "0e0dab10bb8a7a57e4419ddd7d6646d54ff57cc51351f105a4cd10a19907ec7c",
     "beta/src/system.js": "7efd8ebc44a109fc5461cfeab53c173b73a3d6a7a3a31d60e5992bfad2d54736",
     "starnest/LICENSE": "ebe88e0a68d58cbc6f1d19c486a3d5925f5d8f67e9ed7e17bb9a19175df95ca2",
-    "starnest/package.json": "c2db7bd7c9497e885a1067e1c5384bce16657f5f0e0b6dab59d1069c8f2edc80",
+    "starnest/package.json": "6c875db8edf0afc4cafe2fe926317b9a4222586f150bd581c8e103a6d5bd6f17",
     "starnest/portal/accessories.mjs": "9a7759d6277666fa5b1051cb74be6407dd18bba65162d388b11af9bb49d873c3",
-    "starnest/portal/backup.mjs": "e16bf391ebd440344ee2559ff6fc29da7fd755291b203ba76e78caf914061bbb",
+    "starnest/portal/backup.mjs": "a1ce92c8657b26a1048ed62a57df66c66691ab76e36f989c3dda96ee3755c502",
     "starnest/portal/device-access.mjs": "d083834d9da7ce275f30bcb30132ed799f9545089285abb74bbcef73bde7fdab",
     "starnest/portal/device-catalog.json": "b1cc84bc2d27e4981f8e61efadb5599b9a1fecd81ada41c09dfca3e4606bdb6e",
     "starnest/portal/devices.mjs": "b745a37081f74f7d4674c5837a69a60ff3cd06c5d58908d0a19a6bfa97d14f73",
@@ -80,6 +80,6 @@
     "starnest/scripts/apply-camera-patches.py": "9eceecb9ad932a22e461528f1156c683a459d22793008119d10c05d9c93e4a95",
     "starnest/scripts/install-plugins.sh": "2b94d5c5f0fe4273a832cde509a004cd4a649b31b0026bcf0db3ffa2f60d620b",
     "starnest/scripts/install-streaming-tls.sh": "30a94f3446a43048319d8a4415050f3ba046912d103e66e47b91a987f5da2202",
-    "starnest/scripts/restore-backup.mjs": "d4608610aec1cd4b0a32ff3f61266b37d974964f1147f6041e00ee00385bdcfe"
+    "starnest/scripts/restore-backup.mjs": "43f295b899d50ee71fae7a897acf24f2a0f7c6d97f5b056d098fc911dc49f09b"
   }
 }

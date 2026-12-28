@@ -6,7 +6,7 @@ import {basename, dirname, join, resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 import {pathToFileURL} from 'node:url';
 import {Writable} from 'node:stream';
-import {checkPortalTLS, openBackup, portalFiles} from '../portal/backup.mjs';
+import {authorityFiles, checkPortalTLS, openBackup, portalFiles} from '../portal/backup.mjs';
 
 const bridgeItems = ['config.json', 'auth.json', 'persist', 'accessories'];
 const defaults = {
@@ -180,7 +180,12 @@ export async function restore(backup, paths = defaults, now = Date.now()) {
     await place('key.pem', backup.tls.key, join(paths.tls, 'key.pem'), tlsOwner, 0o640);
     await place('cert.pem', backup.tls.cert, join(paths.tls, 'cert.pem'), tlsOwner, 0o644);
     await mkdir(dirname(paths.publicCertificate), {recursive:true});
-    await place('portal.crt', backup.tls.cert, paths.publicCertificate, {uid:tlsOwner.uid, gid:tlsOwner.uid}, 0o644);
+    for (const [name, file] of Object.entries(authorityFiles)) {
+      const target = join(paths.tls, file);
+      if (backup.tls[name]) await place(file, backup.tls[name], target, tlsOwner, name === 'authorityKey' ? 0o640 : 0o644);
+      else await stage(null, target);
+    }
+    await place('portal.crt', backup.tls.authority || backup.tls.cert, paths.publicCertificate, {uid:tlsOwner.uid, gid:tlsOwner.uid}, 0o644);
     await rename(snapshot, previous);
     await commit(items, previous);
     return previous;

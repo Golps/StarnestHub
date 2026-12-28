@@ -1,0 +1,12 @@
+[Unit]
+Description=Renew the Starnest portal certificate when needed
+After=time-sync.target
+
+[Service]
+Type=oneshot
+# An installation, update or restore handles the certificate itself.
+ExecStart=/usr/bin/flock --nonblock --conflict-exit-code 0 /run/lock/starnest-install.lock /bin/bash /opt/starnest/scripts/portal-certificate.sh
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+TimeoutStartSec=2min

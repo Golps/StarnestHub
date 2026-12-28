@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {certificateNotice, connectionProblem} from '../portal/public/hub.js';
+import {certificateNotice, connectionProblem, trustSteps} from '../portal/public/hub.js';
 
 const now = Date.now(), minute = 60000;
 const problem = (condition, values={}) => connectionProblem({bridge:'up', accountSaved:true, provider:'sdm',
@@ -30,10 +30,21 @@ test('a brief retry, a stopped bridge or missing monitoring does not raise an al
   assert.equal(problem('online', {health:null}), null);
 });
 
-test('certificate expiry is announced a month ahead', () => {
-  const day = 86400000;
-  assert.equal(certificateNotice(now + 31*day, now), null);
-  assert.match(certificateNotice(now + 20*day, now), /expires on/);
-  assert.match(certificateNotice(now - day, now), /expired on/);
-  assert.equal(certificateNotice(undefined, now), null);
+test('the certificate is only mentioned when the owner has something to do', () => {
+  const day = 86400000, notice = (expires, previous) => certificateNotice({certificateExpires:now + expires*day, previousTrustExpires:previous && now + previous*day}, now);
+  assert.equal(notice(50), null);
+  assert.match(notice(10), /renew its certificate, which expires on/);
+  assert.match(notice(-1), /which expired on/);
+  assert.equal(notice(300, 200), null);
+  assert.match(notice(300, 20), /do it once more before/);
+  assert.equal(notice(300, -1), null);
+  assert.equal(certificateNotice({}, now), null);
+});
+
+test('the steps for the device in use are opened', () => {
+  const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15';
+  assert.equal(trustSteps({userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X)'}), 'trustPhone');
+  assert.equal(trustSteps({userAgent:mac, maxTouchPoints:5}), 'trustPhone');
+  assert.equal(trustSteps({userAgent:mac, maxTouchPoints:0}), 'trustMac');
+  assert.equal(trustSteps({userAgent:'Mozilla/5.0 (Windows NT 10.0)'}), 'trustOther');
 });
