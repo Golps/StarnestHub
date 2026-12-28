@@ -5,6 +5,7 @@ on:
     paths:
       - 'scripts/apply-camera-patches.py'
       - 'runtime/camera-media.mjs'
+      - 'runtime/media-engine.mjs'
       - 'tests/compatibility/**'
       - '.github/workflows/compatibility.yml'
 permissions:
@@ -42,7 +43,7 @@ jobs:
           python3 -I prepare.py
       - name: Check that the frozen camera sources match this change
         run: |
-          for file in scripts/apply-camera-patches.py runtime/camera-media.mjs; do
+          for file in scripts/apply-camera-patches.py runtime/camera-media.mjs runtime/media-engine.mjs; do
             unzip -p sources.zip "starnest/$file" | cmp - "../../$file"
           done
       - name: Verify failure detection

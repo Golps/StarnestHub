@@ -121,35 +121,82 @@ test('Library groups clips by local day and ignores responses after the owner lo
   const $=fixture();
   let refresh;
   globalThis.setInterval=fn=>{refresh=fn;};
-  const page=Array.from({length:3},(_,i)=>({
-    id:String(i).padStart(32,'0'),name:'Test camera',mode:'events',categories:['person'],bytes:1024,
-    startedAt:new Date(2026,2,i===2?6:7,8,21-i).getTime(),endedAt:new Date(2026,2,i===2?6:7,8,21-i,9).getTime()
+  const page=Array.from({length:4},(_,i)=>({
+    id:String(i).padStart(32,'0'),name:'Test camera',mode:'events',categories:['person'],bytes:1024,previewAvailable:true,
+    startedAt:new Date(2026,2,i===3?6:7,8,21-i).getTime(),endedAt:new Date(2026,2,i===3?6:7,8,21-i,9).getTime()
   }));
   let pending=null;
   const api=createRecordings({notice:assert.fail,request:async path=>{
-    if(path==='media/status')return {storage:{clips:3,usedBytes:3072},settings:{recordingEnabled:true},
+    if(path==='media/status')return {storage:{clips:4,usedBytes:4096},settings:{recordingEnabled:true},
         categories:{person:'People'},cameras:[]};
     if(path==='media/clips?')return {clips:page.slice(0,2),nextCursor:page[1].id};
-    if(path.endsWith('cursor='+page[1].id))return {clips:[page[2]],nextCursor:null};
+    if(path.endsWith('cursor='+page[1].id))return {clips:[page[1],page[2],page[2],page[3]],nextCursor:null};
     if(path==='media/clips?category=person')return new Promise(resolve=>pending=resolve);
     assert.fail('Unexpected endpoint '+path);
   }});
   await api.openLibrary();
   assert.equal($('clipGrid').querySelectorAll('.clipday').length,1);
   assert.equal($('clipGrid').querySelectorAll('.clipcard').length,2);
+  const preview=$('clipGrid').querySelector('video');
+  preview.src=preview.dataset.source;
+  let reloads=0;
+  preview.load=()=>reloads++;
   await $('loadMoreClips').onclick();
+  assert.equal($('clipGrid').querySelector('video'),preview);
+  assert.equal(preview.src,preview.dataset.source);
+  assert.equal(reloads,0);
   assert.equal($('clipGrid').querySelectorAll('.clipday').length,2);
-  assert.equal($('clipGrid').querySelectorAll('.clipcard').length,3);
+  assert.equal($('clipGrid').querySelectorAll('.clipcard').length,4);
   refresh();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal($('clipGrid').querySelectorAll('.clipcard').length,3);
+  assert.equal($('clipGrid').querySelectorAll('.clipcard').length,4);
   $('clipCategory').options[1].selected=true;
   const inFlight=$('clipCategory').onchange();
   api.reset();
+  assert.equal(preview.src,undefined);
+  assert.equal(reloads,1);
   pending({clips:page,nextCursor:null});
   await inFlight;
   assert.equal($('clipGrid').children.length,0);
   assert.equal($('recordingLibrary').hidden,true);
+});
+
+test('Pagination respects midnight, concurrent deletion and a newer filter request',async t=>{
+  const $=fixture();
+  globalThis.confirm=()=>true;
+  let now=new Date(2026,2,7,23,59).getTime();
+  t.mock.method(Date,'now',()=>now);
+  const rows=Array.from({length:4},(_,i)=>({id:String(i).padStart(32,'0'),name:'Camera '+i,
+    mode:'events',categories:['person'],bytes:123,startedAt:now-i*10000,endedAt:now-i*10000+1000}));
+  let send;
+  const api=createRecordings({notice:assert.fail,request:async(path,method)=>{
+    if(path==='media/status')return {storage:{clips:4,usedBytes:492},settings:{recordingEnabled:true},
+      categories:{person:'People'},cameras:[]};
+    if(method==='DELETE')return {};
+    if(path.includes('cursor='))return new Promise(resolve=>send=resolve);
+    if(path.includes('category='))return {clips:[rows[3]],nextCursor:null};
+    return {clips:rows.slice(0,2),nextCursor:rows[1].id};
+  }});
+  const names=()=>$('clipGrid').querySelectorAll('h3').map(el=>el.textContent);
+  await api.openLibrary();
+  assert.match($('clipGrid').querySelector('.clipday').textContent,/^Today, /);
+  now+=120000;
+  const more=()=>$('loadMoreClips').onclick();
+  const overnight=more();
+  send({clips:[rows[2]],nextCursor:rows[2].id});
+  await overnight;
+  assert.match($('clipGrid').querySelector('.clipday').textContent,/^Yesterday, /);
+  const deleting=more();
+  await $('clipGrid').querySelector('.subtle').onclick();
+  send({clips:[rows[0],rows[3]],nextCursor:rows[3].id});
+  await deleting;
+  assert.deepEqual(names(),['Camera 1','Camera 2','Camera 3']);
+  const stale=more();
+  $('clipCategory').options[1].selected=true;
+  await $('clipCategory').onchange();
+  send({clips:[rows[0]],nextCursor:null});
+  await stale;
+  assert.deepEqual(names(),['Camera 3']);
 });
 
 test('The viewer steps through every page, and deleting keeps the loaded list in place',async()=>{
