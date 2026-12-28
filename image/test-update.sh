@@ -20,11 +20,14 @@ versions
 wait_for 90 'the bridge runs' bridge_up
 
 step 'Configure the camera plugin without an account'
-jq '.platforms += [{"platform":"NestAccfactory","name":"Nest","accounts":[]}]' "$storage/config.json" > "$work/config.json"
+jq '.platforms += [{"platform":"NestAccfactory","name":"Nest","accounts":[],"devices":{"SYNTHETIC1":{"exclude":true}}}]' "$storage/config.json" > "$work/config.json"
 cat "$work/config.json" > "$storage/config.json"
 inside systemctl restart homebridge
 wait_for 120 'the old camera plugin loads' loaded "$(installed homebridge-nest-accfactory)"
 wait_for 60 'Apple Home can find the published release' discoverable
+# Accfactory 1.0 ignores device settings keyed by serial number. 0.4.4 has already rewritten them as a list.
+hidden() { jq -e '.platforms[] | select(.platform == "NestAccfactory").devices | arrays | any(.serialNumber == "SYNTHETIC1" and .exclude)' "$storage/config.json" >/dev/null; }
+hidden
 pairing=$(jq -S '.bridge | {username, pin}' "$storage/config.json")
 identity=$(keys)
 
@@ -47,4 +50,5 @@ rm "$work/cookies"
 wait_for 90 'the bridge runs' bridge_up
 [[ $(jq -S '.bridge | {username, pin}' "$storage/config.json") == "$pairing" ]]
 [[ $(keys) == "$identity" ]]
+hidden
 echo 'The update works.'
