@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'scripts/apply-camera-patches.py'
+      - 'portal/devices.mjs'
       - 'runtime/camera-media.mjs'
       - 'runtime/media-engine.mjs'
       - 'runtime/media-demand.mjs'

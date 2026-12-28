@@ -16,7 +16,20 @@ export async function deviceInventory({stateDir, api, fail}) {
     return saving;
   }
 
+  function deviceOverrides(config) {
+    if (config.devices === undefined) return [];
+    if (!Array.isArray(config.devices))
+      fail(409, 'Saved Nest device overrides must be migrated to an array in Homebridge before editing them here. The existing settings were kept.');
+    return config.devices;
+  }
+
+  function findOverride(overrides, serial) {
+    return overrides.find(row => typeof row?.serialNumber === 'string' && row.serialNumber.toUpperCase() === serial.toUpperCase());
+  }
+
   async function list(accessories, configs) {
+    const config = configs[0] || {};
+    const overrides = deviceOverrides(config);
     let changed = false;
     for (const accessory of accessories) {
       if (accessory.plugin && accessory.plugin !== 'homebridge-nest-accfactory') continue;
@@ -47,11 +60,8 @@ export async function deviceInventory({stateDir, api, fail}) {
       }
     }
     if (changed) await save();
-    const config = configs[0] || {};
     return [...records.values()].map(({serial, ...device}) => {
-      const override = config.devices?.find(
-        d => typeof d.serialNumber === 'string' && d.serialNumber.toUpperCase() === serial.toUpperCase(),
-      );
+      const override = findOverride(overrides, serial);
       const controls = {};
       if (device.capabilities?.motion) controls.motion = override?.starnestExposeMotion === true;
       if (device.capabilities?.light) controls.light = override?.starnestExposeLight === true;
@@ -102,12 +112,10 @@ export async function deviceInventory({stateDir, api, fail}) {
       if (!Array.isArray(blocks) || blocks.length !== 1)
         fail(409, 'This device selection requires one configured Nest integration.');
       const config = structuredClone(blocks[0]);
-      config.devices = Array.isArray(config.devices) ? config.devices : [];
+      config.devices = deviceOverrides(config);
       for (const item of selections) {
         const serial = records.get(item.id).serial;
-        let override = config.devices.find(
-          d => typeof d.serialNumber === 'string' && d.serialNumber.toUpperCase() === serial.toUpperCase(),
-        );
+        let override = findOverride(config.devices, serial);
         if (!override) {
           override = {serialNumber: serial};
           config.devices.push(override);

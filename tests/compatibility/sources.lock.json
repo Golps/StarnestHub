@@ -65,7 +65,7 @@
     "starnest/portal/backup.mjs": "187521df8e95c0698b5cede3f2413168a37c5b29c8f59481d70213651d68b65e",
     "starnest/portal/device-access.mjs": "d083834d9da7ce275f30bcb30132ed799f9545089285abb74bbcef73bde7fdab",
     "starnest/portal/device-catalog.json": "b1cc84bc2d27e4981f8e61efadb5599b9a1fecd81ada41c09dfca3e4606bdb6e",
-    "starnest/portal/devices.mjs": "e1ba199a76074fc9b1f9fb1e4ecbdb3800fc10eaef0a5679d0f2892e4bf957b5",
+    "starnest/portal/devices.mjs": "d498c339f97c67dc3d3ddd676788ee599a17bac0b1a9185300344b67fa723d5e",
     "starnest/portal/pairing.mjs": "dcb7570e72d729142aab75f4d4b617e2a82ce34c24b8fbc72f4b42edcf000a89",
     "starnest/portal/state-file.mjs": "710176d51d3cda8fbaeacb5c38eebdb35c9677d39246e3d38cffc2024f20e21c",
     "starnest/portal/vendor/qrcode.LICENSE": "79c89a3cb577c2e8ef02f54d42afaa3dddb41cc63fec78ff30d7944e3565813a",
