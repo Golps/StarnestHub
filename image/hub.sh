@@ -4,15 +4,34 @@ work=$(mktemp -d /var/tmp/starnest-image.XXXXXX)
 root=$work/root device= hub=
 cleanup() {
   if [[ -n $hub ]]; then kill -KILL "$hub" 2>/dev/null || true; machinectl terminate starnest 2>/dev/null || true; sleep 2; fi
+  ip netns delete starnest 2>/dev/null || true
+  iptables -t nat -D POSTROUTING -s 10.77.0.0/24 -j MASQUERADE 2>/dev/null || true
+  iptables -D FORWARD -i starnest0 -j ACCEPT 2>/dev/null || true
+  iptables -D FORWARD -o starnest0 -j ACCEPT 2>/dev/null || true
   umount "$root" 2>/dev/null || true
   [[ -z $device ]] || losetup --detach "$device"
   rm -rf -- "$work"
 }
 trap cleanup EXIT
 
+# The hub gets a network of its own, because the test machine can already use ports 80 and 443.
+ip netns add starnest
+ip link add starnest0 type veth peer name eth0 netns starnest
+ip address add 10.77.0.1/24 dev starnest0
+ip link set starnest0 up
+ip -n starnest address add 10.77.0.2/24 dev eth0
+ip -n starnest link set lo up
+ip -n starnest link set eth0 up
+ip -n starnest route add default via 10.77.0.1
+sysctl --quiet --write net.ipv4.ip_forward=1
+iptables -t nat -A POSTROUTING -s 10.77.0.0/24 -j MASQUERADE
+iptables -I FORWARD -i starnest0 -j ACCEPT
+iptables -I FORWARD -o starnest0 -j ACCEPT
+
 step() { printf '\n== %s\n' "$*"; }
 start() {
-  systemd-nspawn --quiet --directory "$root" --machine starnest --boot --resolv-conf=bind-host --console=pipe \
+  systemd-nspawn --quiet --directory "$root" --machine starnest --boot \
+    --network-namespace-path=/run/netns/starnest --resolv-conf=bind-uplink --console=pipe \
     </dev/null >>"$work/console.log" 2>&1 &
   hub=$!
 }
@@ -22,7 +41,8 @@ wait_for() {  # seconds, description, command
   until "$@"; do
     if ((SECONDS > limit)); then
       echo "Timed out: $what" >&2
-      inside sh -c 'cloud-init status --long; systemctl list-jobs; journalctl --no-pager -u starnest-first-start -u homebridge -u starnest-portal -n 120; ps axf' || tail -80 "$work/console.log"
+      inside sh -c 'cloud-init status --long; systemctl list-jobs; ps axf
+        for unit in homebridge starnest-portal starnest-first-start; do journalctl --no-pager -u $unit -n 60; done' || tail -80 "$work/console.log"
       return 1
     fi
     sleep 1
@@ -30,11 +50,12 @@ wait_for() {  # seconds, description, command
   echo "OK after ${SECONDS}s: $what"
 }
 inside() { systemd-run --quiet --machine starnest --wait --pipe "$@" </dev/null; }
-page() { curl --silent --max-time 5 http://127.0.0.1/ | grep -q "$1"; }
+request() { ip netns exec starnest curl "$@"; }
+page() { request --silent --max-time 5 http://127.0.0.1/ | grep -q "$1"; }
 phase() { grep -q "\"phase\": \"$1\"" "$root/var/lib/starnest-installer/install.json" 2>/dev/null; }
 portal() {  # path, extra curl options
   local path=$1; shift
-  curl --silent --max-time 20 --cacert "$root/etc/starnest/tls/cert.pem" --resolve starnest.local:443:127.0.0.1 \
+  request --silent --max-time 20 --cacert "$root/etc/starnest/tls/cert.pem" --resolve starnest.local:443:127.0.0.1 \
     --cookie "$work/cookies" --cookie-jar "$work/cookies" -H 'Content-Type: application/json' \
     -H 'Origin: https://starnest.local' "$@" "https://starnest.local/api/$path"
 }

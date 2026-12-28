@@ -1,6 +1,6 @@
 #!/bin/bash
 # Set up a hub with the latest published release, then update it to the one built from this checkout.
-# Run npm run build first. Usage: sudo bash image/test-update.sh starnest.img. Uses ports 80 and 443. The image is not changed.
+# Run npm run build first. Usage: sudo bash image/test-update.sh starnest.img. The image is not changed.
 set -euo pipefail
 . "$(dirname -- "${BASH_SOURCE[0]}")/hub.sh"
 storage=$root/var/lib/homebridge

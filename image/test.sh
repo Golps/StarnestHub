@@ -1,6 +1,6 @@
 #!/bin/bash
 # Start a built card image like a new hub, on ARM64 Linux with systemd-nspawn, and set it up.
-# Run npm run build first. Usage: sudo bash image/test.sh starnest.img. Uses ports 80 and 443. The image is not changed.
+# Run npm run build first. Usage: sudo bash image/test.sh starnest.img. The image is not changed.
 set -euo pipefail
 . "$(dirname -- "${BASH_SOURCE[0]}")/hub.sh"
 
