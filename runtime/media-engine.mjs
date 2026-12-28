@@ -943,6 +943,11 @@ export class MediaEngine {
         '-hide_banner',
         '-loglevel',
         'error',
+        // A demux error can otherwise yield a successful exit and a playable
+        // prefix. Keep all original parts for retry instead of deleting them.
+        '-xerror',
+        '-abort_on',
+        'empty_output',
         '-f',
         'concat',
         '-safe',

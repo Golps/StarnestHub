@@ -2,9 +2,9 @@
   "description": "Exact UTF-8 source snapshots. HomeKitDevice paths come from the indicated gitlinks.",
   "sources": {
     "starnest": {
-      "ref": "1.2.3 + guard stale device switches",
-      "url": "https://github.com/Golps/StarnestHub/tree/81b740cdcda22ff42b3509a1a412a92b2df693b8",
-      "commit": "81b740cdcda22ff42b3509a1a412a92b2df693b8"
+      "ref": "1.2.3 + recording safeguards",
+      "url": "https://github.com/Golps/StarnestHub/tree/a4dce6cefb3ed978fdd2065f26bf02ced706391f",
+      "commit": "a4dce6cefb3ed978fdd2065f26bf02ced706391f"
     },
     "baseline": {
       "ref": "v0.4.4",
@@ -75,8 +75,8 @@
     "starnest/runtime/media-common.mjs": "b456204e26f1ed56d8342f596468ac5e8887dff21842e7cfd350f48275ee5856",
     "starnest/runtime/media-demand.mjs": "180b160a2ac7d4b61854d59682ef8a0b73551e16c6706daeccb6eb337577d009",
     "starnest/runtime/media-dependency.json": "7e7b3c00fae1ff07a06f0fb32647a96f8715af7ac2d7d2c5344c23f172abb1a2",
-    "starnest/runtime/media-engine.mjs": "4968c50c8672f67f3ea2959ba56f67b96221d02729fec41e645d594aa09165c8",
-    "starnest/runtime/media-server.mjs": "c4dfb5bc6ac388835eefe378b5e905421ae4438de7e385ea2575aee831a23a86",
+    "starnest/runtime/media-engine.mjs": "87d82a77a3998174846f40a3becf4e84244511674984b3dbc84fe65658127674",
+    "starnest/runtime/media-server.mjs": "b1179bb5c40fbca7b515813ade5ebbad6133258f905d6ca3685dce018f53c28a",
     "starnest/scripts/apply-camera-patches.py": "9d45d168577e7db9442aeeb60b116287a1b282ab979ce6e3d362298e56c27803",
     "starnest/scripts/install-plugins.sh": "2b94d5c5f0fe4273a832cde509a004cd4a649b31b0026bcf0db3ffa2f60d620b",
     "starnest/scripts/install-streaming-tls.sh": "30a94f3446a43048319d8a4415050f3ba046912d103e66e47b91a987f5da2202",
