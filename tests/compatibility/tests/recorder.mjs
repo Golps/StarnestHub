@@ -343,6 +343,20 @@ export async function run({root, starnest, check}) {
     await e.collect(job,segments);
     await e.collect(job,segments);
     assert.equal(job.parts.length,8);
+    const ffmpegRun=e.ffmpegRun.bind(e);
+    e.ffmpegRun=async args=>{
+      e.ffmpegRun=ffmpegRun;
+      await writeFile(args.at(-1),'partial output');
+      throw Error('Temporary remux failure');
+    };
+    await e.finalize(job);
+    assert.equal(e.clips.size,0,'A failed remux published its partial output');
+    assert.equal(e.jobs.get(job.id),job,'A failed remux lost the recording job');
+    assert.ok(job.retryAt>Date.now(),'Remux failure did not schedule a delayed retry');
+    const original=await readFile(seed);
+    for(const part of job.parts)
+      assert.deepEqual(await readFile(join(e.pendingRoot,job.id,part.file)),original);
+    job.retryAt=Date.now();
     await e.finalize(job);
     assert.equal(e.error,'');
     assert.equal(e.jobs.size,0);
