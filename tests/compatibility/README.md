@@ -15,7 +15,7 @@ python3 -I run.py --json > results.json
 
 Use Linux with Python 3.10+, libseccomp.so.2, Node 24 (tested), GNU tar, gzip, OpenSSL 3, FFmpeg and ffprobe. The runner also accepts Node 22.20+ on 22.x or 26.x. It finds Node on PATH and resolves child tools from /usr/bin and /bin. Media fixtures require lavfi, libx264, AAC and MP4 support. No pip or npm installation is needed. Host FFmpeg is a fixture generator and decoder. A passing lab does not certify a production FFmpeg build, Homebridge 2.6.0 or its HAP version.
 
-Both lanes must pass all 53 checks. Use `--only baseline` or `--only beta` to diagnose one lane. The default and `--strict` gates both reject failures, skipped cases, blockers, unexpected passes, duplicate or missing checks and source drift. JSON includes commit IDs, runtime versions, full patch hashes and matching edit counts. A green matrix does not qualify a beta for deployment.
+Both lanes must pass all 56 checks. Use `--only baseline` or `--only beta` to diagnose one lane. The default and `--strict` gates both reject failures, skipped cases, blockers, unexpected passes, duplicate or missing checks and source drift. JSON includes commit IDs, runtime versions, full patch hashes and matching edit counts. A green matrix does not qualify a beta for deployment.
 
 ## Regression coverage
 
@@ -27,10 +27,12 @@ Both lanes must pass all 53 checks. Use `--only baseline` or `--only beta` to di
 | `camera.events` | Forward camera events to the media helper and stop it during teardown. |
 | `stream.publisher` | Publish video and optional audio to the same local MediaMTX path using 0.4.4 pipes or beta.27's session-owned loopback RTSP input. |
 
+- `stream.admission` and `recording.admission` verify that offline, disabled, migrating or retrying cameras leave startup capacity available for other cameras. The two-second spacing and memory threshold still apply.
 - `stream.replacement` exercises publisher demand across a protocol change. `stream.dispatch` uses the actual HomeKitDevice dispatcher, camera and Streamer with synthetic transports. It checks live view, recording, buffering and local publishing after migration, including a start queued behind a protocol switch.
 - `stream.recovery` checks failed publishers, late starts and mute or privacy changes during a delayed recorder response. Independent HKSV buffering must continue. A retired callback must leave the new publisher alone.
 - `stream.events` checks reclassification during delivery, retries, duplicate suppression, the 100-row limit and teardown. `stream.episodes` follows distinct doorbell presses with the same track ID through the recorder.
 - `stream.dispatch` also covers a failed event delivery followed by identical upstream polls. The adapter retries on registration for up to 30 seconds. `recording.event-retry` checks that a slow admission and its revision produce one job and that queued revisions respect an intervening opt-out.
+- `recording.resume` restarts the recorder in the middle of a capture and checks that the saved segments become a playable clip.
 - `recording.catalog` checks updates during a save and recovery after a write failure. `recording.pressure` checks that authorized jobs copy finished segments before cleanup. `recording.publisher-timeout` checks the last buffered segment after a publisher disappears and the return to continuous recording after it reconnects.
 - `recording.revocation` checks that changes to recording permissions retire incompatible jobs while preserving completed parts. `recording.mp4` decodes a recording after a failed remux and a shortened recording after the next segment exceeds the clip limit. It also checks that corrupt storage totals cannot cause automatic cleanup to remove a valid clip.
 - `rtsps.reconfigure` checks that a settings save revokes reader access even when maintenance stalls or fails. `rtsps.demand` runs the demand worker and IPC handler with synthetic process and socket boundaries. It checks worker overlap, expiry and stale requests after MediaMTX exits or export is disabled. `pairing.scope` checks that a restore clears stale destination sessions and recovery codes.
