@@ -374,6 +374,25 @@ export async function run({root, starnest, check}) {
     assert.deepEqual(preview.streams.map(s=>s.codec_name),['h264']);
     assert.ok(+preview.format.duration>0 && +preview.format.duration<=8.2);
     assert.equal(probe(work,name+'.jpg').streams[0].codec_name,'mjpeg');
+
+    // A later segment hits the clip cap. The first fragment can be remuxed
+    // on its own, using the same on-disk source and a simulated byte cost.
+    await e.events(a,[{id:b,start:time*1000,end:time*1000,categories:['person']}]);
+    const [shortJob]=e.jobs.values();
+    const [first,refused]=segments;
+    await e.collect(shortJob,[first,{...refused,bytes:256*1024**2}]);
+    assert.deepEqual(await readFile(join(e.pendingRoot,shortJob.id,first.file)),original);
+    await e.finalize(shortJob);
+    const short=e.clips.get(shortJob.id);
+    assert.equal(short.startedAt,first.at);
+    assert.equal(short.endedAt,first.end);
+    assert.equal(short.previewAvailable,false);
+    const saved=join(e.recordingsDir,short.id+'.mp4');
+    const shortMedia=probe(work,saved);
+    assert.deepEqual(shortMedia.streams.map(s=>s.codec_name),['h264','aac']);
+    assert.ok(+shortMedia.format.duration>=1.8 && +shortMedia.format.duration<=2.2);
+    exec(work,'ffmpeg',['-nostdin','-v','error','-xerror','-i',saved,'-f','null','-']);
+
     const previous = e.credentials.password;
     await e.close();
     const reopened = await new MediaEngine(paths).init();

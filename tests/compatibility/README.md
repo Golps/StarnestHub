@@ -1,6 +1,6 @@
 # Starnest 1.2.1 camera compatibility lab
 
-Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.4 and 1.0.0-beta.27. It compares **frozen sources**, including [the Starnest camera and restore code](https://github.com/Golps/StarnestHub/tree/0ef48c62c2616a256ee0973ad8e314094c464023) based on 1.2.1. Released 1.2.1 predates these changes. The installer still selects 0.4.4. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
+Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.4 and 1.0.0-beta.27. It compares **frozen sources**, including [the Starnest camera and restore code](https://github.com/Golps/StarnestHub/tree/1d591620e63c15e1d1aef50af11f30af5bc0c1b2) based on 1.2.1. Released 1.2.1 predates these changes. The installer still selects 0.4.4. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
 
 ## Run
 
@@ -32,7 +32,7 @@ Both lanes must pass all 53 checks. Use `--only baseline` or `--only beta` to di
 - `stream.events` checks reclassification during delivery, retries, duplicate suppression, the 100-row limit and teardown. `stream.episodes` follows distinct doorbell presses with the same track ID through the recorder.
 - `stream.dispatch` also covers a failed event delivery followed by identical upstream polls. The adapter retries on registration for up to 30 seconds. `recording.event-retry` checks that a slow admission and its revision produce one job and that queued revisions respect an intervening opt-out.
 - `recording.catalog` checks updates during a save and recovery after a write failure. `recording.pressure` checks that authorized jobs copy finished segments before cleanup. `recording.publisher-timeout` checks the last buffered segment after a publisher disappears and the return to continuous recording after it reconnects.
-- `recording.revocation` checks that changes to recording permissions retire incompatible jobs while preserving completed parts. `recording.mp4` checks that corrupt storage totals do not cause automatic cleanup to remove a valid clip.
+- `recording.revocation` checks that changes to recording permissions retire incompatible jobs while preserving completed parts. `recording.mp4` decodes a recording after a failed remux and a shortened recording after the next segment exceeds the clip limit. It also checks that corrupt storage totals cannot cause automatic cleanup to remove a valid clip.
 - `rtsps.reconfigure` checks that a settings save revokes reader access even when maintenance stalls or fails. `pairing.scope` checks that a restore clears stale destination sessions and recovery codes.
 
 From the repository root, run `node --test tests/media-recovery.mjs tests/backup.mjs` and `python3 -B tests/update.py` for additional fault injection against the checkout. These checks exercise concurrent deletion, a Linux file lock shared by maintenance operations, service failures and interrupted rollback. They use disposable files and simulate the service manager and separate filesystems. Actual power loss requires hardware testing.
