@@ -20,6 +20,7 @@ export const readFile = (path, ...args) =>
 export function spawn(binary, args, opts) {
   if (binary === 'mock-mediamtx') {
     const proc = new EventEmitter();
+    proc.env = opts.env;
     proc.kill = () => { queueMicrotask(() => proc.emit('exit', 0)); return true; };
     return proc;
   }

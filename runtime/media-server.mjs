@@ -50,15 +50,15 @@ const server = http.createServer(async (req, res) => {
       await engine.events(match[1], data.events);
       return reply({ok: true});
     }
-    match = /^\/internal\/demand\/([a-f0-9]{64})$/.exec(path);
+    match = /^\/internal\/demand\/([a-f0-9]{64})\/([a-f0-9]{32})\/([a-f0-9]{32})$/.exec(path);
     if (match && req.method === 'POST') {
+      if (match[2] !== engine.demandGeneration) return reply({error: 'MediaMTX process retired'}, 410);
       if (!engine.cameras.has(match[1])) return reply({error: 'Camera not ready'}, 404);
-      await body(req);
-      engine.demand.set(match[1], Date.now() + 10000);
+      if (!engine.renewDemand(match[1], match[2], match[3])) return reply({error: 'Stream demand unavailable'}, 409);
       return reply({ok: true});
     }
     if (match && req.method === 'DELETE') {
-      engine.demand.delete(match[1]);
+      engine.releaseDemand(match[1], match[2], match[3]);
       return reply({ok: true});
     }
     match = /^\/clips\/([a-f0-9]{32})\/thumbnail$/.exec(path);
