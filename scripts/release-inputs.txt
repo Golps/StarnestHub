@@ -58,6 +58,7 @@ portal/vendor/webauthn.LICENSE
 portal/vendor/webauthn.mjs
 portal/video-security.mjs
 portal/welcome.mjs
+runtime/camera-audio.mjs
 runtime/camera-media.mjs
 runtime/camera-performance.mjs
 runtime/ffmpeg-npm-shrinkwrap.json
