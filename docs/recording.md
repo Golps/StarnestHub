@@ -51,3 +51,5 @@ These guards protect service availability; they do not establish capacity for ni
 Recordings, credentials, metadata, and sessions remain in protected appliance state directories and are excluded from source and release bundles. Preserve those directories during updates. The hub’s [encrypted backup](installation.md#back-up-and-move-to-a-new-hub) does not include recordings. Nothing is uploaded to a cloud service.
 
 If clip assembly fails, the recorder retries up to twice using the saved fragments. After repeated failures or a restart before assembly completes, copied fragments remain in `.pending` on the encrypted recording volume for manual recovery. They take disk space and appear in the library only if the completed clip can be verified. Footage still in the memory buffer can be lost during shutdown.
+
+If the next segment would exceed a storage limit, the recorder keeps the segments it has already saved. It assembles the shorter clip when there is enough temporary space above the free-space reserve. The original video remains playable once saved. The recorder skips thumbnails and previews for these shortened clips to limit disk use.

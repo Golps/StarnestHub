@@ -29,6 +29,8 @@ export const defaults = {
 const GB = 1000000000,
   MiB = 1024 * 1024;
 const bufferBudget = 40 * MiB;
+const storageReserve = 5 * GB;
+const maxJobBytes = 256 * MiB;
 const storageLimit = 'Storage limit reached. Recording is paused.';
 const awaitingRecovery = 'A recording is awaiting recovery. Check storage and restart the recorder.';
 const savedFragments = 'Recording fragments are kept in the recording volume for manual recovery.';
@@ -212,6 +214,7 @@ export class MediaEngine {
     this.cameras = new Map();
     this.clips = new Map();
     this.jobs = new Map();
+    this.continuousCutoffs = new Map();
     this.admitting = new Set();
     this.eventBatches = new Map();
     this.eventEnabledAt = new Map();
@@ -376,7 +379,7 @@ export class MediaEngine {
         usedBytes: this.clipBytes(),
         freeBytes: fs.bavail * fs.bsize,
         limitBytes: this.settings.maxStorageGB * GB,
-        reservedBytes: 5 * GB,
+        reservedBytes: storageReserve,
         clips: this.clips.size,
       },
       rtspPort: this.tlsPort,
@@ -422,6 +425,9 @@ export class MediaEngine {
       }
       this.eventEnabledAt = enabled;
       this.settings = next;
+      for (const id of this.continuousCutoffs.keys())
+        if (!next.recordingEnabled || !next.cameras.some(row => row.id === id && row.record && row.mode === 'continuous'))
+          this.continuousCutoffs.delete(id);
       this.problems.delete('vault');
       // A delayed batch can only lose permissions. Turning recording back on
       // must not turn a request queued before the opt-out into a new clip.
@@ -545,7 +551,7 @@ export class MediaEngine {
         j =>
           j.cameraId === id &&
           j.mode === 'events' &&
-          !j.finalizeAttempts &&
+          !j.finalizeAttempts && !j.sealed &&
           j.retiredAt === undefined &&
           event.end >= j.startAt &&
           event.start <= j.endAt + 1000 &&
@@ -600,7 +606,8 @@ export class MediaEngine {
       await this.ensureVault();
       const fs = await statfs(this.recordingsDir);
       if (!eligible()) return;
-      if ((!this.settings.autoOverwrite && this.clipBytes() >= this.settings.maxStorageGB * GB) || fs.bavail * fs.bsize < 5 * GB) {
+      if ((!this.settings.autoOverwrite && this.clipBytes() >= this.settings.maxStorageGB * GB) ||
+          fs.bavail * fs.bsize < storageReserve) {
         this.problems.set('storage', storageLimit);
         return;
       }
@@ -644,20 +651,17 @@ export class MediaEngine {
 
   async collect(job, segments) {
     await this.ensureVault();
-    if (job.finalizeAttempts) return;
+    if (job.finalizeAttempts || job.sealed) return;
     for (const segment of segments) {
       if (!segment.closed || segment.end <= job.startAt || segment.at >= job.endAt || job.names.has(segment.file))
         continue;
       const fs = await statfs(this.recordingsDir);
       if (job.retiredAt !== undefined && segment.end > job.retiredAt) continue;
       const total = this.clipBytes() + this.jobBytes();
-      if (
-        fs.bavail * fs.bsize < 5 * GB + segment.bytes ||
-        total + segment.bytes > this.settings.maxStorageGB * GB ||
-        job.bytes + segment.bytes > 256 * MiB
-      ) {
-        this.problems.set('storage', storageLimit);
-        await this.discard(job);
+      const full = fs.bavail * fs.bsize < storageReserve + segment.bytes ||
+        total + segment.bytes > this.settings.maxStorageGB * GB;
+      if (full || job.bytes + segment.bytes > maxJobBytes) {
+        await this.seal(job, full);
         return;
       }
       const target = join(this.pendingRoot, job.id, segment.file);
@@ -678,9 +682,27 @@ export class MediaEngine {
         job.bytes += segment.bytes;
       } catch (e) {
         await rm(temporary, {force: true}).catch(() => {});
+        if (e.code === 'ENOSPC' || e.code === 'EDQUOT') {
+          await this.seal(job, true);
+          return;
+        }
         if (e.code !== 'ENOENT') throw e;
       }
     }
+  }
+
+  async seal(job, full) {
+    if (full) {
+      this.storageFull = true;
+      this.problems.set('storage', storageLimit);
+    }
+    if (!job.parts.length) return this.discard(job);
+    // Save the authorized prefix once. A later event revision or continuous
+    // capture must not extend this clip or copy the same fragments again.
+    job.sealed = true;
+    job.endAt = job.parts.reduce((end, part) => Math.max(end, part.end), 0);
+    if (job.mode === 'continuous')
+      this.continuousCutoffs.set(job.cameraId, Math.max(this.continuousCutoffs.get(job.cameraId) ?? 0, job.endAt));
   }
 
   async discard(job) {
@@ -716,12 +738,23 @@ export class MediaEngine {
     }
     if (this.closed || job.finalizing || this.remuxing || Date.now() < (job.retryAt ?? 0)) return;
     job.finalizing = true;
-    job.finalizeAttempts = (job.finalizeAttempts ?? 0) + 1;
     this.remuxing = true;
     const dir = join(this.pendingRoot, job.id);
     const working = join(dir, 'working.mp4');
     let complete = false;
+    job.finalizeAttempts = (job.finalizeAttempts ?? 0) + 1;
     try {
+      if (job.sealed) {
+        const fs = await statfs(this.recordingsDir);
+        // Stream copy needs temporary space for another copy of the media,
+        // plus room for container metadata. Leave the physical reserve free.
+        if (fs.bavail * fs.bsize < storageReserve + job.bytes + MiB) {
+          job.finalizeAttempts--;
+          job.retryAt = Date.now() + remuxRetryDelay;
+          this.problems.set('clip', 'Saved recording fragments are waiting for space to assemble the clip.');
+          return;
+        }
+      }
       if (!job.parts.length) {
         this.problems.set('clip', 'An event arrived without buffered video; no empty clip was saved.');
         await this.discard(job);
@@ -768,54 +801,57 @@ export class MediaEngine {
       // The original is complete. Recovery must not depend on optional FFmpeg
       // work finishing before a shutdown. Promote only finished derivatives.
       await atomicJSON(join(dir, 'ready.json'), row);
-      try {
-        await this.ffmpegRun([
-          '-hide_banner',
-          '-loglevel',
-          'error',
-          '-ss',
-          String(Math.max(0, Math.min((row.endedAt - row.startedAt) / 1000 - 1, row.eventOffsetSeconds + 1))),
-          '-i',
-          output,
-          '-frames:v',
-          '1',
-          '-vf',
-          'scale=480:-2',
-          '-q:v',
-          '4',
-          '-y',
-          join(dir, 'working.jpg'),
-        ]);
-        await rename(join(dir, 'working.jpg'), join(dir, 'output.jpg'));
-      } catch {}
-      const previewStart = Math.max(0, Math.min((row.endedAt - row.startedAt) / 1000 - 1, row.eventOffsetSeconds));
-      try {
-        await this.ffmpegRun([
-          '-hide_banner',
-          '-loglevel',
-          'error',
-          '-ss',
-          String(previewStart),
-          '-i',
-          output,
-          '-t',
-          '8',
-          '-vf',
-          'scale=320:-2,fps=6',
-          '-an',
-          '-c:v',
-          'libx264',
-          '-preset',
-          'ultrafast',
-          '-crf',
-          '30',
-          '-movflags',
-          '+faststart',
-          '-y',
-          join(dir, 'working.preview.mp4'),
-        ]);
-        await rename(join(dir, 'working.preview.mp4'), join(dir, 'output.preview.mp4'));
-      } catch {}
+      // Use the available scratch space for the original when capture was limited.
+      if (!job.sealed) {
+        try {
+          await this.ffmpegRun([
+            '-hide_banner',
+            '-loglevel',
+            'error',
+            '-ss',
+            String(Math.max(0, Math.min((row.endedAt - row.startedAt) / 1000 - 1, row.eventOffsetSeconds + 1))),
+            '-i',
+            output,
+            '-frames:v',
+            '1',
+            '-vf',
+            'scale=480:-2',
+            '-q:v',
+            '4',
+            '-y',
+            join(dir, 'working.jpg'),
+          ]);
+          await rename(join(dir, 'working.jpg'), join(dir, 'output.jpg'));
+        } catch {}
+        const previewStart = Math.max(0, Math.min((row.endedAt - row.startedAt) / 1000 - 1, row.eventOffsetSeconds));
+        try {
+          await this.ffmpegRun([
+            '-hide_banner',
+            '-loglevel',
+            'error',
+            '-ss',
+            String(previewStart),
+            '-i',
+            output,
+            '-t',
+            '8',
+            '-vf',
+            'scale=320:-2,fps=6',
+            '-an',
+            '-c:v',
+            'libx264',
+            '-preset',
+            'ultrafast',
+            '-crf',
+            '30',
+            '-movflags',
+            '+faststart',
+            '-y',
+            join(dir, 'working.preview.mp4'),
+          ]);
+          await rename(join(dir, 'working.preview.mp4'), join(dir, 'output.preview.mp4'));
+        } catch {}
+      }
       await this.publishClip(dir, row);
       this.problems.delete('clip');
       await this.discard(job);
@@ -866,7 +902,7 @@ export class MediaEngine {
       // committed only after all files are removed, so track work in flight too.
       const settings = this.settings;
       let revision = this.clipsRevision;
-      const current = () => !this.closed && this.#ownerDeletes === 0 && this.clipsRevision === revision &&
+      const current = () => !this.closed && !this.remuxing && this.#ownerDeletes === 0 && this.clipsRevision === revision &&
         this.settings === settings && settings.autoOverwrite;
       if (!current() || !this.clips.size) return;
       const fs = await statfs(this.recordingsDir);
@@ -879,7 +915,7 @@ export class MediaEngine {
       for (const row of rows) {
         const expired =
           settings.retentionDays > 0 && row.endedAt <= Date.now() - settings.retentionDays * 86400000;
-        if (!expired && total < settings.maxStorageGB * GB - 256 * MiB && free > 5 * GB + 256 * MiB) break;
+        if (!expired && total < settings.maxStorageGB * GB - maxJobBytes && free > storageReserve + maxJobBytes) break;
         await this.ensureVault();
         if (!current()) break;
         await this.#eraseClip(row.id);
@@ -1084,8 +1120,8 @@ export class MediaEngine {
       const disk = await statfs(this.recordingsDir);
       const used = this.clipBytes() + this.jobBytes();
       this.storageFull =
-        disk.bavail * disk.bsize < 5 * GB ||
-        (!this.settings.autoOverwrite && used >= this.settings.maxStorageGB * GB - 256 * MiB);
+        disk.bavail * disk.bsize < storageReserve ||
+        (!this.settings.autoOverwrite && used >= this.settings.maxStorageGB * GB - maxJobBytes);
       if (this.storageFull) this.problems.set('storage', storageLimit);
       else this.problems.delete('storage');
       for (const row of this.settings.cameras) {
@@ -1099,6 +1135,7 @@ export class MediaEngine {
         ) {
           const startAt = Math.max(
             Date.now() - 10000,
+            this.continuousCutoffs.get(row.id) ?? 0,
             ...[...this.jobs.values()].filter(j => j.cameraId === row.id).map(j => j.endAt),
           );
           await this.createJob(row.id, {mode: 'continuous', startAt, endAt: startAt + 60000, categories: []});
@@ -1116,17 +1153,17 @@ export class MediaEngine {
           continue;
         }
         const overdue = Date.now() - job.endAt;
-        if (overdue <= 6000) continue;
+        if (!job.sealed && overdue <= 6000) continue;
         // The last segment can still look open when the six-second grace
         // expires. Allow one registration timeout for a lost publisher.
         const tail = segments.at(-1);
-        if (!job.finalizeAttempts && tail && !tail.closed && tail.at < job.endAt && tail.end > job.startAt &&
+        if (!job.sealed && !job.finalizeAttempts && tail && !tail.closed && tail.at < job.endAt && tail.end > job.startAt &&
             overdue < registrationTimeout && (job.retiredAt === undefined || tail.end <= job.retiredAt)) continue;
         if (job.retiredAt !== undefined && !job.parts.length) {
           await this.discard(job);
           continue;
         }
-        if (!this.remuxing)
+        if (!this.remuxing && Date.now() >= (job.retryAt ?? 0))
           void this.finalize(job).catch(() =>
             this.problems.set('clip', 'A clip could not be finalized. Check storage.'),
           );

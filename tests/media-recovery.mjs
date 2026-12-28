@@ -231,6 +231,138 @@ test('recording opt-out while promoting a segment excludes that segment',async t
   assert.deepEqual(await readdir(dir),[]);
 });
 
+for (const limit of ['free space', 'library budget', 'clip size', 'filesystem quota']) {
+  test(`preserve the captured prefix when a later copy exceeds ${limit}`,async t=>{
+    let free=10_000_000_000;
+    diskSpace(t,()=>free);
+    const start=await fixture(t), engine=await start();
+    let now=Date.now();
+    t.mock.method(Date,'now',()=>now);
+    const {job,segment,original}=await bufferedRecording(engine,'c'.repeat(32),now);
+    const previous=await clip(engine,'1',now-20_000);
+    job.endAt=now+60_000; // The recorder must not wait for the original post-roll.
+    engine.jobs.set(job.id,job);
+    engine.settings={...defaults,maxStorageGB:1,autoOverwrite:false};
+    const prefix=job.parts[0];
+    const file=Math.floor(now/1000)+'-000000.mp4', later=join(engine.runDir,file);
+    await writeFile(later,original);
+    if(limit==='free space')free=5_000_000_000+original.length-1;
+    if(limit==='library budget')previous.storageBytes=1_000_000_000-job.bytes;
+    if(limit==='filesystem quota'){
+      const copyFile=fs.copyFile;
+      const copying=t.mock.method(fs,'copyFile',async (source,target)=>{
+        if(source!==later)return copyFile(source,target);
+        await writeFile(target,'incomplete segment');
+        throw Object.assign(Error('Synthetic quota failure'),{code:'EDQUOT'});
+      });
+      syncBuiltinESMExports();
+      t.after(()=>{copying.mock.restore();syncBuiltinESMExports();});
+    }
+    const refused={path:later,file,at:now,end:now+1000,
+      bytes:limit==='clip size'?256*1024**2:original.length,closed:true};
+    engine.segments=async()=>[refused];
+    await engine.collect(job,[refused]);
+    assert.deepEqual(await readFile(segment),original);
+    assert.deepEqual(await readdir(join(engine.pendingRoot,job.id)),[prefix.file]);
+
+    const calls=[];
+    engine.ffmpegRun=async args=>{
+      calls.push(args);
+      const inputs=await readFile(join(engine.pendingRoot,job.id,'parts.txt'),'utf8');
+      assert.equal(inputs,"file '"+prefix.file+"'\n");
+      await writeFile(args.at(-1),original);
+    };
+    const finalize=engine.finalize.bind(engine);
+    let publication;
+    engine.finalize=job=>publication=finalize(job);
+    if(limit==='free space'){
+      await engine.tick();
+      await publication;
+      assert.equal(calls.length,0,'Remux must defer if writing scratch would consume the reserve');
+      assert.deepEqual(await readFile(segment),original);
+      free=10_000_000_000;
+      await engine.tick();
+      await publication;
+      assert.equal(calls.length,0,'A headroom retry must respect its delay');
+      now+=15_000;
+    }
+    await engine.tick();
+    assert.ok(publication,'The captured prefix was not queued for finalization');
+    await publication;
+    assert.equal(calls.length,1,'A constrained remux should skip optional derivatives');
+    assert.equal(engine.clips.get(job.id).startedAt,prefix.at);
+    assert.equal(engine.clips.get(job.id).endedAt,prefix.end);
+    assert.deepEqual(await readFile(join(engine.recordingsDir,job.id+'.mp4')),original);
+    assert.equal(await readFile(join(engine.recordingsDir,previous.id+'.mp4'),'utf8'),'synthetic');
+  });
+}
+
+test('a continuous clip sealed by quota does not repeat its captured prefix',async t=>{
+  diskSpace(t);
+  const start=await fixture(t), engine=await start();
+  const now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  const {job,segment,original}=await bufferedRecording(engine,'c'.repeat(32),now+10_000);
+  job.mode='continuous';
+  job.categories=[];
+  job.endAt=now+60_000;
+  engine.jobs.set(job.id,job);
+  engine.register(id,{status:'streaming',online:true,name:'Fixture',model:'Example'});
+  engine.settings={...defaults,recordingEnabled:true,cameras:[{id,record:true,mode:'continuous',categories:[]}]};
+  engine.restartMTX=async()=>{};
+  engine.ffmpegRun=async args=>writeFile(args.at(-1),original);
+  const prefix=job.parts[0];
+  const savedSource=join(engine.runDir,prefix.file);
+  await cp(segment,savedSource);
+  const file=Math.floor(now/1000)+'-000000.mp4', source=join(engine.runDir,file);
+  await writeFile(source,original);
+  const next={file,path:source,at:prefix.end,end:prefix.end+2000,bytes:original.length,closed:true};
+  await engine.collect(job,[{...next,bytes:256*1024**2}]);
+  const finalize=engine.finalize.bind(engine);
+  let publication;
+  engine.finalize=job=>publication=finalize(job);
+  engine.segments=async()=>[];
+  await engine.tick();
+  assert.ok(publication);
+  await publication;
+  assert.equal(engine.clips.get(job.id).endedAt,prefix.end);
+  engine.segments=async()=>[{...prefix,path:savedSource,bytes:original.length,closed:true},next];
+  await engine.tick();
+  const [active]=engine.jobs.values();
+  assert.ok(active.startAt>=prefix.end,'The next clip restarted inside the saved prefix');
+  assert.deepEqual(active.parts.map(part=>part.file),[file]);
+});
+
+test('temporary remux allocation does not make cleanup evict another clip',async t=>{
+  let free=10_000_000_000;
+  diskSpace(t,()=>free);
+  const start=await fixture(t), engine=await start();
+  const now=Date.now(), previous=await clip(engine,'1',now-20_000);
+  const {job,original}=await bufferedRecording(engine,'c'.repeat(32),now);
+  engine.jobs.set(job.id,job);
+  const copying=Promise.withResolvers(), resume=Promise.withResolvers();
+  engine.ffmpegRun=async args=>{
+    if(args.includes('concat')){
+      free=5_000_000_000+256*1024**2-1;
+      copying.resolve();
+      await resume.promise;
+      free=10_000_000_000;
+    }
+    await writeFile(args.at(-1),original);
+  };
+  const publication=engine.finalize(job);
+  try{
+    await Promise.race([copying.promise,publication.then(()=>assert.fail('The remux was not started'))]);
+    await engine.prune();
+  }finally{
+    resume.resolve();
+    await publication;
+  }
+  assert.ok(engine.clips.has(job.id));
+  assert.ok(engine.clips.has(previous.id));
+  assert.equal(await readFile(join(engine.recordingsDir,previous.id+'.mp4'),'utf8'),'synthetic');
+});
+
 async function clip(engine,name,startedAt=0,write=true){
   const row={id:name.repeat(32),cameraId:id,name:'Example',startedAt,endedAt:startedAt+1000,categories:[],mode:'continuous',bytes:9};
   if(write)await writeFile(join(engine.recordingsDir,row.id+'.mp4'),'synthetic');
