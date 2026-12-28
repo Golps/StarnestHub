@@ -255,12 +255,14 @@ export class MediaEngine {
 
   async init() {
     await this.ensureVault();
+    let missingSettings = false;
     for (const dir of [this.stateDir, this.recordingsDir, this.runDir, this.bufferRoot, this.pendingRoot])
       await mkdir(dir, {recursive: true, mode: 0o700});
     try {
       this.settings = validateSettings(JSON.parse(await readFile(join(this.stateDir, 'settings.json'), 'utf8')));
     } catch (e) {
       if (e.code !== 'ENOENT') throw e;
+      missingSettings = true;
     }
     if (!this.test && process.env.STARNEST_RECORDINGS_ENCRYPTED !== '1' && this.settings.recordingEnabled) {
       this.settings.recordingEnabled = false;
@@ -301,9 +303,14 @@ export class MediaEngine {
       const batch = await Promise.all(indexes.slice(i, i + 8).map(readIndex));
       for (const row of batch) if (row) this.clips.set(row.id, row);
     }
+    // The vault can outlast the separate settings file. Never grant permission
+    // to erase existing clips or pending captures from installation defaults.
+    const pending = await readdir(this.pendingRoot);
+    if (missingSettings && (files.some(name => /^[a-f0-9]{32}\.mp4$/.test(name)) || pending.some(clipId)))
+      this.settings.autoOverwrite = false;
     // Replay only fully prepared recordings. Failed publication is recoverable
     // even if the process exited after moving the video but before its index.
-    for (const id of await readdir(this.pendingRoot)) {
+    for (const id of pending) {
       if (!clipId(id)) continue;
       const dir = join(this.pendingRoot, id);
       if (!(await lstat(dir)).isDirectory()) continue;
