@@ -169,6 +169,9 @@ export async function run({root,plugin,starnest,beta,check}) {
           assert.deepEqual(args.slice(args.indexOf('-i')-2,args.indexOf('-i')+4),
             ['-rtsp_transport','tcp','-i',input,'-map','0:v:0']);
           assert.equal(args.includes('0:a:0?'),audio);
+          // The RTSP description has no picture size. FFmpeg must read a keyframe to copy it.
+          assert.ok(Number(args[args.indexOf('-probesize')+1])>=131072);
+          assert.ok(Number(args[args.indexOf('-analyzeduration')+1])>=1000000);
           assert.equal(args.some(a=>a.startsWith('pipe:')),false);
         } else {
           output.video.write(Buffer.from('h264-sentinel'));
