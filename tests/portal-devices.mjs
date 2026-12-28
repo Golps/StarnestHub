@@ -22,7 +22,7 @@ try{
  const modern=structuredClone(config);
  const legacy={EXAMPLE001:{exclude:true,starnestExposeMotion:true},
    EXAMPLE002:{exclude:true,customOption:{keep:'fixture'}}};
- for(const devices of [legacy,null,'unsupported',false,42]){
+ for(const devices of [legacy,'unsupported',false,42]){
    config={...modern,devices};
    const before=JSON.stringify(config), posts=postCount, restarts=restartCount;
    await assert.rejects(inventory.apply([{id,enabled:true}],'test-token'),
@@ -31,6 +31,12 @@ try{
    assert.equal(postCount,posts);
    assert.equal(restartCount,restarts);
  }
+ // The overview still loads, with the choices an older format holds.
+ rows=await inventory.list([],[{...modern,devices:legacy}]);
+ assert.equal(rows[0].homekitEnabled,false);
+ assert.equal(rows[0].controls.motion,true);
+ for(const devices of [null,'unsupported',42])
+   assert.equal((await inventory.list([],[{...modern,devices}]))[0].homekitEnabled,true);
  const placeholders=[null,{serialNumber:'',note:'retain placeholder'},false];
  config={...modern,devices:[...placeholders,...modern.devices]};
  rows=await inventory.list([],[config]);
@@ -42,9 +48,11 @@ try{
 
  // An unconfigured platform can still create its first device row.
  config=structuredClone(modern);
- delete config.devices;
- await inventory.apply([{id,enabled:true}],'test-token');
- assert.deepEqual(config.devices,[{serialNumber:'EXAMPLE001',exclude:false}]);
+ for(const devices of [undefined,null]){
+   config={...config,devices};
+   await inventory.apply([{id,enabled:true}],'test-token');
+   assert.deepEqual(config.devices,[{serialNumber:'EXAMPLE001',exclude:false}]);
+ }
  config=modern;
  failRestart=true;const result=await inventory.apply([{id,enabled:false}],'token');assert.equal(result.ok,true);assert.equal(result.restarting,false);assert.equal(config.devices[0].exclude,true);
  assert.equal((await stat(join(dir,'devices.json'))).mode&0o777,0o600);

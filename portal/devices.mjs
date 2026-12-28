@@ -16,11 +16,19 @@ export async function deviceInventory({stateDir, api, fail}) {
     return saving;
   }
 
-  function deviceOverrides(config) {
-    if (config.devices === undefined) return [];
-    if (!Array.isArray(config.devices))
-      fail(409, 'Saved Nest device overrides must be migrated to an array in Homebridge before editing them here. The existing settings were kept.');
-    return config.devices;
+  // Older configurations key the overrides by serial number. Show those choices
+  // so the overview keeps working, but never save over a format we don't write.
+  function savedOverrides({devices}) {
+    if (Array.isArray(devices)) return devices;
+    if (!devices || typeof devices !== 'object') return [];
+    return Object.entries(devices).map(([serialNumber, row]) => ({...row, serialNumber}));
+  }
+
+  function editableOverrides({devices}) {
+    if (devices === undefined || devices === null) return [];
+    if (!Array.isArray(devices))
+      fail(409, 'Your device settings are saved in an older format that cannot be changed here. Nothing was changed.');
+    return devices;
   }
 
   function findOverride(overrides, serial) {
@@ -29,7 +37,7 @@ export async function deviceInventory({stateDir, api, fail}) {
 
   async function list(accessories, configs) {
     const config = configs[0] || {};
-    const overrides = deviceOverrides(config);
+    const overrides = savedOverrides(config);
     let changed = false;
     for (const accessory of accessories) {
       if (accessory.plugin && accessory.plugin !== 'homebridge-nest-accfactory') continue;
@@ -112,7 +120,7 @@ export async function deviceInventory({stateDir, api, fail}) {
       if (!Array.isArray(blocks) || blocks.length !== 1)
         fail(409, 'This device selection requires one configured Nest integration.');
       const config = structuredClone(blocks[0]);
-      config.devices = deviceOverrides(config);
+      config.devices = editableOverrides(config);
       for (const item of selections) {
         const serial = records.get(item.id).serial;
         let override = findOverride(config.devices, serial);

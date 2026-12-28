@@ -127,7 +127,7 @@ export async function run({root, plugin, starnest, beta, check}) {
 
     // A valid cached ID must not make saving an unsupported saved shape destructive.
     const legacy={ [serial]:{exclude:false}, 'lab-other':{exclude:true,extra:{preserve:42}} };
-    for(const devices of [legacy,null,'unsupported']) {
+    for(const devices of [legacy,'unsupported']) {
       const stored={...original,devices};
       const before=JSON.stringify(stored);
       const writes=[];
@@ -138,6 +138,7 @@ export async function run({root, plugin, starnest, beta, check}) {
       await assert.rejects(existing.apply([choice]),error=>error.status===409&&/device/i.test(error.message));
       assert.deepEqual(writes,['GET']);
       assert.equal(JSON.stringify(stored),before);
+      assert.ok((await existing.list([],[stored])).length>0);
     }
   });
   await check('portal.sdm','SDM onboarding refuses an existing Accfactory account before authorization', async()=>{
