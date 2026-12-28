@@ -2,9 +2,9 @@
   "description": "Exact UTF-8 source snapshots. HomeKitDevice paths come from the indicated gitlinks.",
   "sources": {
     "starnest": {
-      "ref": "1.2.1 + recording privacy and restore safety fixes",
-      "url": "https://github.com/Golps/StarnestHub/tree/1d591620e63c15e1d1aef50af11f30af5bc0c1b2",
-      "commit": "1d591620e63c15e1d1aef50af11f30af5bc0c1b2"
+      "ref": "1.2.1 + audited recording and RTSPS fixes",
+      "url": "https://github.com/Golps/StarnestHub/tree/e76ab85c7bad054f3a9dcd47ce01ed4f0a01cd94",
+      "commit": "e76ab85c7bad054f3a9dcd47ce01ed4f0a01cd94"
     },
     "baseline": {
       "ref": "v0.4.4",
@@ -73,10 +73,10 @@
     "starnest/runtime/camera-media.mjs": "01e070e895643747b8af98502ffc07a1136586a073f419c4171362be488c6bfc",
     "starnest/runtime/camera-performance.mjs": "d7ae86c1e549e61e1b807c8d75cdef3c2333857f1fa262b98bcf964c021d83ee",
     "starnest/runtime/media-common.mjs": "b456204e26f1ed56d8342f596468ac5e8887dff21842e7cfd350f48275ee5856",
-    "starnest/runtime/media-demand.mjs": "95e1626947ec0073ae63bf8ac1b78989d403167d1202df6c2c08cc185e370412",
+    "starnest/runtime/media-demand.mjs": "180b160a2ac7d4b61854d59682ef8a0b73551e16c6706daeccb6eb337577d009",
     "starnest/runtime/media-dependency.json": "7e7b3c00fae1ff07a06f0fb32647a96f8715af7ac2d7d2c5344c23f172abb1a2",
-    "starnest/runtime/media-engine.mjs": "1f9157784bbf093d4ee9e106786cf7916ac021cfb3b641fe95ae8a822870ab64",
-    "starnest/runtime/media-server.mjs": "01208b4403511094ccbb08a5f33639ee83c57ef60117915ad2ca7abc4f054b68",
+    "starnest/runtime/media-engine.mjs": "7a8eb68eeefa06c6444afa3686444d3e1266ce5a5953c02b7d017669ce275b6e",
+    "starnest/runtime/media-server.mjs": "b34b8bef6bed2a07c1f5860790770556cb8d166371aa6b3b1420cfabc8050fc8",
     "starnest/scripts/apply-camera-patches.py": "9d45d168577e7db9442aeeb60b116287a1b282ab979ce6e3d362298e56c27803",
     "starnest/scripts/install-plugins.sh": "2b94d5c5f0fe4273a832cde509a004cd4a649b31b0026bcf0db3ffa2f60d620b",
     "starnest/scripts/install-streaming-tls.sh": "30a94f3446a43048319d8a4415050f3ba046912d103e66e47b91a987f5da2202",

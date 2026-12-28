@@ -6,6 +6,7 @@ import {copyFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile} from 'n
 import {join} from 'node:path';
 import {setImmediate} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
+import {demandFixture} from './demand.mjs';
 
 const a = 'a'.repeat(64), b = 'b'.repeat(64);
 const camera = {name:'Test camera', model:'Synthetic', online:true, status:'streaming'};
@@ -473,7 +474,7 @@ export async function run({root, starnest, check}) {
     const maintenance = e.tick();
     try {
       await busy.promise;
-      e.demand.set(a,Date.now()+10000);
+      assert.equal(e.renewDemand(a,e.demandGeneration,'a'.repeat(32)),true);
       await e.configure(settings);
       await assertPrivate(original);
       assert.equal(e.demand.has(a),false);
@@ -526,19 +527,88 @@ export async function run({root, starnest, check}) {
     assert.equal(e.child,null);
   });
 
-  await withEngine('rtsps.demand','Feed demand is per camera, expires, and does not enable recording',async e => {
+  await withEngine('rtsps.demand','Scope demand to the worker and current MediaMTX process',async e => {
     e.register(b,camera);
-    await e.configure({...settings,rtspEnabled:true,recordingEnabled:false,cameras:[{...selection,rtsp:true}]});
+    const exported={...settings,rtspEnabled:true,recordingEnabled:false,cameras:[{...selection,rtsp:true}]};
+    await e.configure(exported);
+    const {request,startWorker}=await demandFixture(starnest,e,a);
     assert.equal(e.register(a,camera).wanted,false);
-    e.demand.set(a,Date.now()+10000);
+    const retiring=Promise.withResolvers();
+    const old=await startWorker(async (method,send) => {
+      if (method==='DELETE') await retiring.promise;
+      return send();
+    });
+    assert.equal(old.status,200,'MediaMTX worker did not post demand promptly');
     assert.equal(e.register(a,camera).wanted,true);
     assert.equal(e.register(b,camera).wanted,false);
     await e.events(a,[{id:a,start:Date.now(),end:Date.now(),categories:['person']}]);
     assert.equal(e.jobs.size,0);
-    e.demand.set(a,Date.now()-1);
+
+    const shutdown=old.stop();
+    const replacement=await startWorker();
+    assert.equal(replacement.status,200);
+    retiring.resolve();
+    await shutdown;
+    assert.equal(e.register(a,camera).wanted,true,'Old worker cleared replacement demand');
+    await replacement.stop();
+    assert.equal(e.register(a,camera).wanted,false,'Last worker left demand behind');
+
+    // Stop while the initial POST is outstanding. Never send DELETE before
+    // that POST has completed or start an overlapping heartbeat.
+    const inFlight=Promise.withResolvers();
+    const calls=[];
+    const busy=await startWorker(async (method,send) => {
+      calls.push(method);
+      if (method==='POST') await inFlight.promise;
+      return send();
+    });
+    await busy.heartbeat();
+    const stopping=busy.stop();
+    assert.deepEqual(calls,['POST']);
+    inFlight.resolve();
+    await stopping;
+    assert.deepEqual(calls,['POST','DELETE']);
     assert.equal(e.register(a,camera).wanted,false);
+
+    // Expiration also handles a worker that disappears without cleanup.
+    const abandoned=await startWorker();
+    const owner=abandoned.path.split('/').at(-1);
+    e.demand.get(a).set(owner,0);
+    assert.equal(e.register(a,camera).wanted,false);
+    assert.equal(e.demand.has(a),false);
+
+    const original=e.demandGeneration;
     await e.configure({...settings,recordingEnabled:false});
     assert.equal(e.child,null);
+    await e.configure(exported);
+    assert.notEqual(e.demandGeneration,original);
+    assert.equal(await request(abandoned.path,'POST'),410,'A retired worker renewed after policy opt-out');
+    assert.equal(e.register(a,camera).wanted,false);
+    const current=await startWorker();
+    assert.equal(current.status,200);
+    await abandoned.stop();
+    assert.equal(e.register(a,camera).wanted,true,'Prior generation cleared active demand');
+
+    // A capped overlap prevents stopped or stalled workers from consuming
+    // unbounded memory during rapid reconnects. An owner can still renew.
+    const path='/internal/demand/'+a+'/'+e.demandGeneration+'/';
+    for (let i=0;i<7;i++) assert.equal(await request(path+i.toString(16).padStart(32,'0'),'POST'),200);
+    assert.equal(await request(path+'f'.repeat(32),'POST'),409);
+    assert.equal(await request(current.path,'POST'),200);
+    assert.equal(e.demand.get(a).size,8);
+
+    e.child.emit('exit',1);
+    assert.equal(e.demand.size,0,'A failed MediaMTX process retained demand');
+    e.pauseUntil=0;
+    await e.tick();
+    assert.equal(await request(current.path,'POST'),410,'A worker renewed after its MediaMTX process exited');
+    await current.heartbeat();
+    assert.equal(current.exited,true,'An orphaned worker kept renewing after its MediaMTX process exited');
+    const afterCrash=await startWorker();
+    assert.equal(afterCrash.status,200);
+    assert.equal(e.register(a,camera).wanted,true);
+    await afterCrash.stop();
+    assert.equal(e.register(a,camera).wanted,false);
   });
 
   await withEngine('rtsps.invalid','Missing or malformed certificates and incomplete reader credentials fail closed',async (e,work,paths) => {
