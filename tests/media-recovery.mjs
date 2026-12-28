@@ -112,6 +112,125 @@ test('restart during thumbnail generation recovers the completed video without a
   assert.deepEqual(await readdir(recovered.pendingRoot),[]);
 });
 
+async function bufferedRecording(engine,clipID,now){
+  const at=now-12000;
+  const file=String(Math.floor(at/1000))+'-000000.mp4';
+  const dir=join(engine.pendingRoot,clipID);
+  const segment=join(dir,file);
+  await mkdir(dir);
+  const original=Buffer.from('synthetic source fragment');
+  await writeFile(segment,original);
+  const job={id:clipID,cameraId:id,mode:'events',categories:['motion'],startAt:at,endAt:at+1000,eventAt:at,
+    parts:[{file,at,end:at+1000}],names:new Set([file]),bytes:original.length};
+  return {job,segment,original};
+}
+
+test('a failed remux preserves footage and the next eligible tick saves it',async t=>{
+  diskSpace(t);
+  const start=await fixture(t), engine=await start();
+  let now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  const {job,segment,original}=await bufferedRecording(engine,'a'.repeat(32),now);
+  engine.jobs.set(job.id,job);
+  let calls=0;
+  engine.ffmpegRun=async args=>{
+    if(args.includes('concat') && ++calls===1){
+      await writeFile(args.at(-1),'incomplete remux output');
+      throw Object.assign(Error('Synthetic ENOSPC during remux'),{code:'ENOSPC'});
+    }
+    await writeFile(args.at(-1),'finished output');
+  };
+  await engine.finalize(job);
+  assert.equal(engine.clips.size,0);
+  await assert.rejects(readFile(join(engine.recordingsDir,job.id+'.mp4')),{code:'ENOENT'});
+  assert.deepEqual(await readFile(segment),original);
+  assert.ok(engine.jobs.has(job.id));
+  await engine.tick();
+  assert.equal(calls,1,'An immediate tick must respect the remux retry delay');
+  now+=60000;
+  const finalize=engine.finalize.bind(engine);
+  let publication;
+  engine.finalize=job=>publication=finalize(job);
+  await engine.tick();
+  assert.ok(publication,'The first eligible tick did not retry the failed remux');
+  await publication;
+  assert.equal(calls,2);
+  assert.equal(engine.clips.size,1);
+  assert.deepEqual(await readdir(engine.pendingRoot),[]);
+  const video=join(engine.recordingsDir,job.id+'.mp4');
+  assert.equal(await readFile(video,'utf8'),'finished output');
+});
+
+test('stop and restart keep already captured segments for recovery',async t=>{
+  diskSpace(t);
+  const start=await fixture(t), engine=await start();
+  let now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  const {job,segment,original}=await bufferedRecording(engine,'a'.repeat(32),now);
+  const interrupted=await bufferedRecording(engine,'b'.repeat(32),now);
+  const failed=await bufferedRecording(engine,'d'.repeat(32),now);
+  engine.jobs.set(failed.job.id,failed.job);
+  let attempts=0;
+  engine.ffmpegRun=async ()=>{attempts++;throw Error('Persistent remux failure');};
+  for(let i=0;i<3;i++){
+    await engine.finalize(failed.job);
+    now+=60000;
+  }
+  assert.equal(attempts,3);
+  assert.equal(engine.jobs.size,0);
+  assert.deepEqual(await readFile(failed.segment),failed.original);
+  await engine.tick();
+  assert.equal(attempts,3,'The exhausted job was queued again');
+  engine.jobs.set(job.id,job);
+  const empty=join(engine.pendingRoot,'c'.repeat(32));
+  await mkdir(empty);
+  await engine.close();
+  assert.deepEqual(await readFile(segment),original);
+  const recovered=await start();
+  assert.equal(recovered.clips.size,0,'Unindexed parts cannot be published automatically');
+  assert.ok(recovered.problems.has('fragments'));
+  assert.deepEqual(await readFile(segment),original);
+  assert.deepEqual(await readFile(interrupted.segment),interrupted.original);
+  assert.deepEqual(await readFile(failed.segment),failed.original);
+  assert.deepEqual((await readdir(recovered.pendingRoot)).sort(),[job.id,interrupted.job.id,failed.job.id]);
+});
+
+test('recording opt-out while promoting a segment excludes that segment',async t=>{
+  diskSpace(t);
+  const start=await fixture(t), engine=await start();
+  const selected={id,rtsp:false,record:true,mode:'events',categories:['motion']};
+  engine.register(id,{status:'streaming',online:true,name:'Fixture',model:'Example'});
+  engine.settings={...defaults,recordingEnabled:true,cameras:[selected]};
+  const now=Date.now(), clipID='a'.repeat(32), file=Math.floor(now/1000)+'-000000.mp4';
+  const dir=join(engine.pendingRoot,clipID), source=join(engine.runDir,file), target=join(dir,file);
+  const job={id:clipID,cameraId:id,mode:selected.mode,categories:selected.categories,
+    startAt:now-1000,endAt:now+60000,parts:[],names:new Set(),bytes:0};
+  engine.jobs.set(job.id,job);
+  await mkdir(dir);
+  await writeFile(source,'source');
+  const entered=Promise.withResolvers(), resume=Promise.withResolvers();
+  const rename=fs.rename;
+  const promotion=t.mock.method(fs,'rename',async (from,to)=>{
+    if(to===target){entered.resolve();await resume.promise;}
+    return rename(from,to);
+  });
+  syncBuiltinESMExports();
+  t.after(()=>{promotion.mock.restore();syncBuiltinESMExports();});
+  engine.ticking=true; // Keep configure from starting maintenance during the held promotion.
+  const copying=engine.collect(job,[{path:source,file,at:now,end:now+60000,bytes:6,closed:true}]);
+  try{
+    await Promise.race([entered.promise,copying.then(()=>assert.fail('The copy did not reach promotion'))]);
+    await engine.configure({...defaults,cameras:[selected]});
+  }finally{
+    resume.resolve();
+    engine.ticking=false;
+    await copying;
+  }
+  assert.ok(job.retiredAt<now+60000);
+  assert.deepEqual(job.parts,[]);
+  assert.deepEqual(await readdir(dir),[]);
+});
+
 async function clip(engine,name,startedAt=0,write=true){
   const row={id:name.repeat(32),cameraId:id,name:'Example',startedAt,endedAt:startedAt+1000,categories:[],mode:'continuous',bytes:9};
   if(write)await writeFile(join(engine.recordingsDir,row.id+'.mp4'),'synthetic');

@@ -31,6 +31,9 @@ const GB = 1000000000,
 const bufferBudget = 40 * MiB;
 const storageLimit = 'Storage limit reached. Recording is paused.';
 const awaitingRecovery = 'A recording is awaiting recovery. Check storage and restart the recorder.';
+const savedFragments = 'Recording fragments are kept in the recording volume for manual recovery.';
+const remuxRetryDelay = 10000;
+const remuxAttempts = 3;
 const extras = ['.jpg', '.preview.mp4'];
 const registrationTimeout = 15000;
 
@@ -313,8 +316,14 @@ export class MediaEngine {
         } catch (error) {
           // An unfinished marker can leave a completed original behind. Keep it
           // for inspection without publishing an unverified video.
-          if (error.code !== 'ENOENT' || error.path !== marker || (await readdir(dir)).includes('output.mp4')) {
+          const files = await readdir(dir, {withFileTypes: true});
+          if (error.code !== 'ENOENT' || error.path !== marker ||
+              files.some(file => file.isFile() && file.name === 'output.mp4')) {
             this.problems.set('recovery', awaitingRecovery);
+            continue;
+          }
+          if (files.some(file => file.isFile() && Number.isFinite(segmentTime(file.name)))) {
+            this.problems.set('fragments', savedFragments);
             continue;
           }
         }
@@ -536,7 +545,7 @@ export class MediaEngine {
         j =>
           j.cameraId === id &&
           j.mode === 'events' &&
-          !j.finalizing &&
+          !j.finalizeAttempts &&
           j.retiredAt === undefined &&
           event.end >= j.startAt &&
           event.start <= j.endAt + 1000 &&
@@ -635,7 +644,7 @@ export class MediaEngine {
 
   async collect(job, segments) {
     await this.ensureVault();
-    if (job.finalizing) return;
+    if (job.finalizeAttempts) return;
     for (const segment of segments) {
       if (!segment.closed || segment.end <= job.startAt || segment.at >= job.endAt || job.names.has(segment.file))
         continue;
@@ -651,9 +660,15 @@ export class MediaEngine {
         await this.discard(job);
         return;
       }
+      const target = join(this.pendingRoot, job.id, segment.file);
+      const temporary = target + '.copying';
       try {
-        const target = join(this.pendingRoot, job.id, segment.file);
-        await copyFile(segment.path, target);
+        await copyFile(segment.path, temporary);
+        if (job.retiredAt !== undefined && segment.end > job.retiredAt) {
+          await unlink(temporary);
+          continue;
+        }
+        await rename(temporary, target);
         if (job.retiredAt !== undefined && segment.end > job.retiredAt) {
           await unlink(target);
           continue;
@@ -662,6 +677,7 @@ export class MediaEngine {
         job.parts.push({file: segment.file, at: segment.at, end: segment.end});
         job.bytes += segment.bytes;
       } catch (e) {
+        await rm(temporary, {force: true}).catch(() => {});
         if (e.code !== 'ENOENT') throw e;
       }
     }
@@ -698,9 +714,12 @@ export class MediaEngine {
       this.problems.set('clip', 'Encrypted recording storage is not mounted.');
       return;
     }
-    if (job.finalizing || this.remuxing) return;
+    if (this.closed || job.finalizing || this.remuxing || Date.now() < (job.retryAt ?? 0)) return;
     job.finalizing = true;
+    job.finalizeAttempts = (job.finalizeAttempts ?? 0) + 1;
     this.remuxing = true;
+    const dir = join(this.pendingRoot, job.id);
+    const working = join(dir, 'working.mp4');
     let complete = false;
     try {
       if (!job.parts.length) {
@@ -709,7 +728,6 @@ export class MediaEngine {
         return;
       }
       job.parts.sort((a, b) => a.at - b.at);
-      const dir = join(this.pendingRoot, job.id);
       await writeFile(join(dir, 'parts.txt'), job.parts.map(p => "file '" + p.file + "'").join('\n') + '\n', {
         mode: 0o600,
       });
@@ -729,10 +747,11 @@ export class MediaEngine {
         '-movflags',
         '+faststart',
         '-y',
-        output,
+        working,
       ]);
-      const info = await stat(output);
+      const info = await stat(working);
       if (!info.size) throw Error('Empty clip');
+      await rename(working, output);
       complete = true;
       const row = {
         id: job.id,
@@ -804,11 +823,19 @@ export class MediaEngine {
       if (complete) {
         this.jobs.delete(job.id);
         this.problems.set('recovery', awaitingRecovery);
-      } else {
-        this.problems.set('clip', 'A clip could not be finalized. Recording will retry with the next event.');
-        await this.discard(job);
+      } else if (job.parts.length) {
+        await rm(working, {force: true}).catch(() => {});
+        if (job.finalizeAttempts < remuxAttempts) {
+          job.retryAt = Date.now() + remuxRetryDelay;
+          this.problems.set('clip', 'A clip could not be finalized. Its saved fragments will be retried.');
+        } else {
+          this.jobs.delete(job.id);
+          this.problems.delete('clip');
+          this.problems.set('fragments', savedFragments);
+        }
       }
     } finally {
+      job.finalizing = false;
       this.remuxing = false;
     }
   }
@@ -1093,7 +1120,7 @@ export class MediaEngine {
         // The last segment can still look open when the six-second grace
         // expires. Allow one registration timeout for a lost publisher.
         const tail = segments.at(-1);
-        if (tail && !tail.closed && tail.at < job.endAt && tail.end > job.startAt &&
+        if (!job.finalizeAttempts && tail && !tail.closed && tail.at < job.endAt && tail.end > job.startAt &&
             overdue < registrationTimeout && (job.retiredAt === undefined || tail.end <= job.retiredAt)) continue;
         if (job.retiredAt !== undefined && !job.parts.length) {
           await this.discard(job);
@@ -1122,6 +1149,7 @@ export class MediaEngine {
     this.closed = true;
     clearInterval(this.timer);
     if (this.child) this.child.kill('SIGINT');
-    for (const job of [...this.jobs.values()]) if (!job.finalizing) await this.discard(job);
+    // The next startup can replay completed clips and preserve saved fragments.
+    // A copy may still be settling when shutdown starts.
   }
 }
