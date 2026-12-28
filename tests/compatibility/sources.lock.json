@@ -2,9 +2,9 @@
   "description": "Exact UTF-8 source snapshots. HomeKitDevice paths come from the indicated gitlinks.",
   "sources": {
     "starnest": {
-      "ref": "1.2.3 + recording, microphone and settings safeguards",
-      "url": "https://github.com/Golps/StarnestHub/tree/25bf68f378eebf81c3a391aa1beb983ed8b797b3",
-      "commit": "25bf68f378eebf81c3a391aa1beb983ed8b797b3"
+      "ref": "1.2.4 + camera sound decoded on demand",
+      "url": "https://github.com/Golps/StarnestHub/tree/4951a223ab423b6b00bb9a2179d27317de323062",
+      "commit": "4951a223ab423b6b00bb9a2179d27317de323062"
     },
     "baseline": {
       "ref": "v0.4.4",
@@ -39,6 +39,7 @@
     "baseline/src/plugins/camera/mediatimeline.js": "7497005dc75c76245b722b7a11c5e54cc401a30ea255f25db80f489cb2591fe7",
     "baseline/src/plugins/camera/streamer.js": "be1e6de71f701e34cf90dc25833431c916e2db34fb2089e2f64305712a29ff75",
     "baseline/src/plugins/camera/streamtransport.js": "9190987450ae24eafff4ea259be00bb025d32514552ad645857adfd0f1ff9afa",
+    "baseline/src/plugins/camera/webrtc.js": "0c9e89024652c7ed91680b2014d2ba46bd49dd1d2fd4a12440fb31f72e2878bc",
     "baseline/src/plugins/floodlight.js": "c001853b07190124dad2fd273db64892055339b68590e9da7a3af6b00231432d",
     "baseline/src/ringbuffer.js": "4e96c21b24f123099f2bc34c2d98a4e12b5fc5e67b809f7ef329915f567e26b4",
     "baseline/src/system.js": "90e5c31a0daed2275104b670789c619c1aa174aedeaf59ec3cfa78bc3f3dac3a",
@@ -60,7 +61,7 @@
     "beta/src/ringbuffer.js": "0e0dab10bb8a7a57e4419ddd7d6646d54ff57cc51351f105a4cd10a19907ec7c",
     "beta/src/system.js": "7efd8ebc44a109fc5461cfeab53c173b73a3d6a7a3a31d60e5992bfad2d54736",
     "starnest/LICENSE": "ebe88e0a68d58cbc6f1d19c486a3d5925f5d8f67e9ed7e17bb9a19175df95ca2",
-    "starnest/package.json": "c2db7bd7c9497e885a1067e1c5384bce16657f5f0e0b6dab59d1069c8f2edc80",
+    "starnest/package.json": "8e91d02fb50d4b69419f250f411ec5a1142f24dc1626897d1e091f66dc473e4a",
     "starnest/portal/accessories.mjs": "9a7759d6277666fa5b1051cb74be6407dd18bba65162d388b11af9bb49d873c3",
     "starnest/portal/backup.mjs": "e16bf391ebd440344ee2559ff6fc29da7fd755291b203ba76e78caf914061bbb",
     "starnest/portal/device-access.mjs": "d083834d9da7ce275f30bcb30132ed799f9545089285abb74bbcef73bde7fdab",
@@ -70,6 +71,7 @@
     "starnest/portal/state-file.mjs": "710176d51d3cda8fbaeacb5c38eebdb35c9677d39246e3d38cffc2024f20e21c",
     "starnest/portal/vendor/qrcode.LICENSE": "79c89a3cb577c2e8ef02f54d42afaa3dddb41cc63fec78ff30d7944e3565813a",
     "starnest/portal/vendor/qrcode.cjs": "18ae399f81182bc9de916e9c77b195df20cc58d6f2d55a62b085a299f1bf1780",
+    "starnest/runtime/camera-audio.mjs": "9aecd60e47ddac81abc7bda511a67e50661286afa56a8f7a79e0d0c3c365a7f0",
     "starnest/runtime/camera-media.mjs": "d4a77ff38392c60386cbf16e22ffe3ee86b80f9c3d45466f787d3a076fd5c7a4",
     "starnest/runtime/camera-performance.mjs": "d7ae86c1e549e61e1b807c8d75cdef3c2333857f1fa262b98bcf964c021d83ee",
     "starnest/runtime/media-common.mjs": "b456204e26f1ed56d8342f596468ac5e8887dff21842e7cfd350f48275ee5856",
@@ -77,7 +79,7 @@
     "starnest/runtime/media-dependency.json": "7e7b3c00fae1ff07a06f0fb32647a96f8715af7ac2d7d2c5344c23f172abb1a2",
     "starnest/runtime/media-engine.mjs": "a567e219bbaeaeee32e9387225e2fc151bb053bde7c5130034a01b1b45dca07b",
     "starnest/runtime/media-server.mjs": "b1179bb5c40fbca7b515813ade5ebbad6133258f905d6ca3685dce018f53c28a",
-    "starnest/scripts/apply-camera-patches.py": "9eceecb9ad932a22e461528f1156c683a459d22793008119d10c05d9c93e4a95",
+    "starnest/scripts/apply-camera-patches.py": "7950a5ebc870b48d10ce767d6b863b813223594e35aa149cdbe7e323967bc845",
     "starnest/scripts/install-plugins.sh": "2b94d5c5f0fe4273a832cde509a004cd4a649b31b0026bcf0db3ffa2f60d620b",
     "starnest/scripts/install-streaming-tls.sh": "30a94f3446a43048319d8a4415050f3ba046912d103e66e47b91a987f5da2202",
     "starnest/scripts/restore-backup.mjs": "d4608610aec1cd4b0a32ff3f61266b37d974964f1147f6041e00ee00385bdcfe"
