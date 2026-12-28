@@ -4,6 +4,19 @@ Starnest is an **open-source, self-hosted alternative to Starling Home Hub**. It
 
 [Install](#install) · [Hardware](#hardware-and-operating-system) · [Supported devices](#supported-devices) · [Set up Google](#google-account-connection) · [Update a hub](docs/installation.md#update-a-hub)
 
+> [!IMPORTANT]
+> **Starnest 2.0.0 is on the way.** It is waiting for the final 1.0.0 release of [Nest Accfactory](https://github.com/n0rt0nthec4t/homebridge-nest-accfactory), the plugin that connects hubs with an existing Nest or Google account sign-in. It’s in [beta](https://github.com/n0rt0nthec4t/homebridge-nest-accfactory/blob/main/PRERELEASE_NOTES.md) now and has no announced date. The plan is to release Starnest 2.0.0 the same day.
+>
+> **Expected on hubs that use Accfactory**
+> - Live views and recordings that recover better from lost video, audio gaps and dropped connections
+> - Camera previews taken from recent video when it’s available
+> - Full-height recordings from portrait cameras and doorbells
+> - Fixes for thermostat modes, humidity and hot water
+>
+> **Not planned for 2.0.0:** the plugin’s experimental iOS 27 camera mode and Google Home sign-in.
+>
+> Hubs that use Google Device Access keep their current Google plugin. For everyone, the update will be one button in **Settings**, and accounts, device choices and Apple Home pairing are designed to carry over. You can install Starnest today and update later.
+
 ![Starnest overview showing the Nest account, local bridge, Apple Home pairing and three Nest accessories](docs/assets/dashboard.png)
 
 ## Coming from Starling Home Hub?
