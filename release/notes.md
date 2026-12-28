@@ -5,7 +5,7 @@ The hub now looks after its own certificate, so you never need the terminal for 
 ## What changed
 
 - **Automatic renewal.** The hub checks its certificate every day and replaces it before it expires. Devices that trust the hub accept the new one by themselves.
-- **iPhone and iPad work with older hubs.** Hubs installed with 1.0.0 or earlier switch to a certificate that they accept during this update. Devices that already trust the hub stay connected, and passkeys keep working.
+- **Older hubs meet Apple’s requirements.** Hubs installed with 1.0.0 or earlier had a certificate that falls short of what Apple asks for. This update replaces it, so you can set up an iPhone or iPad. Devices that already trust the hub stay connected, and passkeys keep working.
 - **Shorter steps.** **Settings → Stop the browser warning** opens the steps for the device you’re using. Comparing the fingerprint is now an optional check.
 
 Each device still needs to trust the hub once. Apple doesn’t let a hub do that for you. If your hub was installed with 1.0.0 or earlier, Starnest reminds you a month before the old certificate would have expired to set up those devices once more. Hubs installed with 1.1.0 to 1.2.4 keep their certificate, which works everywhere, until 2029. Each device then needs to trust the hub once more.
