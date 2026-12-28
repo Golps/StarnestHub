@@ -2,7 +2,34 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {createRecordings} from '../portal/public/recordings.js';
-import {validateSettings} from '../runtime/media-common.mjs';
+import {readJson,validateSettings} from '../runtime/media-common.mjs';
+
+import {MediaEngine} from '../runtime/media-engine.mjs';
+import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {EventEmitter} from 'node:events';
+import {tmpdir} from 'node:os';
+
+const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
+async function connect(engine){
+  const source=(await readFile(new URL('../runtime/media-server.mjs',import.meta.url),'utf8'))
+    .replace(/^import [^;]+;\s*$/gm,'').replaceAll('import.meta.url',JSON.stringify(import.meta.url));
+  let handle;
+  const proc=new EventEmitter();
+  proc.env={};
+  proc.execPath='/synthetic/node';
+  await new AsyncFunction('http','MediaEngine','process','unlink','socketPath','readJson','randomUUID',source)(
+    {createServer(fn){handle=fn;return {listen(){}};}},
+    class{init(){return engine;}},
+    proc,async()=>{},'/synthetic/socket',readJson,randomUUID);
+  return async(method,path)=>{
+    let status,body;
+    await handle({url:'/'+path.replace('media/',''),method},{writeHead(x){status=x;},end(x){body=JSON.parse(x);}});
+    assert.equal(status,200,JSON.stringify(body));
+    return body;
+  };
+}
 
 // Exercise the actual media controller with synthetic status responses.
 class Element {
@@ -255,4 +282,196 @@ test('The viewer steps through every page, and deleting keeps the loaded list in
   const day=new URLSearchParams(calls.at(-1).split('?')[1]);
   assert.equal(Number(day.get('from')),new Date(2026,2,8).getTime());
   assert.equal(Number(day.get('until')),new Date(2026,2,9).getTime());
+});
+
+test('an auto-refreshed clip can be deleted without a negative storage count',async t=>{
+  const $=fixture();
+  const dir=await mkdtemp(join(tmpdir(),'recordings-repro-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const engine=new MediaEngine({test:true,stateDir:dir,runDir:dir,recordingsDir:dir});
+  globalThis.confirm=()=>true;
+  let poll;
+  globalThis.setInterval=fn=>{poll=fn;};
+  const ipc=await connect(engine);
+  const requests=[];
+  const request=(path,method='GET')=>{
+    requests.push([method,path]);
+    return ipc(method,path);
+  };
+  const api=createRecordings({notice:assert.fail,request});
+  await api.openLibrary();
+  const initial=$('libraryStorage').textContent;
+  const pending=join(dir,'pending');
+  await mkdir(pending);
+  const payload='x'.repeat(8192);
+  await writeFile(join(pending,'output.mp4'),payload);
+  const now=Date.now();
+  await engine.publishClip(pending,{id:'b'.repeat(32),name:'Synthetic camera',cameraId:'a'.repeat(64),
+    bytes:payload.length,storageBytes:payload.length,startedAt:now-1000,endedAt:now,
+    mode:'continuous',categories:[]});
+  engine.problems.set('capture','Synthetic capture paused');
+  poll();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal($('clipGrid').querySelectorAll('.clipcard').length,1);
+  const afterPoll=$('libraryStorage').textContent;
+  const warningAfterPoll=$('libraryStatus').textContent;
+  await $('clipGrid').querySelector('.subtle').onclick();
+  const afterDelete=$('libraryStorage').textContent;
+  const actual=(await engine.status()).storage;
+  assert.equal(initial,'0 clips · 0 KB used');
+  assert.equal(actual.clips,0);
+  assert.equal(actual.usedBytes,0);
+  assert.equal(afterPoll,'1 clip · 8 KB used');
+  assert.equal(warningAfterPoll,'Synthetic capture paused');
+  assert.equal(afterDelete,'0 clips · 0 KB used');
+  assert.deepEqual(requests,[
+    ['GET','media/status'],['GET','media/clips?'],['GET','media/clips?'],['DELETE','media/clips/'+'b'.repeat(32)],
+  ]);
+});
+
+test('a stale page cannot restore an already-deleted count, and restart can reset the revision',async t=>{
+  const $=fixture();
+  const dir=await mkdtemp(join(tmpdir(),'recordings-revision-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const engine=new MediaEngine({test:true,stateDir:dir,runDir:dir,recordingsDir:dir});
+  const now=Date.now();
+  const pending=join(dir,'pending');
+  await mkdir(pending);
+  const clip={id:'b'.repeat(32),name:'Synthetic camera',cameraId:'a'.repeat(64),bytes:1024,
+    storageBytes:1024,startedAt:now-1000,endedAt:now,mode:'continuous',categories:[]};
+  await writeFile(join(pending,'output.mp4'),'x'.repeat(1024));
+  await engine.publishClip(pending,clip);
+  globalThis.confirm=()=>true;
+  let poll,hold=false,blocked=Promise.withResolvers(),release=Promise.withResolvers();
+  globalThis.setInterval=fn=>{poll=fn;};
+  let ipc=await connect(engine);
+  const request=async(path,method='GET')=>{
+    const result=await ipc(method,path);
+    if(hold&&path==='media/clips?'){
+      blocked.resolve();
+      await release.promise;
+    }
+    return result;
+  };
+  const api=createRecordings({notice:assert.fail,request});
+  await api.openLibrary();
+  assert.equal($('libraryStorage').textContent,'1 clip · 1 KB used');
+  hold=true;
+  poll();
+  await blocked.promise;
+  await $('clipGrid').querySelector('.subtle').onclick();
+  assert.equal($('libraryStorage').textContent,'0 clips · 0 KB used');
+  hold=false;
+  release.resolve();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal($('libraryStorage').textContent,'0 clips · 0 KB used');
+  assert.equal($('clipGrid').querySelectorAll('.clipcard').length,0);
+  engine.clips.set(clip.id,clip);
+  engine.clipsRevision=0;
+  ipc=await connect(engine);
+  poll();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal($('libraryStorage').textContent,'1 clip · 1 KB used');
+});
+
+test('late DELETE from retired process cannot roll back newer totals',async t=>{
+  const $=fixture();
+  const dir=await mkdtemp(join(tmpdir(),'recordings-retired-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const engine=new MediaEngine({test:true,stateDir:dir,runDir:dir,recordingsDir:dir});
+  const now=Date.now(), pending=join(dir,'pending');
+  await mkdir(pending);
+  async function record(id,bytes) {
+    await writeFile(join(pending,'output.mp4'),'x'.repeat(bytes));
+    await engine.publishClip(pending,{id:id.repeat(32),name:'Synthetic',cameraId:'a'.repeat(64),
+      bytes,storageBytes:bytes,startedAt:now-1000,endedAt:now,mode:'continuous',categories:[]});
+  }
+  await record('b',1024);
+  globalThis.confirm=()=>true;
+  let poll;
+  globalThis.setInterval=fn=>{poll=fn;};
+  const listStarted=Promise.withResolvers(), listReady=Promise.withResolvers();
+  const deleteArrived=Promise.withResolvers(), deleteReady=Promise.withResolvers();
+  let ipc=await connect(engine), holdList=false, holdDelete=false;
+  const request=async(path,method='GET')=>{
+    if(holdList&&path==='media/clips?'){
+      listStarted.resolve();
+      await listReady.promise;
+    }
+    const result=await ipc(method,path);
+    if(holdDelete&&method==='DELETE'){
+      deleteArrived.resolve();
+      await deleteReady.promise;
+    }
+    return result;
+  };
+  const api=createRecordings({notice:assert.fail,request});
+  await api.openLibrary();
+  assert.equal($('libraryStorage').textContent,'1 clip · 1 KB used');
+  holdList=holdDelete=true;
+  poll();
+  await listStarted.promise;
+  const deleting=$('clipGrid').querySelector('.subtle').onclick();
+  await deleteArrived.promise;
+  assert.equal(engine.clips.size,0);
+  ipc=await connect(engine);
+  await record('c',2048);
+  listReady.resolve();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal($('libraryStorage').textContent,'1 clip · 2 KB used');
+  deleteReady.resolve();
+  await deleting;
+  assert.equal($('clipGrid').querySelectorAll('.clipcard').length,1);
+  assert.equal($('libraryStorage').textContent,'1 clip · 2 KB used');
+});
+test('late LIST from retired process cannot restore its old cards',async t=>{
+  const $=fixture();
+  const dir=await mkdtemp(join(tmpdir(),'recordings-retired-list-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const engine=new MediaEngine({test:true,stateDir:dir,runDir:dir,recordingsDir:dir});
+  const now=Date.now(), pending=join(dir,'pending');
+  await mkdir(pending);
+  async function record(id) {
+    await writeFile(join(pending,'output.mp4'),'x'.repeat(1024));
+    await engine.publishClip(pending,{id:id.repeat(32),name:'Synthetic',cameraId:'a'.repeat(64),
+      bytes:1024,storageBytes:1024,startedAt:now-1000,endedAt:now,mode:'continuous',categories:[]});
+  }
+  await record('b');
+  globalThis.confirm=()=>true;
+  let poll;
+  globalThis.setInterval=fn=>{poll=fn;};
+  const deleteStarted=Promise.withResolvers(), deleteReady=Promise.withResolvers();
+  const listArrived=Promise.withResolvers(), listReady=Promise.withResolvers();
+  let ipc=await connect(engine), holdList=false, holdDelete=false;
+  const request=async(path,method='GET')=>{
+    if(holdDelete&&method==='DELETE'){
+      deleteStarted.resolve();
+      await deleteReady.promise;
+    }
+    const result=await ipc(method,path);
+    if(holdList&&path==='media/clips?'){
+      listArrived.resolve();
+      await listReady.promise;
+    }
+    return result;
+  };
+  const api=createRecordings({notice:assert.fail,request});
+  await api.openLibrary();
+  assert.equal($('clipGrid').querySelectorAll('.clipcard').length,1);
+  await record('c');
+  holdDelete=holdList=true;
+  const deleting=$('clipGrid').querySelector('.subtle').onclick();
+  await deleteStarted.promise;
+  poll();
+  await listArrived.promise;
+  ipc=await connect(engine);
+  await engine.removeClip('c'.repeat(32));
+  deleteReady.resolve();
+  await deleting;
+  assert.equal($('libraryStorage').textContent,'0 clips · 0 KB used');
+  assert.equal($('clipGrid').querySelectorAll('.clipcard').length,0);
+  listReady.resolve();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal($('libraryStorage').textContent,'0 clips · 0 KB used');
+  assert.equal($('clipGrid').querySelectorAll('.clipcard').length,0);
 });
