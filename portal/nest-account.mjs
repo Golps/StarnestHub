@@ -1,4 +1,5 @@
 import {pathToFileURL} from 'node:url';
+import {isDeepStrictEqual} from 'node:util';
 
 const plugin = 'homebridge-nest-accfactory';
 const configPath = '/config-editor/plugin/' + plugin;
@@ -54,8 +55,12 @@ export function nestAccount({api, check = checkWithPlugin}) {
         } catch { /* Keep sign-in details out of logs and replies. */ }
         if (result === 'failed') reject(400, 'Google did not accept this sign-in. Run the sign-in tool again and paste both new values. Your saved connection is unchanged.');
         if (result !== 'success') reject(503, 'Could not check this sign-in with Google. Try again shortly. Your saved connection is unchanged.');
-        // The check takes a while. Keep any setting that was saved in the meantime.
+        // The check takes a while. Keep any device choice that was saved in the meantime,
+        // but never replace an account that is no longer the one this check was for.
+        const before = account;
         ({configs, account} = await current(token, signIn.type));
+        if (!isDeepStrictEqual(account, before))
+          reject(409, 'The saved Google account changed during the check, so nothing was replaced. Try again.');
       }
       for (const field of signInFields) delete account[field];
       if (signIn.type === 'google') delete account.useHomeGraph;

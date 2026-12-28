@@ -60,6 +60,29 @@ test('a choice saved during the check is kept, and a second attempt waits', asyn
   assert.equal(hub.account().type, 'googlehome');
 });
 
+test('an account that changed during the check is never replaced', async () => {
+  const other = {name:'Cabin', type:'google', issueToken:'other', cookie:'other'};
+  const edits = {
+    'another account': config => { config.accounts = [other]; },
+    'another account of the same name': config => { config.accounts = [{...other, name:'Home'}]; },
+    'a newer sign-in': config => { config.accounts[0].cookie = 'newer'; },
+    'another sign-in type': config => { config.accounts = [{name:'Home', type:'googlehome', refreshToken:'other', deviceId:home.deviceId}]; },
+    'the experimental API': config => { config.accounts[0].useHomeGraph = true; },
+    'the test service': config => { config.accounts[0].fieldTest = true; },
+    'a disabled account': config => { config.accounts[0].exclude = true; },
+    'a removed account': config => { config.accounts = []; },
+    'a second account': config => { config.accounts.push(other); },
+  };
+  for (const [name, edit] of Object.entries(edits)) {
+    const hub = fixture([structuredClone(google)], stored => { edit(stored[0]); return 'success'; });
+    const expected = structuredClone(hub.stored());
+    edit(expected[0]);
+    await assert.rejects(hub.renew(home), {status:409}, name);
+    assert.equal(hub.saves.length, 0, name);
+    assert.deepEqual(hub.stored(), expected, name);
+  }
+});
+
 test('renewing keeps the Google Home route, and the website session can come back', async () => {
   const hub = fixture([{...signedIn, refreshToken:'old', useHomeGraph:true}]);
   await hub.renew(home);
