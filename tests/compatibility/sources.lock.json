@@ -2,9 +2,9 @@
   "description": "Exact UTF-8 source snapshots. HomeKitDevice paths come from the indicated gitlinks.",
   "sources": {
     "starnest": {
-      "ref": "1.2.5 + camera sound decoded on demand",
-      "url": "https://github.com/Golps/StarnestHub/tree/9e498bd5f9afc954bc2a32c1d343a9c244b74fc9",
-      "commit": "9e498bd5f9afc954bc2a32c1d343a9c244b74fc9"
+      "ref": "1.2.6",
+      "url": "https://github.com/Golps/StarnestHub/tree/a5d8dd712e1b52cd012476e29cf5a49f22f2178d",
+      "commit": "a5d8dd712e1b52cd012476e29cf5a49f22f2178d"
     },
     "baseline": {
       "ref": "v0.4.4",
@@ -61,7 +61,7 @@
     "beta/src/ringbuffer.js": "0e0dab10bb8a7a57e4419ddd7d6646d54ff57cc51351f105a4cd10a19907ec7c",
     "beta/src/system.js": "7efd8ebc44a109fc5461cfeab53c173b73a3d6a7a3a31d60e5992bfad2d54736",
     "starnest/LICENSE": "ebe88e0a68d58cbc6f1d19c486a3d5925f5d8f67e9ed7e17bb9a19175df95ca2",
-    "starnest/package.json": "6c875db8edf0afc4cafe2fe926317b9a4222586f150bd581c8e103a6d5bd6f17",
+    "starnest/package.json": "bb357f595fcc21999b57153987c3d5c6472ba9361caa89ed33388f77353b62a3",
     "starnest/portal/accessories.mjs": "9a7759d6277666fa5b1051cb74be6407dd18bba65162d388b11af9bb49d873c3",
     "starnest/portal/backup.mjs": "a1ce92c8657b26a1048ed62a57df66c66691ab76e36f989c3dda96ee3755c502",
     "starnest/portal/device-access.mjs": "d083834d9da7ce275f30bcb30132ed799f9545089285abb74bbcef73bde7fdab",
