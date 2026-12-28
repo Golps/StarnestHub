@@ -32,7 +32,7 @@ export class CameraMedia {
         status: this.running ? 'streaming' : 'idle',
       });
       const wanted = result.wanted && this.available;
-      if (this.running && (!wanted || this.includeAudio !== this.audioEnabled)) await this.stopSource();
+      if (this.running && (!wanted || !this.currentSource)) await this.stopSource();
       if (wanted && !this.running && Date.now() >= this.retryAt) await this.start(result.rtspPort);
     } catch {
       if (this.running) await this.stopSource();
@@ -70,7 +70,14 @@ export class CameraMedia {
 
   get available() {
     const data = this.camera.deviceData;
-    return data?.online === true && data.streaming_enabled !== false && data.migrating !== true && !!this.camera.streamer;
+    return data?.online === true && data.streaming_enabled === true && data.migrating !== true && !!this.camera.streamer;
+  }
+
+  get currentSource() {
+    // 0.4.4 retires pipes without notifying the publisher on protocol changes.
+    const video = this.source?.video;
+    return this.owner?.streamer === this.camera.streamer && this.includeAudio === this.audioEnabled &&
+      !video?.writableEnded && !video?.destroyed;
   }
 
   // Beta.27 owns the RTP receiver and tracks each FFmpeg handle until it
@@ -86,7 +93,9 @@ export class CameraMedia {
       '-analyzeduration', '200000', '-fflags', '+discardcorrupt+genpts',
       '-rtsp_transport', 'tcp', '-i', url, '-map', '0:v:0',
     );
-    if (codecs.video === 'h265') args.push('-c:v', 'libx264', '-preset', 'veryfast', '-bf', '0');
+    // In modern mode WebRTC can still be negotiating HEVC when the handle arrives.
+    if (codecs.video === 'h265' || this.camera.video?.videoCodec === 'hevc')
+      args.push('-c:v', 'libx264', '-preset', 'veryfast', '-bf', '0');
     else args.push('-c:v', 'copy');
     if (this.includeAudio && codecs.audio)
       args.push('-map', '0:a:0?', '-c:a', 'libfdk_aac', '-ar', '16000', '-ac', '1', '-b:a', '32k');
@@ -96,10 +105,10 @@ export class CameraMedia {
   }
 
   async start(port) {
-    if (this.stopped || this.running || !Number.isInteger(port) || port < 1 || port > 65535) return;
+    if (this.stopped || this.running || !this.available || !Number.isInteger(port) || port < 1 || port > 65535) return;
     this.running = true;
     this.includeAudio = this.audioEnabled;
-    const owner = new AbortController();
+    const owner = {streamer: this.camera.streamer, controller: new AbortController()};
     this.owner = owner;
     try {
       const source = await this.camera.message(MESSAGE, 'start-live', {
@@ -107,7 +116,7 @@ export class CameraMedia {
         options: {
           includeAudio: this.includeAudio,
           waitForReady: 5000,
-          signal: owner.signal,
+          signal: owner.controller.signal,
           onClose: () => {
             if (this.owner === owner) void this.failed();
           },
@@ -119,7 +128,7 @@ export class CameraMedia {
       }
       this.source = source;
       // Camera state can change while a cold live source is being acquired.
-      if (!this.available || this.includeAudio !== this.audioEnabled) return await this.stopSource();
+      if (!this.available || !this.currentSource) return await this.stopSource();
       const destination = 'rtsp://127.0.0.1:' + port + '/' + this.id;
       if (typeof source?.start === 'function' && typeof source.stop === 'function') {
         source.start({startLive: settings => this.startPublisher(settings, destination)}, {});
@@ -205,7 +214,7 @@ export class CameraMedia {
       } catch {}
       return;
     }
-    if (!this.source) owner.abort();
+    if (!this.source) owner.controller.abort();
     if (this.source) {
       this.source.video?.unpipe();
       this.source.audio?.unpipe();
@@ -220,6 +229,7 @@ export class CameraMedia {
       }, 3000);
       timer.unref();
     }
+    if (owner.streamer !== this.camera.streamer) return;
     try {
       await this.camera.message(MESSAGE, 'stop-live', {sessionID: this.session});
     } catch {}
