@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply Starnest's reviewed edits to the pinned Nest Accfactory plugin.
+"""Apply Starnest's reviewed edits to supported Nest Accfactory builds.
 
 Every result is computed from the verified original source. A module that holds
 neither that source nor an earlier Starnest result stops the script before it
@@ -13,11 +13,17 @@ from pathlib import Path
 import tempfile
 
 VERSION = "0.4.4"
+BETA_VERSION = "1.0.0-beta.27"
 RUNTIME = Path(__file__).resolve().parents[1] / "runtime"
 MODULES = {
     "camera": ("dist/plugins/camera.js", "7ce62123a6229a694ed573f3530832cde4c3659a29f00c067e137bc4890bac8d"),
     "floodlight": ("dist/plugins/floodlight.js", "c001853b07190124dad2fd273db64892055339b68590e9da7a3af6b00231432d"),
     "system": ("dist/system.js", "90e5c31a0daed2275104b670789c619c1aa174aedeaf59ec3cfa78bc3f3dac3a"),
+}
+BETA_MODULES = {
+    "camera": ("dist/plugins/camera.js", "c588b82af21c24873b089dd11e8ad6774659f13f3d1f77ed34e110a73e27415f"),
+    "floodlight": ("dist/plugins/floodlight.js", "2d7baa35df075059e9525e5c7b644dc9e5628270a1755055ddb927cb4d32112f"),
+    "system": ("dist/system.js", "7efd8ebc44a109fc5461cfeab53c173b73a3d6a7a3a31d60e5992bfad2d54736"),
 }
 STRICT = "'use strict';"
 
@@ -102,6 +108,56 @@ MEDIA = {
     ],
 }
 
+# Keep the original edits above byte-for-byte replayable. Beta keeps history on
+# the motion service and resolves overrides by serial across both account APIs.
+BETA_MOTION_SERVICE = "    this.motionService = this.addService(this.hap.Service.MotionSensor, '', 1, { history: {} });"
+BETA_CAMERA_DEVICE = ("        if ([DEVICE_TYPE.CAMERA, DEVICE_TYPE.DOORBELL, DEVICE_TYPE.FLOODLIGHT]"
+                      ".includes(deviceModule.class.TYPE) === true) {")
+BETA_CONTROLS = {
+    "camera": [(BETA_MOTION_SERVICE, BETA_MOTION_SERVICE + """
+    // Starnest: hide only the tile. Keep the controller's motion sensor active.
+    this.motionService.setHiddenService(this.deviceData?.starnestExposeMotion !== true);""")],
+    "floodlight": CONTROLS["floodlight"],
+    "system": [
+        ("import { processConfig } from './config.js';", "import { processConfig, resolveDeviceOptions } from './config.js';"),
+        (BETA_CAMERA_DEVICE, BETA_CAMERA_DEVICE + """
+          const { deviceOptions } = resolveDeviceOptions(this.config, { serialNumber });
+          deviceData.starnestExposeMotion = deviceOptions?.starnestExposeMotion === true;
+          deviceData.starnestExposeLight = deviceOptions?.starnestExposeLight === true;"""),
+    ],
+}
+
+# Beta shares and cancels snapshot reads natively. Its RTP input no longer
+# uses the raw H.264 live probe. Leave those paths and both HKSV delegates intact.
+BETA_PERFORMANCE = {}
+BETA_MEDIA = {
+    "camera": [
+        (STRICT, STRICT + "\n// Starnest media\nimport { CameraMedia } from '../starnest-camera-media.mjs';"),
+        (CAMERA_TIMER, CAMERA_TIMER + "\n    this.starnestMedia ??= new CameraMedia(this);"),
+        ("      this.#updateMotion(deviceData);", """      void this.starnestMedia?.events(deviceData.events);
+      this.#updateMotion(deviceData);"""),
+        # Beta's onRemove calls onShutdown. Retire all owners before waiting on any of them.
+        ("    let stopping = this.streamer?.stopEverything?.();", """    const stoppingMedia = this.starnestMedia?.stop();
+    this.starnestMedia = undefined;
+    let stopping = this.streamer?.stopEverything?.();"""),
+        ("    await stopping;", "    await Promise.all([stopping, stoppingMedia]);"),
+    ],
+}
+
+
+def policy(version):
+    if version == VERSION:
+        return MODULES, (CONTROLS, PERFORMANCE, MEDIA)
+    if version == BETA_VERSION:
+        return BETA_MODULES, (BETA_CONTROLS, BETA_PERFORMANCE, BETA_MEDIA)
+    raise ValueError("The plugin version changed")
+
+
+def originals_dir(backup, version):
+    """Preserve the original flat 0.4.4 backup across upgrades and downgrades."""
+    policy(version)
+    return backup if version == VERSION else backup / version
+
 
 def edit(source, edits):
     for before, after in edits:
@@ -111,10 +167,11 @@ def edit(source, edits):
     return source
 
 
-def versions(name, original):
+def versions(name, original, version=VERSION):
     """Every state Starnest can leave a module in: untouched, controls, performance, media."""
     states = [original]
-    for layer in (CONTROLS, PERFORMANCE, MEDIA):
+    _, layers = policy(version)
+    for layer in layers:
         if name in layer:
             states.append(edit(states[-1], layer[name]))
     return states
@@ -138,25 +195,33 @@ def replace(path, data):
 
 def plan(root, backup, media):
     """Return every file to write, or raise before anything has changed."""
-    if json.loads((root / "package.json").read_text()).get("version") != VERSION:
-        raise ValueError("The plugin version changed")
+    package = json.loads((root / "package.json").read_text())
+    if not isinstance(package, dict) or package.get("name") != "homebridge-nest-accfactory":
+        raise ValueError("Unexpected plugin identity")
+    version = package.get("version")
+    sources, (_, performance, media_edits) = policy(version)
+    saved_dir = originals_dir(backup, version)
     originals, modules = [], []
-    for name, (relative, digest) in MODULES.items():
-        path, saved = root / relative, backup / f"{name}.js"
+    for name, (relative, digest) in sources.items():
+        path, saved = root / relative, saved_dir / f"{name}.js"
         current = path.read_bytes()
-        original = current if hashlib.sha256(current).hexdigest() == digest else saved.read_bytes()
+        have_backup = saved.exists()
+        original = saved.read_bytes() if have_backup else current
         if hashlib.sha256(original).hexdigest() != digest:
-            raise ValueError("The saved plugin source changed")
-        states = [text.encode() for text in versions(name, original.decode())]
+            raise ValueError("The saved plugin source changed" if have_backup else f"{relative} has unknown changes")
+        states = [text.encode() for text in versions(name, original.decode(), version)]
         if current not in states:
             raise ValueError(f"{relative} has unknown changes")
         wanted = states[-1]
-        if name in MEDIA and not media and current != wanted:
-            wanted = states[-2]
+        if name in media_edits:
+            # An ordinary rerun must preserve the attached service and repair its helpers.
+            media = media or current == wanted
+            if not media:
+                wanted = states[-2]
         originals.append((saved, original))
         modules.append((path, wanted))
     # Helpers go before the modules that import them.
-    names = {"camera-performance.mjs": "starnest-performance.mjs"}
+    names = {"camera-performance.mjs": "starnest-performance.mjs"} if performance else {}
     if media:
         names.update({"camera-media.mjs": "starnest-camera-media.mjs", "media-common.mjs": "starnest-media-common.mjs"})
     helpers = [(root / "dist" / target, (RUNTIME / source).read_bytes()) for source, target in names.items()]
@@ -175,6 +240,9 @@ def main():
         raise SystemExit(f"Nothing was changed. Review the camera patches: {error}.")
     args.backup.mkdir(parents=True, exist_ok=True, mode=0o700)
     for path, data in files:
+        # A second reviewed version gets its own private originals directory.
+        if path.parent == args.backup / BETA_VERSION:
+            path.parent.mkdir(mode=0o700, exist_ok=True)
         replace(path, data)
     print("Camera patches applied" + (" with recording." if args.media else "."))
 

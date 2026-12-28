@@ -3,11 +3,25 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'scripts/apply-camera-patches.py'
+      - 'runtime/camera-media.mjs'
       - 'tests/compatibility/**'
       - '.github/workflows/compatibility.yml'
 permissions:
   contents: read
 jobs:
+  installed-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Exercise the default plugin set in a temporary prefix
+        run: npm run test:runtime
   offline-matrix:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -26,7 +40,12 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg libseccomp2
           python3 -I prepare.py
+      - name: Check that the frozen camera sources match this change
+        run: |
+          for file in scripts/apply-camera-patches.py runtime/camera-media.mjs; do
+            unzip -p sources.zip "starnest/$file" | cmp - "../../$file"
+          done
       - name: Verify failure detection
         run: python3 -I selftest.py -v
-      - name: Require a clean baseline and exactly the reviewed beta blockers
-        run: python3 -I run.py
+      - name: Require every camera check on both Accfactory versions
+        run: python3 -I run.py --strict

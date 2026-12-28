@@ -1,16 +1,16 @@
 {
   "required": [
-    "source.pins", "source.engines", "patch.contract", "patch.install", "patch.refusal", "patch.syntax",
+    "source.pins", "source.engines", "patch.contract", "patch.install", "patch.refusal", "patch.replay", "patch.syntax",
     "identity.seed", "identity.qr", "portal.controls", "portal.reject", "portal.sdm",
     "camera.motion", "camera.light-opt-in", "camera.light-writes", "camera.privacy", "camera.indicators",
     "camera.snapshot", "camera.transfer", "camera.events",
     "hksv.controller", "hksv.motion", "hksv.fragments",
-    "stream.events", "stream.concurrent", "stream.publisher",
+    "stream.events", "stream.concurrent", "stream.publisher", "stream.replacement", "stream.recovery",
     "recording.defaults", "recording.events", "recording.continuous", "recording.retention", "recording.mp4",
     "rtsps.policy", "rtsps.demand", "rtsps.invalid", "tls.trusted", "tls.hostname", "tls.untrusted",
     "pairing.restore", "pairing.scope", "pairing.integrity", "pairing.invalid",
     "safety.io", "safety.sources"
   ],
-  "baselineOnly": ["patch.replay"],
-  "betaBlockers": ["patch.install", "camera.motion", "camera.light-opt-in", "camera.events", "stream.publisher"]
+  "baselineOnly": [],
+  "betaBlockers": []
 }

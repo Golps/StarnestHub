@@ -12,7 +12,7 @@ import {pathToFileURL} from 'node:url';
 import {compileFunction} from 'node:vm';
 
 const hash = data => createHash('sha256').update(data).digest('hex');
-const noPipe = 'Beta start-live returns start/fragments/stop, so CameraMedia cannot supply the recorder or RTSPS publisher';
+const input = 'rtsp://127.0.0.1:49152/0123456789abcdef01234567';
 
 async function modules(root,plugin,starnest,beta) {
   await cp(join(plugin,'dist'),join(root,'dist'),{recursive:true});
@@ -23,6 +23,7 @@ async function modules(root,plugin,starnest,beta) {
     await writeFile(join(directory,'rtpmuxer.js'), [
       'export default class Endpoint {',
       '  closed=false; waitingForDrain=true;',
+      `  input=Object.freeze({type:'rtp',url:'${input}'});`,
       '  async prepare() {}',
       '  tick() {}',
       '  async close() { this.closed=true; }',
@@ -34,7 +35,7 @@ async function modules(root,plugin,starnest,beta) {
   const {default:Transport} = await load(join(directory,'streamtransport.js'));
   const {normalCategories} = await load(join(starnest,'runtime/media-common.mjs'));
   const original = await readFile(join(starnest,'runtime/camera-media.mjs'),'utf8');
-  if (!beta) assert.equal(await readFile(join(plugin,'dist/starnest-camera-media.mjs'),'utf8'),original);
+  assert.equal(await readFile(join(plugin,'dist/starnest-camera-media.mjs'),'utf8'),original);
   const factory = compileFunction(original.replace(/^import [^;]+;/gm,'')
     .replace('export class CameraMedia','class CameraMedia')+'\nreturn CameraMedia;',
     ['createHash','spawn','mediaRequest','normalCategories']);
@@ -62,20 +63,32 @@ export async function run({root,plugin,starnest,beta,check}) {
     const streamer=new Streamer(uuid,deviceData,{transport});
     const launches=[], messages=[], requests=[];
     const camera={uuid,deviceData,streamer,async message(ns,type,data) {
-      const result=await streamer.onMessage(type,data);
+      const result=await this.streamer.onMessage(type,data);
       messages.push({ns,type,data,result});
       return result;
     }};
-    const Media=helper((file,args)=>{
+    const launch=(file,args)=>{
       const child=new EventEmitter();
       child.stdin=new PassThrough();
       child.stdio=[child.stdin,null,null,new PassThrough()];
-      child.kill=()=>{child.killed=true;child.exitCode=0;};
+      child.exitCode=null;
+      child.kill=signal=>{child.killed=true; child.emit('exit',null,signal);};
       launches.push({file,args,child});
       return child;
-    },async (path,method,data)=>{
+    };
+    // Beta's FFmpeg manager owns the process. Streamer observes completion
+    // and invokes the camera's onClose; the test never calls it for the manager.
+    if (beta) camera.ffmpeg={start({id,args}) {
+      const child=launch('/usr/local/bin/ffmpeg',args);
+      launches.at(-1).id=id;
+      const finished=new Promise(resolve=>child.once('exit',(code,signal)=>
+        resolve({expected:child.killed===true,code,signal})));
+      return {finished,diagnosticLines:[],stop:signal=>child.kill(signal)};
+    }};
+    const demand={wanted:false,rtspPort:8554};
+    const Media=helper(launch,async (path,method,data)=>{
       requests.push({path,method,data});
-      return {wanted:false};
+      return demand;
     });
     const media=new Media(camera);
     clearInterval(media.timer);
@@ -83,9 +96,10 @@ export async function run({root,plugin,starnest,beta,check}) {
       await setImmediate(); // finish the constructor's registration tick
       assert.equal(media.id, hash('starnest-device:'+uuid));
       assert.equal(requests[0].path,'/internal/cameras/'+media.id);
-      await test({streamer,transport,media,launches,requests,messages});
+      await test({streamer,transport,media,launches,requests,messages,demand,deviceData,camera});
     } finally {
       await media.stop();
+      if (camera.streamer !== streamer) await camera.streamer.stopEverything();
       await streamer.stopEverything();
       assert.equal(streamer.hasActiveStreams(),false);
       assert.equal(transport.active,false);
@@ -128,8 +142,7 @@ export async function run({root,plugin,starnest,beta,check}) {
       assert.equal(t.active,false);
     }));
 
-  await check('stream.publisher','Check live pipe contract, optional audio, publisher arguments and independent HKSV buffering',async()=>{
-    let missing=0;
+  await check('stream.publisher','Check live source contract, optional audio, publisher arguments and independent HKSV buffering',async()=>{
     for (const audio of [true,false]) {
       await session(async({streamer,media,launches,messages,transport})=>{
         await streamer.onMessage('start-buffer',{});
@@ -140,39 +153,132 @@ export async function run({root,plugin,starnest,beta,check}) {
         assert.equal(messages[0].data.sessionID,media.session);
         const output=messages[0].result;
         assert.ok(output);
-        if (beta && !output.video) {
+        assert.equal(launches.length,1);
+        const {file,args,child,id}=launches[0];
+        assert.equal(file,'/usr/local/bin/ffmpeg');
+        assert.equal(args.at(-1),'rtsp://127.0.0.1:8554/'+media.id);
+        assert.equal(args[args.indexOf('-c:v')+1],'copy');
+        assert.equal(args.includes('libfdk_aac'),audio);
+        assert.equal(args.includes('-an'),!audio);
+        assert.equal(media.running,true);
+        assert.equal(streamer.isLiveStreaming(),true);
+        if (beta) {
           assert.deepEqual(Object.keys(output).sort(),['fragments','start','stop']);
           assert.ok(Object.values(output).every(x=>typeof x==='function'));
-          assert.equal(launches.length,0);
-          assert.equal(media.running,false);
-          assert.ok(media.retryAt>0);
-          missing++;
+          assert.equal(id,media.session);
+          assert.deepEqual(args.slice(args.indexOf('-i')-2,args.indexOf('-i')+4),
+            ['-rtsp_transport','tcp','-i',input,'-map','0:v:0']);
+          assert.equal(args.includes('0:a:0?'),audio);
+          // The RTSP description has no picture size. FFmpeg must read a keyframe to copy it.
+          assert.ok(Number(args[args.indexOf('-probesize')+1])>=131072);
+          assert.ok(Number(args[args.indexOf('-analyzeduration')+1])>=1000000);
+          assert.equal(args.some(a=>a.startsWith('pipe:')),false);
         } else {
-          assert.equal(launches.length,1);
-          const {file,args,child}=launches[0];
-          assert.equal(file,'/usr/local/bin/ffmpeg');
-          assert.equal(args.at(-1),'rtsp://127.0.0.1:8554/'+media.id);
-          assert.equal(args[args.indexOf('-c:v')+1],'copy');
-          assert.equal(args.includes('libfdk_aac'),audio);
-          assert.equal(args.includes('-an'),!audio);
-          assert.equal(media.running,true);
           output.video.write(Buffer.from('h264-sentinel'));
           assert.equal(child.stdin.read().toString(),'h264-sentinel');
           if (audio) {
             output.audio.write(Buffer.from('pcm-sentinel'));
             assert.equal(child.stdio[3].read().toString(),'pcm-sentinel');
           }
-          await media.stopSource();
-          assert.equal(child.killed,true);
         }
-        assert.equal(messages[1]?.type,'stop-live');
-        assert.equal(messages[1].data.sessionID,media.session);
+        await media.stopSource();
+        assert.equal(child.killed,true);
+        assert.equal(media.running,false);
+        if (beta) assert.equal(messages.length,1); // stop the exact handle, never a replacement by ID
+        else {
+          assert.equal(messages[1]?.type,'stop-live');
+          assert.equal(messages[1].data.sessionID,media.session);
+        }
         assert.equal(streamer.isLiveStreaming(),false);
         assert.equal(streamer.isBuffering(),true);
         assert.equal(transport.opened,1);
       },audio);
     }
-    if(missing===2) assert.fail(noPipe);
-    assert.equal(missing,0);
-  },noPipe);
+  });
+
+  await check('stream.replacement','Start without HKSV, survive a protocol switch and close on last release',()=>
+    session(async({streamer,media,camera,launches,demand,deviceData,transport})=>{
+      demand.wanted=true;
+      deviceData.streaming_enabled=undefined;
+      await media.tick();
+      assert.equal(transport.opened,0);
+      deviceData.streaming_enabled=true;
+      deviceData.migrating=true;
+      await media.tick();
+      assert.equal(transport.opened,0);
+      deviceData.migrating=false;
+      await media.tick();
+      assert.equal(transport.opened,1);
+      assert.equal(streamer.isLiveStreaming(),true);
+      assert.equal(streamer.isBuffering(),false);
+      assert.equal(launches.length,1);
+      await streamer.stopEverything();
+      assert.equal(transport.active,false);
+      const next=new Source({uuid:camera.uuid});
+      next.video.codec='h264';
+      next.audio.codec=beta?'opus':'pcm';
+      if (beta) camera.video={videoCodec:'hevc'}; // WebRTC codec decision still pending
+      camera.streamer=new Streamer(camera.uuid,deviceData,{transport:next});
+      media.retryAt=0;
+      await media.tick();
+      assert.equal(launches[0].child.killed,true);
+      assert.equal(launches.length,2);
+      if (beta) assert.ok(launches[1].args.includes('libx264'));
+      assert.equal(next.opened,1);
+      assert.equal(camera.streamer.isLiveStreaming(),true);
+      demand.wanted=false;
+      await media.tick();
+      assert.equal(launches[1].child.killed,true);
+      assert.equal(camera.streamer.hasActiveStreams(),false);
+      assert.equal(next.active,false);
+    }));
+
+  await check('stream.recovery','Publisher failure, retry, mute and privacy changes retain independent HKSV sessions',()=>
+    session(async({streamer,media,launches,messages,demand,deviceData,transport})=>{
+      await streamer.onMessage('start-buffer',{});
+      demand.wanted=true;
+      await media.tick();
+      const first=messages[0];
+      launches[0].child.emit('exit',1,null);
+      await setImmediate();
+      assert.equal(streamer.isLiveStreaming(),false);
+      assert.equal(media.running,false);
+      assert.ok(media.retryAt>Date.now());
+      await media.tick();
+      assert.equal(launches.length,1);
+      media.retryAt=0;
+      if (beta) {
+        transport.video.codec='h265';
+        transport.audio.codec='aac';
+      }
+      await media.tick();
+      assert.equal(launches.length,2);
+      if (beta) {
+        assert.ok(launches[1].args.includes('libx264'));
+        assert.ok(launches[1].args.includes('libfdk_aac'));
+        first.data.options.onClose(); // late notification from the retired owner
+        assert.equal(media.running,true);
+      }
+      deviceData.audio_enabled=false;
+      await media.tick();
+      assert.equal(launches[1].child.killed,true);
+      assert.ok(launches[2].args.includes('-an'));
+      deviceData.streaming_enabled=false;
+      await media.tick();
+      assert.equal(launches[2].child.killed,true);
+      assert.equal(streamer.isLiveStreaming(),false);
+      assert.equal(streamer.isBuffering(),true);
+      assert.equal(transport.opened,1);
+      deviceData.streaming_enabled=true;
+      const pending=media.start(8554);
+      deviceData.streaming_enabled=false;
+      await pending;
+      assert.equal(launches.length,3,'Do not launch if privacy changes during start-live');
+      assert.equal(streamer.isLiveStreaming(),false);
+      assert.equal(streamer.isBuffering(),true);
+      if (beta) {
+        assert.throws(()=>media.startPublisher({input:{type:'rtp',url:input.replace('127.0.0.1','192.0.2.1')}}),
+          /Invalid local camera input/);
+      }
+    }));
 }

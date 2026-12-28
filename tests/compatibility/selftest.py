@@ -45,15 +45,27 @@ class Controls(unittest.TestCase):
 
     def test_missing_duplicate_and_false_blocker(self):
         contract = json.loads((HERE/'tests/expected.json').read_bytes())
-        rows = [dict(id=k, status='pass') for k in contract['required']+contract['baselineOnly']]
-        verify('baseline',rows)
-        with self.assertRaisesRegex(RuntimeError,'Missing'):
-            verify('baseline',rows[1:])
-        with self.assertRaisesRegex(RuntimeError,'Duplicate'):
-            verify('baseline',rows+rows[:1])
-        rows[0]['status']='blocked'
-        with self.assertRaisesRegex(RuntimeError,'Changed blocker'):
-            verify('baseline',rows)
+        self.assertEqual(contract['baselineOnly'], [])
+        self.assertEqual(contract['betaBlockers'], [])
+        mandatory = {'patch.install', 'patch.replay', 'camera.motion', 'camera.light-opt-in',
+                     'camera.events', 'stream.publisher'}
+        self.assertTrue(mandatory.issubset(contract['required']))
+        for lane in ('baseline', 'beta'):
+            with self.subTest(lane=lane):
+                rows = [dict(id=k, status='pass') for k in contract['required']]
+                verify(lane, rows)
+                with self.assertRaisesRegex(RuntimeError, 'Missing'):
+                    verify(lane, rows[1:])
+                with self.assertRaisesRegex(RuntimeError, 'Duplicate'):
+                    verify(lane, rows+rows[:1])
+                for row in rows:
+                    if row['id'] in mandatory:
+                        for status, message in [('blocked','Changed blocker'), ('xpass','Non-passing'),
+                                                ('fail','Non-passing'), ('skip','Non-passing')]:
+                            row['status'] = status
+                            with self.assertRaisesRegex(RuntimeError, message):
+                                verify(lane, rows)
+                        row['status'] = 'pass'
 
     def test_offline_child(self):
         with tempfile.TemporaryDirectory() as tmp:

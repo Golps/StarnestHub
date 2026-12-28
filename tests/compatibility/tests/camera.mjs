@@ -225,18 +225,15 @@ export async function run({ plugin, beta, check }) {
   const detect = (types = ['motion']) => ({ id: 'event', types, start_time: Date.now() - 500, end_time: Date.now() });
   const motion = camera => camera.motionService.getCharacteristic(C.MotionDetected).value;
 
-  const visibility = 'Unpatched beta exposes the extra motion service by default';
   await check('camera.motion', 'Motion tile is opt-in and the internal HKSV sensor stays active', async () => {
     for (const flag of [true, false, undefined]) {
       const camera = create({ starnestExposeMotion: flag });
       assert.equal(camera.controller.motionService, camera.motionService);
       assert.equal(camera.motionService.getCharacteristic(C.Active).value, true);
-      if (flag !== true && camera.motionService.hidden === false) assert.fail(visibility);
       assert.equal(camera.motionService.hidden, !flag);
     }
-  }, beta ? visibility : undefined);
+  });
 
-  const light = 'Unpatched beta exposes the light whenever the camera has a floodlight';
   await check('camera.light-opt-in', 'Disable a cached floodlight control without removing the camera', async () => {
     const camera = create({ starnestExposeLight: true }, Floodlight);
     const controller = camera.controller;
@@ -244,10 +241,10 @@ export async function run({ plugin, beta, check }) {
     camera.deviceData.starnestExposeLight = false;
     camera.onAdd();
     assert.equal(camera.accessory.controller, controller);
-    if (camera.lightService && camera.accessory.getService(hap.Service.Lightbulb)) assert.fail(light);
+    assert.equal(camera.lightService, undefined);
     assert.equal(camera.accessory.getService(hap.Service.Lightbulb), undefined);
     assert.equal(create({}, Floodlight).lightService, undefined);
-  }, beta ? light : undefined);
+  });
 
   await check('camera.light-writes', 'Enabled floodlight routes power and 10% brightness writes only when supported', async () => {
     const camera = create({ starnestExposeLight: true }, Floodlight);
@@ -317,19 +314,18 @@ export async function run({ plugin, beta, check }) {
     assert.equal(camera.controller, controller);
   });
 
-  const hook = 'Unpatched beta does not attach Starnest CameraMedia to the camera lifecycle';
   await check('camera.events', 'Forward classified events to the media hook and stop it on removal', async () => {
     const camera = create();
     const events = [detect(['person', 'motion']), detect(['vehicle'])];
     await change(camera, { events });
     assert.equal(motion(camera), true);
     const receiver = camera.starnestMedia;
-    if (receiver === undefined) assert.fail(hook);
+    assert.ok(receiver instanceof CameraMedia, 'Starnest CameraMedia hook missing');
     assert.deepEqual(receiver.batches, [events]);
     await camera.onRemove();
     assert.equal(receiver.stopped, true);
     assert.equal(camera.starnestMedia, undefined);
-  }, beta ? hook : undefined);
+  });
 
   await check('hksv.controller', 'Camera and doorbell advertise H.264, motion, 4 s prebuffer and fragmented MP4', async () => {
     assert.equal(create({ ffmpeg: { valid: false } }).controller.options.recording, undefined);

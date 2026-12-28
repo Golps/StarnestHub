@@ -3,10 +3,33 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {compileFunction} from 'node:vm';
 
 const digest = data => createHash('sha256').update(data).digest('hex');
 const serial = 'lab-Flood-01';
 const name = 'homebridge-nest-accfactory';
+
+// Exercise the installed mapping without starting discovery or an account.
+async function cameraOverrides(plugin, beta) {
+  const read = file => readFile(join(plugin,'dist',file),'utf8');
+  const system = await read('system.js');
+  let resolve;
+  if (beta) {
+    assert.ok(system.includes("import { processConfig, resolveDeviceOptions } from './config.js';"));
+    const config = await read('config.js');
+    const resolver = config.match(/^function resolveDeviceOptions\(config, deviceData\) \{[\s\S]*?^\}/m);
+    assert.ok(resolver, 'Missing beta device resolver');
+    resolve = compileFunction(resolver[0] + '\nreturn resolveDeviceOptions;')();
+  }
+  const mappings = system.match(/const (?:starnestOptions|\{ deviceOptions \}) = [^;]+;\s+deviceData\.starnestExposeMotion = [^;]+;\s+deviceData\.starnestExposeLight = [^;]+;/g);
+  assert.equal(mappings?.length, 1, 'Expected one camera opt-in mapping');
+  const map = compileFunction(mappings[0], ['serialNumber','deviceData','resolveDeviceOptions']);
+  return (config, serialNumber, excluded) => {
+    const data = {excluded};
+    map.call({config},serialNumber,data,resolve);
+    return data;
+  };
+}
 
 export async function run({root, plugin, starnest, beta, check}) {
   const load = f => import(pathToFileURL(join(starnest,'portal', f+'.mjs')));
@@ -50,7 +73,8 @@ export async function run({root, plugin, starnest, beta, check}) {
     homes:[{id:'fixture'}],devices:[{serialNumber:serial.toUpperCase(),exclude:false,extra:42},
       {serialNumber:'lab-other',exclude:true}]};
   const fail=(status,msg)=>{throw Object.assign(new Error(msg),{status});};
-  await check('portal.controls','Opt-ins, device exclusion, cached identity and unrelated config round-trip through the portal',async()=>{
+  await check('portal.controls','Portal opt-ins reach patched device data without changing exclusion, identity or unrelated settings',async()=>{
+    const map = await cameraOverrides(plugin,beta);
     let config=structuredClone(original);
     const calls=[];
     const open = ()=>deviceInventory({stateDir:root,fail,api:async(path,method,data)=>{
@@ -73,12 +97,20 @@ export async function run({root, plugin, starnest, beta, check}) {
       assert.equal(result.restarting,true);
       const expected=structuredClone(original);
       Object.assign(expected.devices[0],{exclude:!enabled,starnestExposeMotion:motion,starnestExposeLight:light});
+      assert.deepEqual(map(config,serial,!enabled),
+        {excluded:!enabled,starnestExposeMotion:motion,starnestExposeLight:light});
+      assert.deepEqual(map(config,'LAB-OTHER',true),
+        {excluded:true,starnestExposeMotion:false,starnestExposeLight:false});
       assert.deepEqual(config,expected);
       const reloaded=await (await open()).list([], [config]);
       assert.equal(reloaded[0].homekitEnabled,enabled);
       assert.deepEqual(reloaded[0].controls,{motion,light});
       assert.equal(reloaded[0].id,mediaId);
     }
+    const malformed=structuredClone(config);
+    Object.assign(malformed.devices[0],{starnestExposeMotion:'true',starnestExposeLight:1});
+    for(const id of [serial, 'missing']) assert.deepEqual(map(malformed,id,false),
+      {excluded:false,starnestExposeMotion:false,starnestExposeLight:false});
     assert.deepEqual(calls,Array(4).fill(['GET','POST','PUT']).flat());
   });
   await check('portal.reject','Ambiguous platforms and unsupported controls cause no write or restart', async()=>{
