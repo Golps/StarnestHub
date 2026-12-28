@@ -1,16 +1,15 @@
-## Starnest 1.2.3
+## Starnest 1.2.4
 
-A reliability update for recording, camera startup and your settings.
+Makes your recording, microphone and sharing choices hold in cases where they could be missed.
 
 ## What changed
 
-- **Recordings survive interruptions.** If the hub restarts or a clip can’t be finished, Starnest keeps the saved pieces and tries again. At a storage limit, it saves a shorter clip instead of losing it.
-- **Automatic cleanup is safer.** A recording with a missing size could make Starnest delete other clips while there was plenty of space.
-- **Offline cameras no longer hold up the others.** One could keep a working camera from starting.
-- **The recordings page is lighter.** Loading older clips keeps your place, previews out of view are unloaded, and counts and warnings stay current.
-- **Updates keep your choices.** They no longer reset the bridge name or how long you stay signed in.
-- **Older device settings work.** The dashboard now loads on hubs that save them in an earlier format, and saving never overwrites them.
-- **Restores and rollbacks are safer.** Restoring a backup checks it first and puts the old files back if replacing them fails. A failed update returns to the previous version more reliably.
+- **Off means off.** A late update about something that happened while recording was off can no longer start a clip once you turn recording back on. New Apple Home recordings also leave out video from that time.
+- **Muting the microphone works right away.** Live views and recordings that are already running go silent too.
+- **Older browser tabs can’t undo newer choices.** A page left open could turn recording back on, restore automatic deletion or share a hidden camera again. It now asks you to reload.
+- **Damaged video costs less.** If part of a clip is damaged, Starnest tries again and then leaves out only that part. Before, everything after it was lost.
+- **Existing recordings stay put.** If the recorder’s settings file goes missing, Starnest no longer deletes old clips automatically until you choose that again.
+- **Backups and updates check first.** A damaged portal certificate is caught before a backup or restore, and a failed write during an update no longer damages network or portal settings.
 
 ## Update
 
