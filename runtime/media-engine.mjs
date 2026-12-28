@@ -33,6 +33,8 @@ const storageReserve = 5 * GB;
 const maxJobBytes = 256 * MiB;
 const storageLimit = 'Storage limit reached. Recording is paused.';
 const awaitingRecovery = 'A recording is awaiting recovery. Check storage and restart the recorder.';
+const demandLifetime = 10_000;
+const maxDemandLeases = 8;
 const savedFragments = 'Recording fragments are kept in the recording volume for manual recovery.';
 const remuxRetryDelay = 10000;
 const remuxAttempts = 3;
@@ -484,7 +486,7 @@ export class MediaEngine {
       !!this.child &&
       !!chosen &&
       ((this.settings.recordingEnabled && chosen.record && !this.storageFull) ||
-        (this.settings.rtspEnabled && chosen.rtsp && (this.demand.get(id) || 0) > Date.now()));
+        (this.settings.rtspEnabled && chosen.rtsp && !!this.activeDemand(id)));
     if (wanted && row.status !== 'streaming') {
       if (this.availableMemory < 50 * MiB || Date.now() - this.lastAdmission < 2000) {
         wanted = false;
@@ -492,6 +494,39 @@ export class MediaEngine {
       } else this.lastAdmission = Date.now();
     }
     return {wanted, rtspPort: this.port};
+  }
+
+  activeDemand(id) {
+    const leases = this.demand.get(id);
+    if (!leases) return;
+    const now = performance.now();
+    for (const [owner, expiry] of leases) if (expiry <= now) leases.delete(owner);
+    if (!leases.size) {
+      this.demand.delete(id);
+      return;
+    }
+    return leases;
+  }
+
+  renewDemand(id, generation, owner) {
+    if (!this.child || generation !== this.demandGeneration || !this.settings.rtspEnabled ||
+        !this.settings.cameras.some(camera => camera.id === id && camera.rtsp)) return false;
+    const leases = this.activeDemand(id) ?? new Map();
+    if (!leases.has(owner) && leases.size >= maxDemandLeases) return false;
+    leases.set(owner, performance.now() + demandLifetime);
+    this.demand.set(id, leases);
+    return true;
+  }
+
+  releaseDemand(id, generation, owner) {
+    if (generation !== this.demandGeneration) return;
+    const leases = this.activeDemand(id);
+    if (leases?.delete(owner) && !leases.size) this.demand.delete(id);
+  }
+
+  clearDemand() {
+    this.demandGeneration = undefined;
+    this.demand.clear();
   }
 
   async events(id, events) {
@@ -1001,6 +1036,7 @@ export class MediaEngine {
   }
 
   async stopMTX() {
+    this.clearDemand();
     if (this.child) {
       const child = this.child;
       this.child = null;
@@ -1051,15 +1087,20 @@ export class MediaEngine {
       return;
     await atomicJSON(join(this.runDir, 'mediamtx.json'), config);
     if (this.closed || this.settings !== settings || Date.now() < this.pauseUntil) return;
+    // MediaMTX passes its environment to runOnDemand helpers. Invalidate
+    // delayed requests from all previous instances when it stops.
+    const generation = randomBytes(16).toString('hex');
     const child = spawn(this.binary, [join(this.runDir, 'mediamtx.json')], {
       stdio: 'ignore',
-      env: {...process.env, TZ: 'UTC'},
+      env: {...process.env, TZ: 'UTC', STARNEST_MTX_GENERATION: generation},
     });
     this.child = child;
+    this.demandGeneration = generation;
     this.childStarted = Date.now();
     const failed = () => {
       if (this.child !== child || this.closed) return;
       this.child = null;
+      this.clearDemand();
       this.signature = '';
       this.problems.set('engine', 'The streaming engine stopped; reconnecting.');
       this.pauseUntil = Date.now() + 5000;
@@ -1184,6 +1225,7 @@ export class MediaEngine {
 
   async close() {
     this.closed = true;
+    this.clearDemand();
     clearInterval(this.timer);
     if (this.child) this.child.kill('SIGINT');
     // The next startup can replay completed clips and preserve saved fragments.
