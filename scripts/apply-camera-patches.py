@@ -20,6 +20,7 @@ MODULES = {
     "floodlight": ("dist/plugins/floodlight.js", "c001853b07190124dad2fd273db64892055339b68590e9da7a3af6b00231432d"),
     "system": ("dist/system.js", "90e5c31a0daed2275104b670789c619c1aa174aedeaf59ec3cfa78bc3f3dac3a"),
     "streamer": ("dist/plugins/camera/streamer.js", "be1e6de71f701e34cf90dc25833431c916e2db34fb2089e2f64305712a29ff75"),
+    "webrtc": ("dist/plugins/camera/webrtc.js", "0c9e89024652c7ed91680b2014d2ba46bd49dd1d2fd4a12440fb31f72e2878bc"),
 }
 BETA_MODULES = {
     "camera": ("dist/plugins/camera.js", "c588b82af21c24873b089dd11e8ad6774659f13f3d1f77ed34e110a73e27415f"),
@@ -244,6 +245,25 @@ RECORDING_WINDOW = {
 }
 
 
+# 0.4.4 decodes every camera's sound on arrival, even when nothing plays or records it.
+# Keep the Opus packets and decode them for each output instead. Beta.27 already
+# leaves its sound encoded.
+ON_DEMAND_AUDIO = {
+    "webrtc": [
+        ("import { Decoder } from '@evan/opus';", "import { retainOpus } from '../../starnest-camera-audio.mjs';"),
+        ("  #opusDecoder = new Decoder({ channels: 2, sample_rate: 48000 });\n", ""),
+        ("decoded = this.#opusDecoder.decode(payload);", "decoded = retainOpus(payload);"),
+    ],
+    "streamer": [
+        (STRICT, STRICT + "\nimport { pcmFor, silence } from '../../starnest-camera-audio.mjs';"),
+        ("if (codec === StreamTransport.CODEC_TYPE.PCM) return Buffer.alloc(data.length);",
+         "if (codec === StreamTransport.CODEC_TYPE.PCM) return silence(data);"),
+        ("          writeAccepted = outputAudio.write(audio) !== false;",
+         "          writeAccepted = outputAudio.write(pcmFor(output, audio)) !== false;"),
+    ],
+}
+
+
 def policy(version):
     if version == VERSION:
         return MODULES, (CONTROLS, PERFORMANCE, MEDIA)
@@ -281,6 +301,8 @@ def versions(name, original, version=VERSION):
         states.append(edit(states[-1], AUDIO_PRIVACY))
     if name == "streamer":
         states.append(edit(states[-1], RECORDING_WINDOW[version]))
+    if version == VERSION and name in ON_DEMAND_AUDIO:
+        states.append(edit(states[-1], ON_DEMAND_AUDIO[name]))
     return states
 
 
@@ -331,6 +353,8 @@ def plan(root, backup, media):
     names = {"camera-performance.mjs": "starnest-performance.mjs"} if performance else {}
     if media:
         names.update({"camera-media.mjs": "starnest-camera-media.mjs", "media-common.mjs": "starnest-media-common.mjs"})
+    if version == VERSION:
+        names["camera-audio.mjs"] = "starnest-camera-audio.mjs"
     helpers = [(root / "dist" / target, (RUNTIME / source).read_bytes()) for source, target in names.items()]
     return originals + helpers + modules
 
