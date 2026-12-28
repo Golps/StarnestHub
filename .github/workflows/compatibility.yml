@@ -1,0 +1,32 @@
+name: Accfactory compatibility lab
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tests/compatibility/**'
+      - '.github/workflows/compatibility.yml'
+permissions:
+  contents: read
+jobs:
+  offline-matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tests/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Prepare disposable runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg libseccomp2
+          python3 -I prepare.py
+      - name: Verify failure detection
+        run: python3 -I selftest.py -v
+      - name: Require a clean baseline and exactly the reviewed beta blockers
+        run: python3 -I run.py
