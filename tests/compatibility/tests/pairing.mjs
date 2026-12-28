@@ -74,8 +74,9 @@ async function household(tmp, plugin, sealBackup, incomplete) {
   });
   for (const name of ['sessions.json', 'recovery.json', 'recovery-code.json', 'rtsp-auth.json'])
     await put(state, name, {test: dummy()});
-  const tlsKey = await put(source, 'key.pem', dummy());
-  const tlsCert = await put(source, 'cert.pem', dummy());
+  const tlsKey = join(source, 'key.pem'), tlsCert = join(source, 'cert.pem');
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes',
+    '-days', '1', '-subj', '/CN=starnest.local', '-keyout', tlsKey, '-out', tlsCert], {stdio:'pipe', timeout:5000});
 
   const archive = execFileSync('tar', ['-czf', '-', '-C', source, 'storage']);
   const passphrase = dummy();
@@ -142,11 +143,18 @@ export async function run({root, starnest, plugin, check}) {
     });
 
   await probe('pairing.integrity', 'Wrong passphrase and corrupted ciphertext fail before restoration',
-    async ({data, passphrase}) => {
+    async ({paths, data, passphrase}) => {
       const damaged = Buffer.from(data);
       damaged[damaged.length - 20] ^= 1;
       await assert.rejects(openBackup(data, dummy()), /passphrase is wrong or the backup is incomplete/);
       await assert.rejects(openBackup(damaged, passphrase), /passphrase is wrong or the backup is incomplete/);
+      const backup = await openBackup(data, passphrase);
+      const prior = await readFile(join(paths.bridge, pairingFile));
+      const key = execFileSync('openssl', ['genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048'],
+        {stdio:'pipe', timeout:5000}).toString('base64');
+      await assert.rejects(restore({...backup, tls:{...backup.tls, key}}, paths), /portal certificate and key/);
+      assert.ok(prior.equals(await readFile(join(paths.bridge, pairingFile))));
+      assert.deepEqual(await readdir(paths.maintenance), []);
     });
 
   await probe('pairing.invalid', 'Missing bridge username leaves existing config and pairing files untouched',
