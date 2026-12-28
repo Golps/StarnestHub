@@ -24,9 +24,7 @@ jq '.platforms += [{"platform":"NestAccfactory","name":"Nest","accounts":[]}]' "
 cat "$work/config.json" > "$storage/config.json"
 inside systemctl restart homebridge
 wait_for 120 'the old camera plugin loads' loaded "$(installed homebridge-nest-accfactory)"
-if discoverable; then echo 'The published release can be found by Apple Home.'; else echo 'The published release can NOT be found by Apple Home.'; fi
-jq -c '{advertiser: .bridge.advertiser}' "$storage/config.json"
-grep 'mDNS' "$storage/homebridge.log" || true
+wait_for 60 'Apple Home can find the published release' discoverable
 pairing=$(jq -S '.bridge | {username, pin}' "$storage/config.json")
 identity=$(keys)
 
