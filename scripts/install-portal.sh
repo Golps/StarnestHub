@@ -25,7 +25,7 @@ os.replace(out.name, path)
 PYENV
 bash /opt/starnest/scripts/install-camera-policies.sh
 install -m 644 /opt/starnest/systemd/starnest-portal.service /etc/systemd/system/starnest-portal.service
-for unit in starnest-update.service starnest-update.path; do
+for unit in starnest-update.service starnest-update.path starnest-certificate.service starnest-certificate.timer; do
   install -m 644 "/opt/starnest/systemd/$unit" "/etc/systemd/system/$unit"
 done
 # Set Starnest defaults while bootstrapping Homebridge. Reinstalling the
@@ -64,7 +64,7 @@ fi
 systemctl restart homebridge
 systemctl daemon-reload
 systemctl enable starnest-portal
-systemctl enable --now starnest-update.path
+systemctl enable --now starnest-update.path starnest-certificate.timer
 systemctl restart starnest-portal
 systemctl is-active --quiet starnest-portal
 printf '%s\n' 'Starnest portal started.'

@@ -85,7 +85,6 @@ def ready():
         if attempt == 29:
             abort("Portal is not ready. Check the services and rerun the installer.")
         time.sleep(1)
-    run("install", "-D", "-m", "0644", CERT, PUBLIC_CERT)
     print("\nStarnest is installed. Open http://starnest.local on a phone or computer at home to set it up.", flush=True)
     print("To check the hub's certificate before you trust it, compare this fingerprint:", flush=True)
     run("openssl", "x509", "-in", PUBLIC_CERT, "-noout", "-fingerprint", "-sha256")

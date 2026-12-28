@@ -150,7 +150,7 @@ function drawStatus(){
   $('retryBridge').hidden=!!problem;
   $('fixConnection').hidden=!problem?.action;
   $('fixConnection').textContent=problem?.action||'';
-  hub.certificateWarning(status.certificateExpires);
+  hub.certificateWarning(status);
   $('setupStart').hidden=accountSaved||reconnecting;
   $('connections').hidden=$('accessories').hidden=!accountSaved;
   $('accountState').textContent=!accountSaved?'Connect account':problem?.account||(status.health?.condition==='online'?'Connected':'Configured');

@@ -247,6 +247,27 @@ test('a portal certificate renewal between reads cannot create an unusable backu
   await openBackup(await pack(root, old), passphrase);
 });
 
+test('a restored hub keeps renewing the certificate its devices trust', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'starnest-backup-'));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  const old = await hub(root, 'old'), fresh = await hub(root, 'fresh'), first = await hub(root, 'first');
+  const script = new URL('../scripts/portal-certificate.sh', import.meta.url).pathname;
+  for (const paths of [old, fresh]) execFileSync('bash', [script, '--renew', '192.168.1.5'],
+    {stdio:'pipe', env:{...process.env, STARNEST_TLS_DIR:paths.tls, STARNEST_PUBLIC_CERT:paths.publicCertificate}});
+  const read = (paths, name) => readFile(join(paths.tls, name), 'utf8');
+  const other = await read(fresh, 'authority-key.pem');
+  const backup = await openBackup(await pack(root, old), passphrase);
+  const mixed = {...backup, tls:{...backup.tls, authorityKey:Buffer.from(other).toString('base64')}};
+  await assert.rejects(restore(mixed, fresh), /portal certificate and key/);
+  await restore(backup, fresh);
+  for (const name of ['authority.pem', 'authority-key.pem', 'cert.pem', 'key.pem']) assert.equal(await read(fresh, name), await read(old, name));
+  assert.equal(await readFile(fresh.publicCertificate, 'utf8'), await read(old, 'authority.pem'));
+  // A backup from before hubs had an authority must not be paired with this hub's.
+  await restore(await openBackup(await pack(root, first), passphrase), fresh, Date.now() + 1000);
+  await assert.rejects(read(fresh, 'authority.pem'), {code:'ENOENT'});
+  assert.equal(await read(fresh, 'cert.pem'), await read(first, 'cert.pem'));
+});
+
 test('an invalid portal certificate or mismatched key cannot replace a working hub', async t => {
   const root = await mkdtemp(join(tmpdir(), 'starnest-backup-'));
   t.after(() => rm(root, {recursive:true, force:true}));
