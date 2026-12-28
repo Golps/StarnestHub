@@ -1,6 +1,6 @@
 # Starnest camera compatibility lab
 
-Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.4 and 1.0.0-beta.27. It compares **frozen sources**, including [the Starnest camera and restore code](https://github.com/Golps/StarnestHub/tree/ce99d45b4730ddde4b7af69df9cce9e42e706be8) based on 1.2.2. Released 1.2.2 predates these changes. The installer still selects 0.4.4. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
+Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.4 and 1.0.0-beta.27. It compares **frozen sources**, including [the Starnest camera and restore code](https://github.com/Golps/StarnestHub/tree/be6c475aa7e4becaeb0e2bc49fec106c4c711ea8) based on 1.2.3. Released 1.2.3 predates these changes. The installer still selects 0.4.4. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
 
 ## Run
 
@@ -15,18 +15,19 @@ python3 -I run.py --json > results.json
 
 Use Linux with Python 3.10+, libseccomp.so.2, Node 24 (tested), GNU tar, gzip, OpenSSL 3, FFmpeg and ffprobe. The runner also accepts Node 22.20+ on 22.x or 26.x. It finds Node on PATH and resolves child tools from /usr/bin and /bin. Media fixtures require lavfi, libx264, AAC and MP4 support. No pip or npm installation is needed. Host FFmpeg is a fixture generator and decoder. A passing lab does not certify a production FFmpeg build, Homebridge 2.6.0 or its HAP version.
 
-Both lanes must pass all 56 checks. Use `--only baseline` or `--only beta` to diagnose one lane. The default and `--strict` gates both reject failures, skipped cases, blockers, unexpected passes, duplicate or missing checks and source drift. JSON includes commit IDs, runtime versions, full patch hashes and matching edit counts. A green matrix does not qualify a beta for deployment.
+Both lanes must pass all 57 checks. Use `--only baseline` or `--only beta` to diagnose one lane. The default and `--strict` gates both reject failures, skipped cases, blockers, unexpected passes, duplicate or missing checks and source drift. JSON includes commit IDs, runtime versions, full patch hashes and matching edit counts. A green matrix does not qualify a beta for deployment.
 
 ## Regression coverage
 
 | Former beta blocker | Required behavior |
 |---|---|
-| `patch.install` | Verify exact package identity and every SHA-256 digest. Match 22 sites in four baseline modules or 10 sites in three beta modules. Only 8 of the original 20 sites match the beta. Replay previously patched states in both lanes. |
+| `patch.install` | Verify exact package identity and every SHA-256 digest. Match 25 sites in four baseline modules or 14 sites in four beta modules. Only 8 of the original 20 sites match the beta. Replay previously patched states in both lanes. |
 | `camera.motion` | Hide the extra motion tile by default while preserving the controller's motion service and HKSV triggers. |
 | `camera.light-opt-in` | Remove a cached light service when disabled while retaining the camera. Check both controls against saved per-device settings. |
 | `camera.events` | Forward camera events to the media helper and stop it during teardown. |
 | `stream.publisher` | Publish video and optional audio to the same local MediaMTX path using 0.4.4 pipes or beta.27's session-owned loopback RTSP input. |
 
+- `stream.recording-window` checks that a new HKSV recording cannot replay a previous buffering period or a disabled interval retained by a live viewer. It checks separate audio and video boundaries, repeated enable and uninterrupted viewing. It does not simulate Apple closing an existing recording.
 - `stream.admission` and `recording.admission` verify that offline, disabled, migrating or retrying cameras leave startup capacity available for other cameras. The two-second spacing and memory threshold still apply.
 - `stream.replacement` exercises publisher demand across a protocol change. `stream.dispatch` uses the actual HomeKitDevice dispatcher, camera and Streamer with synthetic transports. It checks live view, recording, buffering and local publishing after migration, including a start queued behind a protocol switch.
 - `stream.recovery` checks failed publishers, late starts and mute or privacy changes during a delayed recorder response. Independent HKSV buffering must continue. A retired callback must leave the new publisher alone.

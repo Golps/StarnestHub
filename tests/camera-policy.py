@@ -104,15 +104,26 @@ class CameraPatches(unittest.TestCase):
         before = self.files()
         self.assertNotEqual(self.apply("--media").returncode, 0)
         self.assertEqual(self.files(), before)
+        self.assertFalse((self.backup / patches.BETA_VERSION / "streamer.js").exists())
         self.path("streamer").unlink()  # The beta has a different Streamer layout.
+        (self.root / "dist/camera").mkdir()
         for name, source in beta.items():
-            self.path(name).write_text(source)
+            (self.root / patches.BETA_MODULES[name][0]).write_text(source)
+        streamer = self.root / "dist/camera/streamer.js"
+        streamer.write_text(self.originals["streamer"])
+        before = self.files()
+        self.assertNotEqual(self.apply("--media").returncode, 0)
+        self.assertEqual(self.files(), before)
+        self.assertFalse((self.backup / patches.BETA_VERSION / "streamer.js").exists())
+        streamer.write_text(beta["streamer"])
         result = self.apply("--media")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("new CameraMedia(this)", self.path("camera").read_text())
         for name, source in beta.items():
             self.assertEqual((self.backup / patches.BETA_VERSION / f"{name}.js").read_text(), source)
-        self.assertFalse((self.backup / patches.BETA_VERSION / "streamer.js").exists())
+        self.assertNotEqual(streamer.read_text(), beta["streamer"])
+        self.assertNotEqual(beta["streamer"], self.originals["streamer"])
+        streamer.unlink()
         for name, source in self.originals.items():
             self.assertEqual((self.backup / f"{name}.js").read_text(), source)
             self.path(name).write_text(source)
