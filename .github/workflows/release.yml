@@ -66,6 +66,8 @@ jobs:
         run: sudo python3 image/build.py "$RUNNER_TEMP/image"
       - name: Start it as a new hub and set it up
         run: sudo bash image/test.sh "$RUNNER_TEMP/image/starnest.img"
+      - name: Update a hub from the published release
+        run: sudo bash image/test-update.sh "$RUNNER_TEMP/image/starnest.img"
       - uses: actions/upload-artifact@v4
         with:
           name: image
