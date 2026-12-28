@@ -944,7 +944,8 @@ export class MediaEngine {
         const readable = [];
         for (const part of job.parts) {
           try {
-            await this.checkParts(dir, [part]);
+            // FFmpeg ignores a cut-off end unless something follows it.
+            await this.checkParts(dir, [part, part]);
             readable.push(part);
           } catch {}
         }
