@@ -113,6 +113,9 @@ async function api(req, res, path) {
     case '/api/restart':
       bridge = 'up';
       return {ok:true};
+    case '/api/google':
+      if (input.refreshToken !== 'synthetic-refresh') throw Object.assign(Error('Google did not accept this sign-in.'), {status:400});
+      return {ok:true};
     case '/api/pairing':
       return pairingDetails({pincode:'123-45-678', isPaired:paired});
     case '/api/device-access/start': {

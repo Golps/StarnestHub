@@ -17,6 +17,7 @@ portal/device-catalog.json
 portal/devices.mjs
 portal/hub-health.mjs
 portal/media.mjs
+portal/nest-account.mjs
 portal/package.json
 portal/pairing.mjs
 portal/photo-selection.mjs

@@ -64,6 +64,11 @@ wait_for 60 'the camera plugin starts' initialized
 grep -q starnestExposeMotion "$storage/node_modules/homebridge-nest-accfactory/dist/plugins/camera.js"
 if last_start | grep -i 'error\|ffmpeg binary\|Missing .* in ffmpeg\|requires'; then exit 1; fi
 
+step 'The portal can check a new Google sign-in with the plugin'
+# An incomplete account is refused before the plugin asks Google.
+check="const {default: session} = await import('/var/lib/homebridge/node_modules/homebridge-nest-accfactory/dist/accounts/accountsession.js'); console.log(await session.testConnection({type: 'googlehome'}))"
+[[ $(inside runuser -u starnest-web -- /opt/homebridge/bin/node --input-type=module -e "$check") == failed ]]
+
 step 'The recorder runs the new version'
 inside systemctl is-active starnest-media
 recorder status | jq '{engine, storage}'

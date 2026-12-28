@@ -159,6 +159,17 @@ class Recovery(unittest.TestCase):
             p.write_text('Successfully authorised using Google account\n')
             self.assertEqual(monitor.auth_events(p,cursor)[1],['success'])
 
+    def test_every_accfactory_google_account_type(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / 'bridge.log'
+            for account in ('Google', 'Google Home'):
+                p.write_text('')
+                cursor, _ = monitor.auth_events(p, None)
+                p.write_text(''.join(f'[Nest] {text} using {account} account for account "Home"\n' for text in (
+                    'Successfully authorised', 'Token refresh failed', 'Performing periodic token refresh',
+                    'Authorisation failed', 'Successfully performed token refresh')))
+                self.assertEqual(monitor.auth_events(p, cursor)[1], ['success', 'refresh', 'signin', 'success'])
+
 
 if __name__ == '__main__':
     unittest.main()
