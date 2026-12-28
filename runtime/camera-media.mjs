@@ -75,9 +75,10 @@ export class CameraMedia {
         categories: normalCategories(Array.isArray(e.types) ? e.types.filter(type => typeof type === 'string') : []),
       };
       const signature = JSON.stringify(event);
-      if (this.eventRows.get(episode)?.signature === signature) continue;
+      const prior = this.eventRows.get(episode);
+      if (prior?.signature === signature) continue;
       this.eventRows.delete(episode);
-      this.eventRows.set(episode, {event, signature, sent: false});
+      this.eventRows.set(episode, {event, signature, sent: false, firstAttempt: prior?.firstAttempt});
       if (this.eventRows.size > EVENT_LIMIT) this.eventRows.delete(this.eventRows.keys().next().value);
     }
     if (this.eventsPending) {
@@ -97,15 +98,19 @@ export class CameraMedia {
         const batch = [...this.eventRows.values()].filter(row => !row.sent && (row.retryUntil ?? Infinity) >= now);
         if (!batch.length) break;
         try {
-          const events = batch.map(row => row.firstAttempt === undefined ? row.event :
-            {...row.event, firstAttempt: row.firstAttempt});
+          const events = batch.map(row => {
+            const event = row.firstAttempt === undefined ? row.event : {...row.event, firstAttempt: row.firstAttempt};
+            // A revision may arrive while the first POST is in flight or
+            // after it returned without a clip. Keep the same admission age.
+            row.firstAttempt ??= now;
+            return event;
+          });
           await mediaRequest('/internal/events/' + this.id, 'POST', {events});
           // Replacements have their own row and still need to be sent.
           for (const row of batch) row.sent = true;
         } catch {
           // Do not extend the retry window on successive failures or future timestamps.
           for (const row of batch) {
-            row.firstAttempt ??= now;
             row.retryUntil ??= Math.min(row.event.end, now) + EVENT_WINDOW;
           }
           this.retryEvents = true;

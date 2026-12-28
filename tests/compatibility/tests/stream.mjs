@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {EventEmitter} from 'node:events';
-import {cp,readFile,writeFile} from 'node:fs/promises';
+import {cp,mkdir,readFile,rm,writeFile} from 'node:fs/promises';
 import path, {join} from 'node:path';
 import {PassThrough} from 'node:stream';
 import {setImmediate} from 'node:timers/promises';
@@ -138,6 +138,7 @@ export async function run({root,plugin,starnest,beta,check}) {
       const motion={...event,id:'motion',types:['motion']};
       const person={...motion,end_time:3500,types:['motion','person','private']};
       const other={...event,id:'other'};
+      const firstAttempt=Date.now();
       const pending=media.events([motion]);
       void media.events([{...motion,end_time:3100},other]);
       void media.events([person]);
@@ -146,9 +147,11 @@ export async function run({root,plugin,starnest,beta,check}) {
       slow.resolve();
       await pending;
       assert.equal(requests.length,5,'A person revision must be delivered without another poll');
-      assert.deepEqual(requests[4].data.events.sort((a,b)=>a.end-b.end),[
+      const records=requests[4].data.events.sort((a,b)=>a.end-b.end);
+      assert.ok(records[1].firstAttempt>=firstAttempt && records[1].firstAttempt<=Date.now());
+      assert.deepEqual(records,[
         {id:hash(other.id),start:1500,end:2400,categories:['motion','animal']},
-        {id:hash(person.id),start:1500,end:3500,categories:['motion','person']},
+        {id:hash(person.id),start:1500,end:3500,categories:['motion','person'],firstAttempt:records[1].firstAttempt},
       ]);
       await media.events([person,other]);
       assert.equal(requests.length,5,'Repeated rows are already acknowledged');
@@ -182,16 +185,28 @@ export async function run({root,plugin,starnest,beta,check}) {
     }));
 
   await check('stream.episodes','Reused doorbell track IDs preserve separate presses and their pre-roll',()=>
-    session(async({media,requests})=>{
+    session(async({media,requests,eventReplies})=>{
       const Engine=await loadEngine(root,starnest);
-      const engine=await new Engine({stateDir:join(root,'state'),recordingsDir:join(root,'clips'),
-        runDir:join(root,'run'),binary:'mock-mediamtx',test:true}).init();
-      clearInterval(engine.timer);
+      const paths={stateDir:join(root,'state'),recordingsDir:join(root,'clips'),
+        runDir:join(root,'run'),binary:'mock-mediamtx',test:true};
+      const open=async ()=>{
+        const instance=await new Engine(paths).init();
+        clearInterval(instance.timer);
+        instance.register(media.id,requests[0].data);
+        return instance;
+      };
+      let engine=await open();
+      const restart=async ()=>{
+        await engine.close();
+        engine=await open();
+      };
       try {
-        engine.register(media.id,requests[0].data);
         await engine.configure({...engine.settings,recordingEnabled:true,cameras:[
           {id:media.id,record:true,mode:'events',rtsp:false,categories:['doorbell']},
         ]});
+        // Keep the positive revision strictly on the opted-in side of the
+        // recorder's millisecond permission cutoff.
+        while (Date.now()<=engine.eventEnabledAt.get(media.id+':doorbell')) await setImmediate();
         // Google Home returns newest first and can reuse a track ID for different presses.
         const now=Date.now();
         const press=start=>({id:'shared-track',start_time:start,end_time:start,types:['doorbell']});
@@ -211,6 +226,93 @@ export async function run({root,plugin,starnest,beta,check}) {
         assert.equal(jobs[0].endAt,first.end_time+8500);
         assert.equal(jobs[1].endAt,last.end_time+8000);
         assert.equal(engine.jobs.size,2);
+
+        for (const job of jobs) await engine.discard(job);
+        const settings=engine.settings;
+        const enabledAt=()=>engine.eventEnabledAt.get(media.id+':doorbell');
+        const enable=()=>engine.configure(settings);
+        const disable=()=>engine.configure({...settings,recordingEnabled:false});
+        const latest=()=>requests.at(-1).data.events;
+
+        for (const overlap of [true,false]) {
+          const expiry=Date.now();
+          const original={id:'retry-'+overlap,start_time:expiry-2000,end_time:expiry-1000,types:['doorbell']};
+          const hold=Promise.withResolvers();
+          eventReplies.push(hold.promise);
+          const delivered=media.events([original]);
+          const revised={...original,end_time:expiry,types:['doorbell','motion']};
+          if (overlap) await media.events([revised]);
+          await disable();
+          await enable();
+          hold.reject(Error('Synthetic recorder timeout'));
+          await delivered;
+          if (!overlap) await media.events([revised]);
+          const [replayed]=latest();
+          assert.equal(replayed.id,hash(original.id));
+          assert.ok(replayed.firstAttempt<=enabledAt(),'A revised retry must retain its first attempt across opt-out');
+          await engine.events(media.id,[replayed]);
+          assert.equal(engine.jobs.size,0,'A revised retry must not record before opt-in');
+        }
+
+        await disable();
+        const time=Date.now();
+        const known={id:'acknowledged',start_time:time-2000,end_time:time-1000,types:['doorbell']};
+        const acknowledgement=Promise.withResolvers();
+        eventReplies.push(acknowledgement.promise);
+        const acknowledged=media.events([known]);
+        await engine.events(media.id,latest());
+        assert.equal(engine.jobs.size,0,'Even while disabled, the recorder may acknowledge an event');
+        acknowledgement.resolve({ok:true});
+        await acknowledged;
+        await enable();
+        await media.events([{...known,end_time:time,types:['doorbell','motion']}]);
+        const [revised]=latest();
+        assert.ok(revised.firstAttempt<=enabledAt(),'An acknowledged episode must retain its original admission age');
+        await engine.events(media.id,[revised]);
+        assert.equal(engine.jobs.size,0,'A revision of an episode acknowledged during opt-out must not start a clip');
+        const cutoff=enabledAt();
+        await restart();
+        assert.equal(enabledAt(),cutoff,'A recorder restart must retain the opt-in cutoff');
+        await engine.events(media.id,[revised]);
+        assert.equal(engine.jobs.size,0,'A restart must not revive that pre-opt-in episode');
+
+        while (Date.now()<=cutoff) await setImmediate();
+        const freshTime=Date.now();
+        const fresh={id:'new-episode',start_time:freshTime-200,end_time:freshTime-100,types:['doorbell']};
+        await media.events([fresh]);
+        await engine.events(media.id,latest());
+        assert.equal(engine.jobs.size,1,'A fresh event after opt-in still records');
+        await restart();
+        await media.events([{...fresh,end_time:freshTime}]);
+        const [legitimate]=latest();
+        await engine.events(media.id,[legitimate]);
+        assert.equal(engine.jobs.size,1,'A permitted episode can be revised across a recorder restart');
+
+        const config=join(paths.stateDir,'settings.json');
+        const oldFile=await readFile(config,'utf8');
+        const blocked=config+'.tmp';
+        await mkdir(blocked);
+        try {
+          await assert.rejects(disable());
+          assert.equal(enabledAt(),cutoff,'A failed save cannot change the live privacy cutoff');
+          assert.deepEqual(engine.settings,settings);
+          assert.equal(await readFile(config,'utf8'),oldFile,'Settings and the cutoff commit together');
+        } finally { await rm(blocked,{recursive:true}); }
+
+        await writeFile(config,JSON.stringify(settings));
+        await restart();
+        assert.deepEqual((await engine.status()).settings,settings,'Private metadata must not appear in public status');
+        await engine.events(media.id,[legitimate]);
+        assert.equal(engine.jobs.size,1,'Settings saved by older releases still load');
+
+        const invalid=media.id+':doorbell';
+        await writeFile(config,JSON.stringify({...settings,eventEnabledAt:{[invalid]:'bad',unknown:1}}));
+        await restart();
+        assert.deepEqual([...engine.eventEnabledAt.keys()],[invalid],'Only configured policy keys may be restored');
+        assert.deepEqual((await engine.status()).settings,settings);
+        await engine.events(media.id,[legitimate]);
+        assert.equal(engine.jobs.size,0,'Malformed policy metadata must not revive pre-start revisions');
+
       } finally { await engine.close(); }
     }));
 

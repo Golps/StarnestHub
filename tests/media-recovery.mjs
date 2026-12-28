@@ -54,6 +54,72 @@ test('competing writes cannot change the accepted settings after restart',async 
   assert.equal((await start()).settings.maxStorageGB,15);
 });
 
+
+for(const checkpointFailure of [false,true]){
+  const label=checkpointFailure?'failed cutoff checkpoint':'successful cutoff checkpoint';
+  test(`a late revision cannot record after a delayed opt-in and ${label}`,async t=>{
+    diskSpace(t);
+    const start=await fixture(t), engine=await start();
+    const camera={status:'streaming',online:true,name:'Fixture',model:'Example'};
+    engine.register(id,camera);
+    engine.restartMTX=async()=>{};
+    const selected={id,rtsp:false,record:true,mode:'events',categories:['person']};
+    const settings={...defaults,recordingEnabled:true,cameras:[selected]};
+    await engine.configure({...settings,recordingEnabled:false});
+
+    let now=Date.now(), writes=0;
+    t.mock.method(Date,'now',()=>now);
+    const entered=Promise.withResolvers(), resume=Promise.withResolvers();
+    const rename=fs.rename;
+    const writing=t.mock.method(fs,'rename',async (from,to)=>{
+      if(to===join(engine.stateDir,'settings.json')){
+        if(++writes===1){
+          entered.resolve();
+          await resume.promise;
+        }else if(checkpointFailure && writes===2)throw Object.assign(Error('Synthetic checkpoint write failure'),{code:'EIO'});
+      }
+      return rename(from,to);
+    });
+    syncBuiltinESMExports();
+    t.after(()=>{writing.mock.restore();syncBuiltinESMExports();});
+
+    const configuring=engine.configure(settings);
+    // The camera gets a successful event reply under the still-disabled policy
+    // while the first settings write is stalled.
+    await Promise.race([entered.promise,configuring.then(()=>assert.fail('The settings write was not held'))]);
+    now+=100;
+    const admittedAt=now;
+    const episode={id:second,start:now-1000,end:now,categories:['person']};
+    try{
+      assert.equal(engine.settings.recordingEnabled,false);
+      await engine.events(id,[episode]);
+      assert.equal(engine.jobs.size,0);
+      now+=100;
+    }finally{
+      resume.resolve();
+      await configuring;
+    }
+    assert.equal(engine.settings.recordingEnabled,true);
+    const key=id+':person';
+    const committed=JSON.parse(await readFile(join(engine.stateDir,'settings.json'),'utf8'));
+    assert.equal(committed.eventEnabledAt?.[key],checkpointFailure?undefined:now);
+    if(checkpointFailure)assert.match(engine.error,/settings saved/i);
+    assert.equal(writes,2);
+
+    await engine.close();
+    now+=100;
+    const recovered=await start();
+    recovered.register(id,camera);
+    assert.equal(recovered.settings.recordingEnabled,true);
+    assert.ok(recovered.eventEnabledAt.get(key)>admittedAt);
+    await recovered.events(id,[{...episode,end:now,firstAttempt:admittedAt}]);
+    assert.equal(recovered.jobs.size,0,'The acknowledged pre-opt-in episode stays blocked after restart');
+
+    now+=100;
+    await recovered.events(id,[{...episode,start:now,end:now}]);
+    assert.equal(recovered.jobs.size,1,'The recorder still accepts a fresh post-opt-in episode');
+  });
+}
 test('an interrupted index write is replayed exactly once',async t=>{
   const start=await fixture(t), engine=await start();
   const job={id:'c'.repeat(32),cameraId:id,mode:'continuous',categories:[],startAt:0,parts:[{file:'part.mp4',at:0,end:1000}]};
