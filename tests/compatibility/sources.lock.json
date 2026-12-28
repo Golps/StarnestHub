@@ -3,8 +3,8 @@
   "sources": {
     "starnest": {
       "ref": "1.2.3 + recording, microphone and settings safeguards",
-      "url": "https://github.com/Golps/StarnestHub/tree/9daba2f9fc2fcd8ce931f551ec333da13e832cce",
-      "commit": "9daba2f9fc2fcd8ce931f551ec333da13e832cce"
+      "url": "https://github.com/Golps/StarnestHub/tree/25bf68f378eebf81c3a391aa1beb983ed8b797b3",
+      "commit": "25bf68f378eebf81c3a391aa1beb983ed8b797b3"
     },
     "baseline": {
       "ref": "v0.4.4",
@@ -75,7 +75,7 @@
     "starnest/runtime/media-common.mjs": "b456204e26f1ed56d8342f596468ac5e8887dff21842e7cfd350f48275ee5856",
     "starnest/runtime/media-demand.mjs": "180b160a2ac7d4b61854d59682ef8a0b73551e16c6706daeccb6eb337577d009",
     "starnest/runtime/media-dependency.json": "7e7b3c00fae1ff07a06f0fb32647a96f8715af7ac2d7d2c5344c23f172abb1a2",
-    "starnest/runtime/media-engine.mjs": "dc471767f707d964b07506f1d8000774a2140cccb0b87183ac775b7cd1b8ac51",
+    "starnest/runtime/media-engine.mjs": "a567e219bbaeaeee32e9387225e2fc151bb053bde7c5130034a01b1b45dca07b",
     "starnest/runtime/media-server.mjs": "b1179bb5c40fbca7b515813ade5ebbad6133258f905d6ca3685dce018f53c28a",
     "starnest/scripts/apply-camera-patches.py": "9eceecb9ad932a22e461528f1156c683a459d22793008119d10c05d9c93e4a95",
     "starnest/scripts/install-plugins.sh": "2b94d5c5f0fe4273a832cde509a004cd4a649b31b0026bcf0db3ffa2f60d620b",
