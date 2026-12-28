@@ -54,6 +54,8 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -sha256 -nodes -da
   -addext 'subjectAltName=DNS:starnest.local' -keyout "$work/old-key.pem" -out "$work/old.pem" 2>/dev/null
 cat "$work/old-key.pem" > "$tls/key.pem"
 cat "$work/old.pem" > "$tls/cert.pem"
+# 1.0.0 had no authority. Since 1.2.5 the published release makes one.
+rm -f "$tls"/{authority,authority-key,previous}.pem
 inside systemctl restart starnest-portal
 trusting() {  # certificate that a device trusts
   request --silent --output /dev/null --max-time 20 --cacert "$1" --resolve starnest.local:443:127.0.0.1 https://starnest.local/
