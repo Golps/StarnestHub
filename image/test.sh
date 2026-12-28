@@ -35,6 +35,7 @@ step 'Set up the hub as its first visitor'
 [[ $(portal setup -d '{"username":"owner","password":"synthetic-password"}' | jq .ok) == true ]]
 portal setup -d '{"username":"stranger","password":"synthetic-password"}' | grep -q 'already has an owner'
 wait_for 90 'the bridge runs' bridge_up
+wait_for 60 'Apple Home can find the bridge' discoverable
 
 step 'Recover a forgotten password'
 code=$(inside /usr/bin/python3 /opt/starnest/scripts/create-recovery-code.py | grep -oE '[A-Za-z0-9_-]{43}')
@@ -48,6 +49,7 @@ power_off
 start
 wait_for 120 'the welcome page is back' page 'Your hub is ready'
 [[ $(portal bootstrap | jq .setup) == false ]]
+wait_for 90 'Apple Home can still find the bridge' discoverable
 [[ ! -e $root/etc/systemd/system/multi-user.target.wants/starnest-first-start.service ]]
 cat "$root/etc/issue.d/starnest.issue"
 echo 'The card image works.'

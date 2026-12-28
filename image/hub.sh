@@ -59,6 +59,7 @@ portal() {  # path, extra curl options
     --cookie "$work/cookies" --cookie-jar "$work/cookies" -H 'Content-Type: application/json' \
     -H 'Origin: https://starnest.local' "$@" "https://starnest.local/api/$path"
 }
+discoverable() { python3 -I "$repo/image/find-hub.py"; }
 bridge_up() { [[ $(portal status | jq -r .bridge) == up ]]; }
 
 step 'Make room, as a new card does by itself'

@@ -22,6 +22,9 @@ jq '.platforms += [{"platform":"NestAccfactory","name":"Nest","accounts":[]}]' "
 cat "$work/config.json" > "$storage/config.json"
 inside systemctl restart homebridge
 wait_for 120 'the old camera plugin loads' loaded "$(installed homebridge-nest-accfactory)"
+if discoverable; then echo 'The published release can be found by Apple Home.'; else echo 'The published release can NOT be found by Apple Home.'; fi
+jq -c '{advertiser: .bridge.advertiser}' "$storage/config.json"
+grep 'mDNS' "$storage/homebridge.log" || true
 pairing=$(jq -S '.bridge | {username, pin}' "$storage/config.json")
 identity=$(keys)
 
@@ -36,6 +39,7 @@ wait_for 120 'the new camera plugin loads' loaded "$(installed homebridge-nest-a
 wait_for 60 'the camera plugin starts' initialized
 grep -q starnestExposeMotion "$storage/node_modules/homebridge-nest-accfactory/dist/plugins/camera.js"
 if grep -i 'error\|ffmpeg binary\|Missing .* in ffmpeg\|requires' "$storage/homebridge.log"; then exit 1; fi
+wait_for 60 'Apple Home can find the bridge' discoverable
 
 step 'The account, the login and the Apple Home identity are still there'
 rm "$work/cookies"
