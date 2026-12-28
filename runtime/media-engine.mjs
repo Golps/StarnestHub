@@ -275,8 +275,29 @@ export class MediaEngine {
     }));
   }
 
+  // Published metadata is immutable. Publication and deletion advance the
+  // revision, while startup loads the existing rows without publishing them.
+  #library;
+  #clipIndex() {
+    const revision = this.clipsRevision, count = this.clips.size;
+    if (this.#library?.revision !== revision || this.#library.count !== count) this.#library = {revision, count};
+    return this.#library;
+  }
+
+  #clipStorage() {
+    const index = this.#clipIndex();
+    if (index.storage) return index.storage;
+    let bytes = 0, earliestEnd = Infinity;
+    for (const clip of this.clips.values()) {
+      bytes += clip.storageBytes || clip.bytes;
+      if (clip.endedAt < earliestEnd) earliestEnd = clip.endedAt;
+    }
+    index.storage = {bytes, earliestEnd};
+    return index.storage;
+  }
+
   clipBytes() {
-    return [...this.clips.values()].reduce((n, clip) => n + (clip.storageBytes || clip.bytes), 0);
+    return this.#clipStorage().bytes;
   }
 
   jobBytes() {
@@ -344,6 +365,7 @@ export class MediaEngine {
       typeof row.name !== 'string' ||
       typeof row.model !== 'string' ||
       typeof row.online !== 'boolean' ||
+      (row.canStart !== undefined && typeof row.canStart !== 'boolean') ||
       !['idle', 'streaming'].includes(row.status)
     )
       throw Error('Invalid camera registration');
@@ -367,7 +389,9 @@ export class MediaEngine {
       ((this.settings.recordingEnabled && chosen.record && !this.storageFull) ||
         (this.settings.rtspEnabled && chosen.rtsp && (this.demand.get(id) || 0) > Date.now()));
     if (wanted && row.status !== 'streaming') {
-      if (this.availableMemory < 50 * MiB || Date.now() - this.lastAdmission < 2000) {
+      // Only a camera able to start may consume the shared slot. Older helpers report online alone.
+      if (!row.online || row.canStart === false) wanted = false;
+      else if (this.availableMemory < 50 * MiB || Date.now() - this.lastAdmission < 2000) {
         wanted = false;
         camera.status = 'capacity';
       } else this.lastAdmission = Date.now();
@@ -620,7 +644,7 @@ export class MediaEngine {
           '-t',
           '8',
           '-vf',
-          'scale=320:-2,fps=6',
+          'fps=6,scale=320:-2',
           '-an',
           '-c:v',
           'libx264',
@@ -680,16 +704,21 @@ export class MediaEngine {
     if (this.pruning) return;
     this.pruning = true;
     try {
-      if (!this.settings.autoOverwrite) return;
-      const rows = [...this.clips.values()].sort((a, b) => a.startedAt - b.startedAt);
-      let total = rows.reduce((n, c) => n + (c.storageBytes || c.bytes), 0) + this.jobBytes();
-      let fs = await statfs(this.recordingsDir);
+      if (!this.settings.autoOverwrite || !this.clips.size) return;
+      const fs = await statfs(this.recordingsDir);
       let free = fs.bavail * fs.bsize;
+      const {bytes, earliestEnd} = this.#clipStorage();
+      let total = bytes + this.jobBytes();
+      const keep = end =>
+        !(this.settings.retentionDays > 0 && end <= Date.now() - this.settings.retentionDays * 86400000) &&
+        total < this.settings.maxStorageGB * GB - 256 * MiB && free > 5 * GB + 256 * MiB;
+      // Most ticks have nothing to evict. Sort only when a limit can apply,
+      // preserving the original oldest-first tie order for actual deletion.
+      if (keep(earliestEnd)) return;
+      const rows = [...this.clips.values()].sort((a, b) => a.startedAt - b.startedAt);
       for (const row of rows) {
         if (!this.clips.has(row.id)) continue; // The owner deleted it meanwhile.
-        const expired =
-          this.settings.retentionDays > 0 && row.endedAt <= Date.now() - this.settings.retentionDays * 86400000;
-        if (!expired && total < this.settings.maxStorageGB * GB - 256 * MiB && free > 5 * GB + 256 * MiB) break;
+        if (!this.settings.autoOverwrite || keep(row.endedAt)) break;
         await this.removeClip(row.id);
         total -= row.storageBytes || row.bytes;
         free += row.storageBytes || row.bytes;
@@ -723,22 +752,28 @@ export class MediaEngine {
     const selected = Array.isArray(category) ? category : category ? [category] : [];
     if (selected.length > 20 || selected.some(key => !Object.hasOwn(categories, key) && key !== 'continuous'))
       throw Error('Invalid category filter');
-    let rows = [...this.clips.values()].filter(
-      c =>
-        (!camera || c.cameraId === camera) &&
-        !(c.startedAt < from) &&
-        !(c.startedAt >= until) &&
-        (!selected.length ||
-          selected.some(key => (key === 'continuous' ? c.mode === 'continuous' : c.categories.includes(key)))),
-    );
-    rows.sort((a, b) => b.startedAt - a.startedAt || b.id.localeCompare(a.id));
-    if (cursor) {
-      const index = rows.findIndex(c => c.id === cursor);
-      if (index >= 0) rows = rows.slice(index + 1);
-      else rows = [];
+    // Keep only the latest view, shared across pages and refreshes. Filter
+    // before sorting so browsing a single day stays cheap on the first read.
+    const index = this.#clipIndex();
+    const filter = JSON.stringify([camera, selected, from, until]);
+    if (index.filter !== filter) {
+      const rows = [...this.clips.values()].filter(
+        c =>
+          (!camera || c.cameraId === camera) &&
+          !(c.startedAt < from) &&
+          !(c.startedAt >= until) &&
+          (!selected.length ||
+            selected.some(key => (key === 'continuous' ? c.mode === 'continuous' : c.categories.includes(key)))),
+      );
+      rows.sort((a, b) => b.startedAt - a.startedAt || b.id.localeCompare(a.id));
+      index.rows = rows;
+      index.filter = filter;
     }
-    const page = rows.slice(0, Math.min(limit, 50));
-    return {clips: page, nextCursor: rows.length > page.length ? page.at(-1).id : null, revision: this.clipsRevision};
+    const start = cursor ? index.rows.indexOf(this.clips.get(cursor)) + 1 : 0;
+    if (cursor && !start) return {clips: [], nextCursor: null, revision: this.clipsRevision};
+    const page = index.rows.slice(start, start + Math.min(limit, 50));
+    const nextCursor = start + page.length < index.rows.length ? page.at(-1)?.id ?? null : null;
+    return {clips: page, nextCursor, revision: this.clipsRevision};
   }
 
   async openClip(id, preview = false) {

@@ -16,7 +16,7 @@ const exec = (cwd, command, args) => execFileSync(command, args, {
   cwd, timeout:30000, stdio:['ignore','pipe','pipe'], encoding:'utf8',
 });
 const probe = (dir, file) => JSON.parse(exec(dir, 'ffprobe', [
-  '-v','error','-show_entries','stream=codec_name,codec_type,channels:format=duration','-of','json',file,
+  '-v','error','-show_entries','stream=codec_name,codec_type,channels,width,avg_frame_rate:format=duration','-of','json',file,
 ]));
 
 async function loadEngine(dir, starnest) {
@@ -68,6 +68,32 @@ export async function run({root, starnest, check}) {
       bufferRoot:e.bufferRoot, binary:'mock-mediamtx',test:false});
     locked.register(a,camera);
     await assert.rejects(locked.configure(settings), /encrypted recording storage/);
+  });
+
+  await withEngine('recording.admission','Unavailable cameras leave startup capacity for recording and RTSPS',async e => {
+    const idle={...camera,status:'idle'};
+    assert.throws(()=>e.register(a,{...idle,canStart:'false'}),/Invalid camera registration/);
+    e.register(a,idle);
+    e.register(b,idle);
+    for (const mode of ['events','continuous','rtsps']) {
+      const rtsp=mode==='rtsps';
+      const cameras=[a,b].map(id=>({...selection,id,rtsp,record:!rtsp,mode:rtsp?'events':mode}));
+      await e.configure({...settings,cameras,recordingEnabled:!rtsp,rtspEnabled:rtsp});
+      if (rtsp) for (const id of [a,b]) e.demand.set(id,Date.now()+10000);
+      e.lastAdmission=0;
+      assert.equal(e.register(a,{...idle,online:false}).wanted,false);
+      assert.equal(e.register(a,{...idle,canStart:false}).wanted,false);
+      assert.equal(e.lastAdmission,0);
+      assert.equal(e.register(b,{...idle,canStart:true}).wanted,true);
+      assert.equal(e.register(a,idle).wanted,false);
+      assert.equal(e.cameras.get(a).status,'capacity');
+      e.lastAdmission=Date.now()-2000;
+      e.availableMemory=50*1024*1024-1;
+      assert.equal(e.register(a,idle).wanted,false);
+      assert.equal(e.register(b,camera).wanted,true);
+      e.availableMemory++;
+      assert.equal(e.register(a,idle).wanted,true); // Legacy helper with no canStart.
+    }
   });
 
   await withEngine('recording.events','Activity selection, stale events, revisions, deduplication and ±8 s padding',async e => {
@@ -164,6 +190,8 @@ export async function run({root, starnest, check}) {
     exec(work,'ffmpeg',['-nostdin','-v','error','-xerror','-i',name+'.mp4','-f','null','-']);
     const preview = probe(work,name+'.preview.mp4');
     assert.deepEqual(preview.streams.map(s=>s.codec_name),['h264']);
+    assert.equal(preview.streams[0].width,320);
+    assert.equal(preview.streams[0].avg_frame_rate,'6/1');
     assert.ok(+preview.format.duration>0 && +preview.format.duration<=8.2);
     assert.equal(probe(work,name+'.jpg').streams[0].codec_name,'mjpeg');
     const previous = e.credentials.password;

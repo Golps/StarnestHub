@@ -2,9 +2,9 @@
   "description": "Exact UTF-8 source snapshots. HomeKitDevice paths come from the indicated gitlinks.",
   "sources": {
     "starnest": {
-      "ref": "1.2.1 + beta.27 camera support",
-      "url": "https://github.com/Golps/StarnestHub/tree/9529c266ff33f45657fbf86698b7f5fbdcc74017",
-      "commit": "9529c266ff33f45657fbf86698b7f5fbdcc74017"
+      "ref": "1.2.1 + recording performance changes",
+      "url": "https://github.com/Golps/StarnestHub/tree/a10f1cfdcd3fef723caed74ee6a48a24f0abd634",
+      "commit": "a10f1cfdcd3fef723caed74ee6a48a24f0abd634"
     },
     "baseline": {
       "ref": "v0.4.4",
@@ -70,12 +70,12 @@
     "starnest/portal/state-file.mjs": "710176d51d3cda8fbaeacb5c38eebdb35c9677d39246e3d38cffc2024f20e21c",
     "starnest/portal/vendor/qrcode.LICENSE": "79c89a3cb577c2e8ef02f54d42afaa3dddb41cc63fec78ff30d7944e3565813a",
     "starnest/portal/vendor/qrcode.cjs": "18ae399f81182bc9de916e9c77b195df20cc58d6f2d55a62b085a299f1bf1780",
-    "starnest/runtime/camera-media.mjs": "8e7d7eb2a678459884a65112ad1fdac458ccab0e3507ede127c3cae8ffa3b66e",
+    "starnest/runtime/camera-media.mjs": "140b6317498663b51e070e3fdda92ece724b40ce9e854b264c87adcf1a93d373",
     "starnest/runtime/camera-performance.mjs": "d7ae86c1e549e61e1b807c8d75cdef3c2333857f1fa262b98bcf964c021d83ee",
     "starnest/runtime/media-common.mjs": "b456204e26f1ed56d8342f596468ac5e8887dff21842e7cfd350f48275ee5856",
     "starnest/runtime/media-demand.mjs": "95e1626947ec0073ae63bf8ac1b78989d403167d1202df6c2c08cc185e370412",
     "starnest/runtime/media-dependency.json": "7e7b3c00fae1ff07a06f0fb32647a96f8715af7ac2d7d2c5344c23f172abb1a2",
-    "starnest/runtime/media-engine.mjs": "9972324e449fc55e527269561902ff7dfdd0f321e91e1e69f7fe99b6390c9c81",
+    "starnest/runtime/media-engine.mjs": "092db6e949ab0029027015d54d78a6a835d3fb358a4ac4b358da37c3b913c1dd",
     "starnest/runtime/media-server.mjs": "01208b4403511094ccbb08a5f33639ee83c57ef60117915ad2ca7abc4f054b68",
     "starnest/scripts/apply-camera-patches.py": "56c812a3b53fe8a88753f2246973b419e7a52caf1e4ff07ce7368a1e65f1b5b8",
     "starnest/scripts/install-plugins.sh": "2b94d5c5f0fe4273a832cde509a004cd4a649b31b0026bcf0db3ffa2f60d620b",

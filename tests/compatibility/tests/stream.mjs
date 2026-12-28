@@ -119,6 +119,31 @@ export async function run({root,plugin,starnest,beta,check}) {
       assert.equal(requests[2].data.events[0].end,3000);
     }));
 
+  await check('stream.admission','Report readiness separately from online state during privacy, migration and retry',()=>
+    session(async({media,requests,deviceData,camera,streamer})=>{
+      const poll=async (canStart,online=true)=>{
+        await media.tick();
+        assert.equal(requests.at(-1).data.canStart,canStart);
+        assert.equal(requests.at(-1).data.online,online);
+      };
+      deviceData.online=false;
+      await poll(false,false);
+      deviceData.online=true;
+      deviceData.streaming_enabled=false;
+      await poll(false);
+      deviceData.streaming_enabled=true;
+      deviceData.migrating=true;
+      await poll(false);
+      deviceData.migrating=false;
+      camera.streamer=undefined;
+      await poll(false);
+      camera.streamer=streamer;
+      media.retryAt=Date.now()+30000;
+      await poll(false);
+      media.retryAt=0;
+      await poll(true);
+    }));
+
   await check('stream.concurrent','Recording buffer, live viewer and recording output share one source and release independently',()=>
     session(async({streamer:s,transport:t})=>{
       const viewer={sessionID:'home-view',options:{includeAudio:false}};

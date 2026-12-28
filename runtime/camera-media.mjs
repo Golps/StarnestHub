@@ -29,6 +29,7 @@ export class CameraMedia {
         name: String(this.camera.deviceData?.description || 'Camera').slice(0, 160),
         model: String(this.camera.deviceData?.model || 'Camera').slice(0, 160),
         online: this.camera.deviceData?.online === true,
+        canStart: this.available && Date.now() >= this.retryAt,
         status: this.running ? 'streaming' : 'idle',
       });
       const wanted = result.wanted && this.available;
