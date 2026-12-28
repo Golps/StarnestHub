@@ -81,7 +81,7 @@ export async function run({root, starnest, check}) {
       const rtsp=mode==='rtsps';
       const cameras=[a,b].map(id=>({...selection,id,rtsp,record:!rtsp,mode:rtsp?'events':mode}));
       await e.configure({...settings,cameras,recordingEnabled:!rtsp,rtspEnabled:rtsp});
-      if (rtsp) for (const id of [a,b]) e.demand.set(id,Date.now()+10000);
+      if (rtsp) for (const id of [a,b]) e.demand.set(id,new Map([['reader',performance.now()+10000]]));
       e.lastAdmission=0;
       assert.equal(e.register(a,{...idle,online:false}).wanted,false);
       assert.equal(e.register(a,{...idle,canStart:false}).wanted,false);
