@@ -258,7 +258,18 @@ export class MediaEngine {
     for (const dir of [this.stateDir, this.recordingsDir, this.runDir, this.bufferRoot, this.pendingRoot])
       await mkdir(dir, {recursive: true, mode: 0o700});
     try {
-      this.settings = validateSettings(JSON.parse(await readFile(join(this.stateDir, 'settings.json'), 'utf8')));
+      const saved = JSON.parse(await readFile(join(this.stateDir, 'settings.json'), 'utf8'));
+      this.settings = validateSettings(saved);
+      // Older settings have no known cutoff. If the private metadata is
+      // present but invalid, do not admit pre-start revisions for that key.
+      const fallback = Object.hasOwn(saved, 'eventEnabledAt') ? Date.now() : 0;
+      for (const {id} of this.settings.cameras) {
+        for (const category of eventCategories(this.settings, id)) {
+          const key = id + ':' + category;
+          const value = saved.eventEnabledAt?.[key];
+          this.eventEnabledAt.set(key, Number.isSafeInteger(value) && value >= 0 ? value : fallback);
+        }
+      }
     } catch (e) {
       if (e.code !== 'ENOENT') throw e;
     }
@@ -437,19 +448,26 @@ export class MediaEngine {
       const fs = await statfs(this.bufferRoot);
       if (next.recordingEnabled && !this.test && Number(fs.type) !== 0x01021994)
         throw Error('Memory-backed recording buffer is unavailable.');
-      await atomicJSON(join(this.stateDir, 'settings.json'), next);
-      const cutoff = Date.now();
       // A rejected IPC request can arrive again after recording is re-enabled.
       // Remember when each current category became eligible for retries.
       const enabled = new Map();
+      const newlyEnabled = [];
       for (const row of next.cameras) {
         if (!next.recordingEnabled || !row.record || row.mode !== 'events') continue;
         const prior = eventCategories(this.settings, row.id);
         for (const key of row.categories) {
           const id = row.id + ':' + key;
-          enabled.set(id, prior.includes(key) ? this.eventEnabledAt.get(id) ?? 0 : cutoff);
+          if (prior.includes(key)) enabled.set(id, this.eventEnabledAt.get(id) ?? 0);
+          else newlyEnabled.push(id);
         }
       }
+      const savePolicy = () => atomicJSON(join(this.stateDir, 'settings.json'),
+        {...next, eventEnabledAt: Object.fromEntries(enabled)});
+      // Missing cutoffs in this private map use startup time if the recorder
+      // restarts before the new permissions can be fully checkpointed.
+      await savePolicy();
+      const cutoff = Date.now();
+      for (const id of newlyEnabled) enabled.set(id, cutoff);
       this.eventEnabledAt = enabled;
       this.settings = next;
       for (const id of this.continuousCutoffs.keys())
@@ -477,6 +495,14 @@ export class MediaEngine {
       // An active tick can skip a second tick, and catalog I/O can fail before
       // it reaches MediaMTX. Reconcile any live reader permissions directly.
       if (this.child || this.ticking) await this.restartMTX();
+      try {
+        if (newlyEnabled.length) await savePolicy();
+        this.problems.delete('policy');
+      } catch {
+        // Settings already committed. Startup will ignore older revisions
+        // for categories whose activation timestamp could not be written.
+        this.problems.set('policy', 'Settings saved. A recorder restart may skip earlier event updates.');
+      }
       await this.tick();
       return await this.status();
     } finally {
