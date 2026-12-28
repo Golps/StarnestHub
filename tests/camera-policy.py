@@ -1,4 +1,4 @@
-"""Check the camera patches against the pinned public plugin."""
+"""Check both reviewed camera policies against the published npm packages."""
 import importlib.util
 import io
 import json
@@ -20,22 +20,31 @@ def recording(camera):
     return camera.split("async *handleRecordingStreamRequest(sessionID) {")[1].split("async handleSnapshotRequest")[0]
 
 
+def published(version, modules):
+    name = "homebridge-nest-accfactory"
+    url = f"https://registry.npmjs.org/{name}/-/{name}-{version}.tgz"
+    with urllib.request.urlopen(url, timeout=60) as response:
+        data = response.read()
+    with tarfile.open(fileobj=io.BytesIO(data)) as bundle:
+        manifest = bundle.extractfile("package/package.json").read()
+        package = json.loads(manifest)
+        if (package["name"], package["version"]) != (name, version):
+            raise ValueError("Unexpected package identity")
+        return manifest, {key: bundle.extractfile("package/" + relative).read().decode()
+                          for key, (relative, _) in modules.items()}
+
+
 class CameraPatches(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        url = "https://registry.npmjs.org/homebridge-nest-accfactory/-/homebridge-nest-accfactory-0.4.4.tgz"
-        with urllib.request.urlopen(url, timeout=60) as response:
-            data = response.read()
-        with tarfile.open(fileobj=io.BytesIO(data)) as bundle:
-            cls.originals = {name: bundle.extractfile("package/" + relative).read().decode()
-                             for name, (relative, _) in patches.MODULES.items()}
+        cls.manifest, cls.originals = published("0.4.4", patches.MODULES)
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root, self.backup = Path(temp.name) / "plugin", Path(temp.name) / "originals"
         (self.root / "dist/plugins").mkdir(parents=True)
-        (self.root / "package.json").write_text(json.dumps({"version": "0.4.4"}))
+        (self.root / "package.json").write_bytes(self.manifest)
         for name, source in self.originals.items():
             self.path(name).write_text(source)
 
@@ -76,6 +85,26 @@ class CameraPatches(unittest.TestCase):
         with_media = self.check("--media")
         self.assertIn("new CameraMedia(this)", self.path("camera").read_text())
         self.assertEqual(self.check(), with_media)
+
+    def test_beta_and_rollback_share_the_backup_root_safely(self):
+        baseline = self.check("--media")
+        manifest, beta = published("1.0.0-beta.27", patches.BETA_MODULES)
+        (self.root / "package.json").write_bytes(manifest)
+        # A new version label on unchanged 0.4.4 modules is never enough.
+        before = self.files()
+        self.assertNotEqual(self.apply("--media").returncode, 0)
+        self.assertEqual(self.files(), before)
+        for name, source in beta.items():
+            self.path(name).write_text(source)
+        result = self.apply("--media")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("new CameraMedia(this)", self.path("camera").read_text())
+        for name, source in self.originals.items():
+            self.assertEqual((self.backup / f"{name}.js").read_text(), source)
+            self.assertEqual((self.backup / patches.BETA_VERSION / f"{name}.js").read_text(), beta[name])
+            self.path(name).write_text(source)
+        (self.root / "package.json").write_bytes(self.manifest)
+        self.assertEqual(self.check("--media"), baseline)
 
     def test_every_earlier_state_and_a_reinstalled_plugin_are_accepted(self):
         final = self.check("--media")
