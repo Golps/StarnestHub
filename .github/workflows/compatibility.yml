@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'scripts/apply-camera-patches.py'
+      - 'portal/devices.mjs'
       - 'runtime/camera-media.mjs'
       - 'runtime/media-engine.mjs'
       - 'runtime/media-demand.mjs'
@@ -46,7 +47,7 @@ jobs:
           python3 -I prepare.py
       - name: Check that the frozen camera sources match this change
         run: |
-          for file in scripts/apply-camera-patches.py runtime/camera-media.mjs runtime/media-engine.mjs runtime/media-demand.mjs runtime/media-server.mjs scripts/restore-backup.mjs; do
+          for file in scripts/apply-camera-patches.py portal/devices.mjs runtime/camera-media.mjs runtime/media-engine.mjs runtime/media-demand.mjs runtime/media-server.mjs scripts/restore-backup.mjs; do
             unzip -p sources.zip "starnest/$file" | cmp - "../../$file"
           done
       - name: Verify failure detection

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {randomBytes} from 'node:crypto';
+import {randomBytes, randomUUID} from 'node:crypto';
 import {EventEmitter} from 'node:events';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -24,10 +24,10 @@ export async function demandFixture(starnest, engine, id) {
   const serverProcess = new EventEmitter();
   serverProcess.env = {};
   serverProcess.execPath = '/synthetic/node';
-  await new AsyncFunction('http', 'MediaEngine', 'process', 'unlink', 'socketPath', 'readJson', server)(
+  await new AsyncFunction('http', 'MediaEngine', 'process', 'unlink', 'socketPath', 'readJson', 'randomUUID', server)(
     {createServer(handler) { handle = handler; return {listen() {}}; }},
     class { init() { return engine; } },
-    serverProcess, async () => {}, '/synthetic/socket', readJson,
+    serverProcess, async () => {}, '/synthetic/socket', readJson, randomUUID,
   );
 
   async function request(path, method) {
