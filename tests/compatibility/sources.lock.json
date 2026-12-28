@@ -2,9 +2,9 @@
   "description": "Exact UTF-8 source snapshots. HomeKitDevice paths come from the indicated gitlinks.",
   "sources": {
     "starnest": {
-      "ref": "1.2.5",
-      "url": "https://github.com/Golps/StarnestHub/tree/a61f301c3d0e6d69766d63e5884eb56c0fd84df7",
-      "commit": "a61f301c3d0e6d69766d63e5884eb56c0fd84df7"
+      "ref": "1.2.5 + camera sound decoded on demand",
+      "url": "https://github.com/Golps/StarnestHub/tree/9e498bd5f9afc954bc2a32c1d343a9c244b74fc9",
+      "commit": "9e498bd5f9afc954bc2a32c1d343a9c244b74fc9"
     },
     "baseline": {
       "ref": "v0.4.4",
