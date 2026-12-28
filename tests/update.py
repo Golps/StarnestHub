@@ -96,6 +96,85 @@ class Update(unittest.TestCase):
         self.assertEqual(list(self.root.glob(".starnest-*")), [])
         self.assertTrue((updater.MAINTENANCE / "before-update-1.2.0/app/release.json").is_file())
 
+    def test_media_installer_restarts_and_waits_for_local_status(self):
+        # Only the service block may run. Reject unexpected commands, clear the
+        # environment and PATH, and replace services, HTTP and time with fakes.
+        script = Path(updater.__file__).with_name("install-media.sh").read_text()
+        block = script[script.index("systemctl daemon-reload\n"):]
+        for line in block.splitlines():
+            if line.startswith("#"):
+                continue
+            self.assertRegex(line.strip(), r"""^(systemctl [a-z -]+|for unit in [a-z -]+; do|done|sleep 1|"""
+                             r"""systemctl is-active --quiet "\$unit" \|\| \{ echo "[a-zA-Z :$]+" >&2; exit 1; \}|"""
+                             r"""deadline=\$\(\(SECONDS \+ 180\)\)|until curl [a-z0-9 .:/_'*-]+ >/dev/null; do|"""
+                             r"""\(\( SECONDS < deadline \)\) \|\| \{ echo '[a-zA-Z .]+' >&2; exit 1; \})$""")
+        mocks = r"""
+set -euo pipefail
+media=$1
+mode=$2
+SECONDS=0
+systemctl() {
+  echo "$*"
+  case "$*" in
+    'daemon-reload'|'enable starnest-media'|'is-active --quiet homebridge'|'is-active --quiet starnest-portal') ;;
+    'restart homebridge starnest-portal starnest-media') media=new ;;
+    'is-active --quiet starnest-media') [[ $mode != inactive && $media != absent ]] ;;
+    *) exit 90 ;;
+  esac
+}
+sleep() { SECONDS=$((SECONDS + $1)); }
+curl() {
+  [[ $* == '--noproxy * --silent --fail --max-time 3 --unix-socket /run/starnest-media/control.sock http://localhost/status' ]] || exit 91
+  [[ $media == new ]] || exit 92
+  [[ $mode != timeout && $SECONDS -ge 45 ]] || return 7
+  echo '{"engine":{"running":false}}'
+}
+"""
+        for initial, mode in (("old", "idle"), ("absent", "idle"), ("old", "timeout"), ("old", "inactive")):
+            with self.subTest(initial=initial, mode=mode):
+                result = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-c",
+                                         mocks + block + '\necho "ready $SECONDS"', "test", initial, mode],
+                                        env={"PATH": ""}, cwd=self.root, capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, 0 if mode == "idle" else 1, result.stderr)
+                self.assertIn("enable starnest-media\nrestart homebridge starnest-portal starnest-media", result.stdout)
+                if mode == "idle":
+                    self.assertGreaterEqual(int(result.stdout.split("ready ")[1]), 45)
+                    self.assertNotIn("engine", result.stdout)
+                elif mode == "inactive":
+                    self.assertIn("inactive: starnest-media", result.stderr)
+                else:
+                    self.assertIn("did not answer", result.stderr)
+
+    def test_ready_rechecks_optional_media_after_portal_startup(self):
+        media = updater.UNITS / "starnest-media.service"
+        for installed, active in ((False, False), (True, True), (True, False)):
+            events = []
+
+            def service(*args):
+                self.assertEqual(args[:3], ("systemctl", "is-active", "--quiet"))
+                events.append(args[-1])
+                if args[-1] == "starnest-media" and not active:
+                    raise subprocess.CalledProcessError(3, args)
+
+            def bootstrap(args, **kwargs):
+                self.assertEqual(args[-1], "https://starnest.local/api/bootstrap")
+                events.append("portal ready")
+                return subprocess.CompletedProcess(args, 0, b'{"setup":false}')
+
+            if installed:
+                media.touch()
+            with self.subTest(installed=installed, active=active), patch.object(updater, "run", service), \
+                    patch.object(updater.subprocess, "run", bootstrap):
+                if installed and not active:
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        updater.ready()
+                else:
+                    updater.ready()
+                expected = [*updater.SERVICES, "portal ready"]
+                if installed:
+                    expected.append("starnest-media")
+                self.assertEqual(events, expected)
+
     def break_install(self, _lock):
         plugin = updater.BRIDGE / "node_modules/plugin.js"
         plugin.unlink()  # npm replaces files instead of writing into them.

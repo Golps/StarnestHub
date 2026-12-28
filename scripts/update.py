@@ -225,6 +225,8 @@ def ready():
                                  "https://starnest.local/api/bootstrap"], capture_output=True)
         try:
             if result.returncode == 0 and isinstance(json.loads(result.stdout)["setup"], bool):
+                if (UNITS / "starnest-media.service").exists():
+                    run("systemctl", "is-active", "--quiet", "starnest-media")
                 return
         except (ValueError, KeyError, TypeError):
             pass
