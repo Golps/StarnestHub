@@ -163,6 +163,55 @@ ROUTING = {
 }
 
 
+# An active 0.4.4 pipe keeps its original includeAudio setting. Silence muted
+# packets before retention and protect already queued audio at playout.
+AUDIO_PRIVACY = [
+    ('  #itemIndex = 0;', """  #starnestAudioStart = 0; // Do not replay audio retained before a mute, even after re-enabling.
+  #itemIndex = 0;"""),
+    ('      this.audioEnabled = deviceData.audio_enabled === true;', """      if (this.audioEnabled !== (deviceData.audio_enabled === true)) {
+        this.#starnestAudioStart = this.#itemIndex;
+        // Reject delayed audio from the old source position on re-enable.
+        this.#lastMediaTime.audioFloor = Infinity;
+      }
+      this.audioEnabled = deviceData.audio_enabled === true;"""),
+    ('  addMedia(media) {', """  #starnestSilence(codec, data) {
+    // Preserve FFmpeg input timing for each muted frame, using the transport's own fallback for mono AAC.
+    if (codec === StreamTransport.CODEC_TYPE.PCM) return Buffer.alloc(data.length);
+    const audio = this.#transport?.audio;
+    if (codec === StreamTransport.CODEC_TYPE.AAC && audio?.codec === codec &&
+        audio.sampleRate === 48000 && audio.channels === 1 && Buffer.isBuffer(audio.blank)) return audio.blank;
+  }
+
+  addMedia(media) {"""),
+    ('    // Ensure monotonic media time.', """    // Compare source timestamps before the playout scheduler adjusts them.
+    // Either track can lead. A source reset clears these limits with its clocks.
+    const clock = this.#lastMediaTime;
+    if (mediaType === Streamer.MEDIA_TYPE.VIDEO) {
+      clock.latestVideo = Math.max(sourceTimestamp, clock.latestVideo ?? -Infinity);
+      if (this.audioEnabled && clock.audioFloor === Infinity)
+        clock.audioFloor = Math.max(clock.latestVideo, (clock.latestAudio ?? -Infinity) + 1);
+    }
+    if (mediaType === Streamer.MEDIA_TYPE.AUDIO) {
+      clock.latestAudio = Math.max(sourceTimestamp, clock.latestAudio ?? -Infinity);
+      if (!this.audioEnabled || sourceTimestamp < (clock.audioFloor ?? -Infinity)) {
+        data = this.#starnestSilence(codec, data);
+        if (!data) return;
+      }
+    }
+
+    // Ensure monotonic media time."""),
+    ('    this.#itemIndex = 0;', """    this.#itemIndex = 0;
+    this.#starnestAudioStart = 0;"""),
+    ("""        writeAccepted = outputAudio.write(item.data) !== false;
+        this.#statsWrite(output, Streamer.MEDIA_TYPE.AUDIO, dateNow);""", """        const audio = item.index < this.#starnestAudioStart
+          ? this.#starnestSilence(item.codec, item.data) : item.data;
+        if (audio) {
+          writeAccepted = outputAudio.write(audio) !== false;
+          this.#statsWrite(output, Streamer.MEDIA_TYPE.AUDIO, dateNow);
+        }"""),
+]
+
+
 def policy(version):
     if version == VERSION:
         return MODULES, (CONTROLS, PERFORMANCE, MEDIA)
@@ -196,6 +245,8 @@ def versions(name, original, version=VERSION):
         # Both controls-only and media installations can upgrade in place.
         targets = states[-2:] if name in MEDIA else states[-1:]
         states.extend(edit(source, ROUTING[name]) for source in targets)
+    if version == VERSION and name == "streamer":
+        states.append(edit(states[-1], AUDIO_PRIVACY))
     return states
 
 

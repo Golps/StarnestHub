@@ -1,6 +1,6 @@
 # Starnest camera compatibility lab
 
-Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.4 and 1.0.0-beta.27. It compares **frozen sources**, including [the Starnest camera and restore code](https://github.com/Golps/StarnestHub/tree/a4dce6cefb3ed978fdd2065f26bf02ced706391f) based on 1.2.3. Released 1.2.3 predates these changes. The installer still selects 0.4.4. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
+Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.4 and 1.0.0-beta.27. It compares **frozen sources**, including [the Starnest camera and restore code](https://github.com/Golps/StarnestHub/tree/9c01d2a058bb91c555c1174ce5aec2ee85f868ec) based on 1.2.3. Released 1.2.3 predates these changes. The installer still selects 0.4.4. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
 
 ## Run
 
@@ -15,13 +15,13 @@ python3 -I run.py --json > results.json
 
 Use Linux with Python 3.10+, libseccomp.so.2, Node 24 (tested), GNU tar, gzip, OpenSSL 3, FFmpeg and ffprobe. The runner also accepts Node 22.20+ on 22.x or 26.x. It finds Node on PATH and resolves child tools from /usr/bin and /bin. Media fixtures require lavfi, libx264, AAC and MP4 support. No pip or npm installation is needed. Host FFmpeg is a fixture generator and decoder. A passing lab does not certify a production FFmpeg build, Homebridge 2.6.0 or its HAP version.
 
-Both lanes must pass all 56 checks. Use `--only baseline` or `--only beta` to diagnose one lane. The default and `--strict` gates both reject failures, skipped cases, blockers, unexpected passes, duplicate or missing checks and source drift. JSON includes commit IDs, runtime versions, full patch hashes and matching edit counts. A green matrix does not qualify a beta for deployment.
+Both lanes must pass all 57 checks. Use `--only baseline` or `--only beta` to diagnose one lane. The default and `--strict` gates both reject failures, skipped cases, blockers, unexpected passes, duplicate or missing checks and source drift. JSON includes commit IDs, runtime versions, full patch hashes and matching edit counts. A green matrix does not qualify a beta for deployment.
 
 ## Regression coverage
 
 | Former beta blocker | Required behavior |
 |---|---|
-| `patch.install` | Verify exact package identity and every SHA-256 digest. Match 22 sites in four baseline modules or 10 sites in three beta modules. Only 8 of the original 20 sites match the beta. Replay previously patched states in both lanes. |
+| `patch.install` | Verify exact package identity and every SHA-256 digest. Match 28 sites in four baseline modules or 10 sites in three beta modules. Only 8 of the original 20 sites match the beta. Replay previously patched states in both lanes. |
 | `camera.motion` | Hide the extra motion tile by default while preserving the controller's motion service and HKSV triggers. |
 | `camera.light-opt-in` | Remove a cached light service when disabled while retaining the camera. Check both controls against saved per-device settings. |
 | `camera.events` | Forward camera events to the media helper and stop it during teardown. |
@@ -29,6 +29,7 @@ Both lanes must pass all 56 checks. Use `--only baseline` or `--only beta` to di
 
 - `stream.admission` and `recording.admission` verify that offline, disabled, migrating or retrying cameras leave startup capacity available for other cameras. The two-second spacing and memory threshold still apply.
 - `stream.replacement` exercises publisher demand across a protocol change. `stream.dispatch` uses the actual HomeKitDevice dispatcher, camera and Streamer with synthetic transports. It checks live view, recording, buffering and local publishing after migration, including a start queued behind a protocol switch.
+- `stream.mute` checks the microphone switch on the shared source. On 0.4.4 it inspects live, recording and local publisher pipes for queued, muted, delayed and fresh audio. PCM receives zero-valued samples and 48 kHz mono AAC uses the transport’s blank frame. Unsupported formats drop muted audio. The beta check verifies that its native transport rejects muted packets before the RTP muxer. These tests cannot recall bytes already handed to a player or verify camera timestamp accuracy.
 - `stream.recovery` checks failed publishers, late starts and mute or privacy changes during a delayed recorder response. Independent HKSV buffering must continue. A retired callback must leave the new publisher alone.
 - `stream.events` checks reclassification during delivery, retries, duplicate suppression, the 100-row limit and teardown. `stream.episodes` follows distinct doorbell presses with the same track ID through the recorder.
 - `stream.dispatch` also covers a failed event delivery followed by identical upstream polls. The adapter retries on registration for up to 30 seconds. `recording.event-retry` checks that a slow admission and its revision produce one job and that queued revisions respect an intervening opt-out.
