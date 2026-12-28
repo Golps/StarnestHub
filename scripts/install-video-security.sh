@@ -8,17 +8,26 @@ apt-get update -qq
 apt-get install -y --no-install-recommends avahi-daemon
 /usr/bin/python3 - <<'PY'
 from pathlib import Path
-import configparser,os,shutil
-path=Path('/etc/avahi/avahi-daemon.conf');backup=Path('/var/lib/starnest-maintenance/avahi-daemon.conf')
-if path.exists() and not backup.exists():
- backup.parent.mkdir(parents=True,exist_ok=True,mode=0o700);shutil.copyfile(path,backup);os.chmod(backup,0o600)
-cfg=configparser.ConfigParser(interpolation=None);cfg.read(path)
+import configparser, io, os, tempfile
+
+path = Path('/etc/avahi/avahi-daemon.conf').resolve()
+backup = Path('/var/lib/starnest-maintenance/avahi-daemon.conf')
+env = Path('/etc/starnest/portal.env')
+files = []
+cfg = configparser.ConfigParser(interpolation=None)
+if path.exists():
+    original = path.read_bytes()
+    if not backup.exists():
+        backup.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        files.append((backup, original, 0o600))
+    cfg.read_string(original.decode())
 for section,values in {'server':{'host-name':'starnest','use-ipv4':'yes','use-ipv6':'no','disallow-other-stacks':'no'},'publish':{'publish-addresses':'yes','publish-aaaa-on-ipv4':'no','publish-hinfo':'no','publish-workstation':'no','disable-user-service-publishing':'no'},'reflector':{'enable-reflector':'no'},'wide-area':{'enable-wide-area':'no'}}.items():
  if not cfg.has_section(section):cfg.add_section(section)
  for key,value in values.items():cfg.set(section,key,value)
-with path.open('w')as f:cfg.write(f,space_around_delimiters=False)
-os.chmod(path,0o644)
-env=Path('/etc/starnest/portal.env');text=env.read_text();lines=text.splitlines();found=False
+settings = io.StringIO()
+cfg.write(settings, space_around_delimiters=False)
+lines = env.read_text().splitlines()
+found = False
 for index,line in enumerate(lines):
  if line.startswith('STARNEST_HOSTS='):
   found=True;hosts=line.split('=',1)[1].strip().strip('"').split(',')
@@ -26,7 +35,24 @@ for index,line in enumerate(lines):
   lines[index]='STARNEST_HOSTS='+','.join(hosts)
 if not found:raise SystemExit('Review the portal allowed-host configuration before enabling passkeys.')
 if not any(line.startswith('STARNEST_PASSKEY_RPID=')for line in lines):lines.append('STARNEST_PASSKEY_RPID=starnest.local')
-env.write_text('\n'.join(lines)+'\n');os.chmod(env,0o600)
+
+# The updater does not roll back /etc. Finish every write, including the
+# one-time backup, before replacing a working file on its own filesystem.
+files.extend([(path, settings.getvalue().encode(), 0o644), (env, ('\n'.join(lines) + '\n').encode(), 0o600)])
+staged = []
+try:
+    for target, contents, mode in files:
+        with tempfile.NamedTemporaryFile(dir=target.parent, prefix='.starnest-config-', delete=False) as out:
+            staged.append((Path(out.name), target))
+            out.write(contents)
+            out.flush()
+            os.fchmod(out.fileno(), mode)
+            os.fsync(out.fileno())
+    for temp, target in staged:
+        os.replace(temp, target)
+finally:
+    for temp, _ in staged:
+        temp.unlink(missing_ok=True)
 PY
 install -m 644 /opt/starnest/systemd/starnest-bridge-auth.service /etc/systemd/system/starnest-bridge-auth.service
 install -m 644 /opt/starnest/systemd/starnest-bridge-auth.timer /etc/systemd/system/starnest-bridge-auth.timer
