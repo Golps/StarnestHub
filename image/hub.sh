@@ -3,7 +3,8 @@ repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d /var/tmp/starnest-image.XXXXXX)
 root=$work/root device= hub=
 cleanup() {
-  if [[ -n $hub ]]; then kill -KILL "$hub" 2>/dev/null || true; machinectl terminate starnest 2>/dev/null || true; sleep 2; fi
+  [[ -z $hub ]] || power_off
+  ip link delete starnest0 2>/dev/null || true  # the kernel removes it late if only its namespace goes
   ip netns delete starnest 2>/dev/null || true
   iptables -t nat -D POSTROUTING -s 10.77.0.0/24 -j MASQUERADE 2>/dev/null || true
   iptables -D FORWARD -i starnest0 -j ACCEPT 2>/dev/null || true
@@ -35,12 +36,17 @@ start() {
     </dev/null >>"$work/console.log" 2>&1 &
   hub=$!
 }
-power_off() { machinectl kill --signal=KILL starnest 2>/dev/null || true; wait "$hub" 2>/dev/null || true; hub=; }
+power_off() {  # returns once the hub is gone, so another one can start
+  machinectl kill --signal=KILL starnest 2>/dev/null || kill -KILL "$hub" 2>/dev/null || true
+  wait "$hub" 2>/dev/null || true
+  hub=
+  for ((i = 0; i < 30; i++)); do machinectl show starnest >/dev/null 2>&1 || return 0; sleep 1; done
+}
 wait_for() {  # seconds, description, command
   local limit=$((SECONDS + $1)) what=$2; shift 2
   until "$@"; do
-    if ((SECONDS > limit)); then
-      echo "Timed out: $what" >&2
+    if ((SECONDS > limit)) || ! kill -0 "$hub" 2>/dev/null; then
+      echo "Failed: $what" >&2
       inside sh -c 'cloud-init status --long; systemctl list-jobs; ps axf
         for unit in homebridge starnest-portal starnest-first-start; do journalctl --no-pager -u $unit -n 60; done' || tail -80 "$work/console.log"
       return 1

@@ -6,9 +6,11 @@ set -euo pipefail
 storage=$root/var/lib/homebridge
 installed() { jq -r .version "$storage/node_modules/$1/package.json"; }
 versions() { echo "Starnest $(jq -r .version "$root/opt/starnest/release.json"), Homebridge $(installed homebridge), Accfactory $(installed homebridge-nest-accfactory)"; }
-loaded() { grep -q "Loaded plugin: homebridge-nest-accfactory@$1" "$storage/homebridge.log"; }
+# An update restarts Homebridge several times, so look only at what the last start logged.
+last_start() { awk '/Started Homebridge v/ {log_ = ""} {log_ = log_ $0 "\n"} END {printf "%s", log_}' "$storage/homebridge.log"; }
+loaded() { last_start | grep "Loaded plugin: homebridge-nest-accfactory@$1" >/dev/null; }
 keys() { jq -S '{signSk, signPk, pairedClients}' "$storage"/persist/AccessoryInfo.*; }
-initialized() { grep -q 'Initializing NestAccfactory platform' "$storage/homebridge.log"; }
+initialized() { last_start | grep 'Initializing NestAccfactory platform' >/dev/null; }
 
 step 'Install the published release'
 start
@@ -35,11 +37,11 @@ cp "$repo"/release/starnest.{tar.gz,sha256} "$root/root/release/"
 inside /usr/bin/python3 -I -B /opt/starnest/scripts/update.py --from /root/release
 versions
 [[ $(jq -r .version "$root/opt/starnest/release.json") == $(jq -r .version "$repo/package.json") ]]
-wait_for 120 'the new camera plugin loads' loaded "$(installed homebridge-nest-accfactory)"
+wait_for 120 'Apple Home can find the bridge' discoverable
+wait_for 60 'the new camera plugin loads' loaded "$(installed homebridge-nest-accfactory)"
 wait_for 60 'the camera plugin starts' initialized
 grep -q starnestExposeMotion "$storage/node_modules/homebridge-nest-accfactory/dist/plugins/camera.js"
-if grep -i 'error\|ffmpeg binary\|Missing .* in ffmpeg\|requires' "$storage/homebridge.log"; then exit 1; fi
-wait_for 60 'Apple Home can find the bridge' discoverable
+if last_start | grep -i 'error\|ffmpeg binary\|Missing .* in ffmpeg\|requires'; then exit 1; fi
 
 step 'The account, the login and the Apple Home identity are still there'
 rm "$work/cookies"
