@@ -67,7 +67,8 @@ export function createDeviceControls({container,status,filters,save,refresh,noti
       // A lost response can follow a successful save. Read the authoritative state rather than assuming failure.
       let current;try {current=await refresh();}catch{}
       if(epoch!==generation)return;
-      busy=false;signature='';if(current)render(current.accessories);else availability();
+      // Discard the attempted switch even when the status refresh also failed.
+      busy=false;signature='';render(current?.accessories||latest);
       message('Could not confirm the change. Refresh to check.','warning');notify(error.message);
     }
   }
@@ -92,7 +93,8 @@ export function createDeviceControls({container,status,filters,save,refresh,noti
       empty.append(title,hint,all);container.append(empty);
     }
     for(const accessory of visible) {
-      const state={enabled:accessory.homekitEnabled!==false,options:{...(accessory.controls||{})}};
+      const previous={homekitEnabled:accessory.homekitEnabled!==false,controls:accessory.controls||{}};
+      const state={enabled:previous.homekitEnabled,options:{...previous.controls},previous};
       const item=document.createElement('article');item.className='device';item.dataset.device=accessory.id;
       const header=document.createElement('div');header.className='deviceheader';
       if(accessory.image?.startsWith('/devices/') && !['accessory.svg','home-away.png','weather.png'].includes(accessory.image.slice(9))) {
