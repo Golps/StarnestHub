@@ -16,7 +16,28 @@ export async function deviceInventory({stateDir, api, fail}) {
     return saving;
   }
 
+  // Older configurations key the overrides by serial number. Show those choices
+  // so the overview keeps working, but never save over a format we don't write.
+  function savedOverrides({devices}) {
+    if (Array.isArray(devices)) return devices;
+    if (!devices || typeof devices !== 'object') return [];
+    return Object.entries(devices).map(([serialNumber, row]) => ({...row, serialNumber}));
+  }
+
+  function editableOverrides({devices}) {
+    if (devices === undefined || devices === null) return [];
+    if (!Array.isArray(devices))
+      fail(409, 'Your device settings are saved in an older format that cannot be changed here. Nothing was changed.');
+    return devices;
+  }
+
+  function findOverride(overrides, serial) {
+    return overrides.find(row => typeof row?.serialNumber === 'string' && row.serialNumber.toUpperCase() === serial.toUpperCase());
+  }
+
   async function list(accessories, configs) {
+    const config = configs[0] || {};
+    const overrides = savedOverrides(config);
     let changed = false;
     for (const accessory of accessories) {
       if (accessory.plugin && accessory.plugin !== 'homebridge-nest-accfactory') continue;
@@ -47,11 +68,8 @@ export async function deviceInventory({stateDir, api, fail}) {
       }
     }
     if (changed) await save();
-    const config = configs[0] || {};
     return [...records.values()].map(({serial, ...device}) => {
-      const override = config.devices?.find(
-        d => typeof d.serialNumber === 'string' && d.serialNumber.toUpperCase() === serial.toUpperCase(),
-      );
+      const override = findOverride(overrides, serial);
       const controls = {};
       if (device.capabilities?.motion) controls.motion = override?.starnestExposeMotion === true;
       if (device.capabilities?.light) controls.light = override?.starnestExposeLight === true;
@@ -102,12 +120,10 @@ export async function deviceInventory({stateDir, api, fail}) {
       if (!Array.isArray(blocks) || blocks.length !== 1)
         fail(409, 'This device selection requires one configured Nest integration.');
       const config = structuredClone(blocks[0]);
-      config.devices = Array.isArray(config.devices) ? config.devices : [];
+      config.devices = editableOverrides(config);
       for (const item of selections) {
         const serial = records.get(item.id).serial;
-        let override = config.devices.find(
-          d => typeof d.serialNumber === 'string' && d.serialNumber.toUpperCase() === serial.toUpperCase(),
-        );
+        let override = findOverride(config.devices, serial);
         if (!override) {
           override = {serialNumber: serial};
           config.devices.push(override);

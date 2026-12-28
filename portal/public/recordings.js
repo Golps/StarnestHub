@@ -3,6 +3,8 @@ import {categoryIcon,categoryStyle,makeActivityPicker} from './picker.js';
 export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
  const $=id=>document.getElementById(id);
  let viewing,browsingOlder=false,snapshot,draft,clips=[],cursor=null,pendingLoad,renderedDay,librarySignature='',generation=0;
+ let lastSummary,summarySequence=0;
+ const retiredInstances=new Set();
  const clipIds=new Set();
  let dirty=false,saving=false,baseline,returnTo='settings',editingCamera,editTicket=0;
  const editor=$('cameraMediaEditor');
@@ -507,6 +509,30 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
  function showStorage(){
    $('libraryStorage').textContent=clipCount(snapshot.storage.clips)+' · '+bytes(snapshot.storage.usedBytes)+' used';
  }
+ function applyLibrarySummary(summary,sequence){
+   if(!summary)return;
+   if(lastSummary){
+     // The recorder's clip revision orders list and delete responses. A
+     // restart resets that revision, so order distinct instances by request.
+     if(summary.instance===lastSummary.instance&&summary.revision<lastSummary.revision)return;
+     if((summary.instance!==lastSummary.instance||summary.revision===lastSummary.revision)&&
+        sequence<lastSummary.sequence)return;
+     if(summary.instance!==lastSummary.instance){
+       // A response from the previous process can finish after its replacement
+       // even if its request started later.
+       retiredInstances.add(lastSummary.instance);
+       if(retiredInstances.size>8)retiredInstances.delete(retiredInstances.values().next().value);
+     }
+   }
+   lastSummary={instance:summary.instance,revision:summary.revision,sequence:Math.max(sequence,lastSummary?.sequence??0)};
+   snapshot.storage.clips=summary.clips;
+   snapshot.storage.usedBytes=summary.usedBytes;
+   (snapshot.engine??={}).error=summary.error;
+   showStorage();
+ }
+ function showLibraryStatus(){
+   libraryStatus(snapshot.engine?.error||(browsingOlder?'Auto-refresh paused while you browse older clips. Select Refresh for the latest.':''),!!snapshot.engine?.error);
+ }
  async function openLibrary(){
    if(!leave({pending:true}))return;
    const epoch=generation;
@@ -514,6 +540,8 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
    if(epoch!==generation)return;
    dirty=false;
    snapshot=result;
+   lastSummary=undefined;
+   retiredInstances.clear();
    if($('recordingLibrary').hidden)hideOthers('recordingLibrary');
    const camera=$('clipCamera'),chosenCamera=camera.value;
    camera.replaceChildren(new Option('All cameras',''));
@@ -530,7 +558,7 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
  }
  async function loadClips(more=false){
    if(more&&pendingLoad)return;
-   const epoch=generation,ticket={deleted:new Set()};
+   const epoch=generation,ticket={deleted:new Set()},sequence=++summarySequence;
    pendingLoad=ticket;
    const button=$('loadMoreClips');
    button.disabled=true;
@@ -545,7 +573,7 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
      }
      if(more&&cursor)query.set('cursor',cursor);
      const result=await request('media/clips?'+query);
-     if(epoch!==generation||ticket!==pendingLoad)return;
+     if(epoch!==generation||ticket!==pendingLoad||retiredInstances.has(result.summary?.instance))return;
      browsingOlder=more;
      if(!more){clips=[];clipIds.clear();}
      // A deletion can finish while this page is in flight.
@@ -556,8 +584,9 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
        clips.push(clip);
      }
      cursor=ticket.deleted.has(result.nextCursor)?clips.at(-1)?.id:result.nextCursor;
+     applyLibrarySummary(result.summary,sequence);
      renderClips(offset);
-     libraryStatus(snapshot.engine?.error||(more?'Auto-refresh paused while you browse older clips. Select Refresh for the latest.':''),!!snapshot.engine?.error);
+     showLibraryStatus();
      button.hidden=!cursor;
    }catch(e){
      if(ticket!==pendingLoad||epoch!==generation)return;
@@ -702,20 +731,26 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
  }
  async function deleteClip(clip,button,done){
    if(!confirm('Delete this recording permanently?'))return;
-   const epoch=generation;
+   const epoch=generation,sequence=++summarySequence;
    button.disabled=true;
    try{
-     await request('media/clips/'+clip.id,'DELETE');
-     if(epoch!==generation)return;
+     const result=await request('media/clips/'+clip.id,'DELETE');
+     if(epoch!==generation||retiredInstances.has(result?.summary?.instance))return;
      done?.();
      // Stay at the same place in a long list.
      clips=clips.filter(row=>row.id!==clip.id);
      clipIds.delete(clip.id);
      pendingLoad?.deleted.add(clip.id);
      if(cursor===clip.id)cursor=clips.at(-1)?.id;
-     snapshot.storage.clips--;
-     snapshot.storage.usedBytes-=clip.storageBytes||clip.bytes;
-     showStorage();
+     if(result?.summary){
+       applyLibrarySummary(result.summary,sequence);
+       showLibraryStatus();
+     }else{
+       // A portal tab can outlive the previous recorder process during an update.
+       snapshot.storage.clips=Math.max(0,snapshot.storage.clips-1);
+       snapshot.storage.usedBytes=Math.max(0,snapshot.storage.usedBytes-(clip.storageBytes||clip.bytes));
+       showStorage();
+     }
      renderClips();
    }catch(e){if(epoch===generation)notice(e.message);}
    finally{button.disabled=false;}
