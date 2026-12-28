@@ -3,9 +3,9 @@ import {mkdtemp,rm,stat,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {deviceInventory} from '../portal/devices.mjs';
-const dir=await mkdtemp(join(tmpdir(),'starnest-devices-'));let config={platform:'NestAccfactory',accounts:[{type:'google',cookie:'SYNTHETIC-SENSITIVE'}],options:{ffmpegPath:'example'},devices:[{serialNumber:'EXAMPLE001',humiditySensor:true}]},restartCount=0,failRestart=false;
+const dir=await mkdtemp(join(tmpdir(),'starnest-devices-'));let config={platform:'NestAccfactory',accounts:[{type:'google',cookie:'SYNTHETIC-SENSITIVE'}],options:{ffmpegPath:'example'},devices:[{serialNumber:'EXAMPLE001',humiditySensor:true}]},restartCount=0,postCount=0,failRestart=false;
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
-const api=async(path,method,body)=>{if(path.includes('/config-editor/plugin/')){if(method==='POST')config=structuredClone(body[0]);return [structuredClone(config)];}if(path==='/server/restart'){if(failRestart)throw Error('Unavailable');restartCount++;return {};}};
+const api=async(path,method,body)=>{if(path.includes('/config-editor/plugin/')){if(method==='POST'){postCount++;config=structuredClone(body[0]);}return [structuredClone(config)];}if(path==='/server/restart'){if(failRestart)throw Error('Unavailable');restartCount++;return {};}};
 const accessory={UUID:'SYNTHETIC-UUID',plugin:'homebridge-nest-accfactory',displayName:'Example camera',category:17,services:[{UUID:'0000003E-0000',characteristics:[{UUID:'00000030-0000',value:'EXAMPLE001'},{UUID:'00000021-0000',value:'Cam (2nd gen, battery)'}]}]};
 try{
  let inventory=await deviceInventory({stateDir:dir,api,fail});let rows=await inventory.list([accessory],[config]);assert.equal(rows.length,1);assert.equal(rows[0].homekitEnabled,true);assert(!JSON.stringify(rows).includes('EXAMPLE001'));assert(!JSON.stringify(rows).includes('SYNTHETIC-SENSITIVE'));
@@ -17,6 +17,35 @@ try{
  await assert.rejects(inventory.apply([{id:'unknown',enabled:false}],'token'),e=>e.status===400);
  await assert.rejects(inventory.apply([{id,enabled:'false'}],'token'),e=>e.status===400);
  await assert.rejects(inventory.apply([{id,enabled:false},{id,enabled:true}],'token'),e=>e.status===400);
+
+ // A cached selection remains valid even if the raw configuration changes format.
+ const modern=structuredClone(config);
+ const legacy={EXAMPLE001:{exclude:true,starnestExposeMotion:true},
+   EXAMPLE002:{exclude:true,customOption:{keep:'fixture'}}};
+ for(const devices of [legacy,null,'unsupported',false,42]){
+   config={...modern,devices};
+   const before=JSON.stringify(config), posts=postCount, restarts=restartCount;
+   await assert.rejects(inventory.apply([{id,enabled:true}],'test-token'),
+     error=>error.status===409&&/device/i.test(error.message));
+   assert.equal(JSON.stringify(config),before);
+   assert.equal(postCount,posts);
+   assert.equal(restartCount,restarts);
+ }
+ const placeholders=[null,{serialNumber:'',note:'retain placeholder'},false];
+ config={...modern,devices:[...placeholders,...modern.devices]};
+ rows=await inventory.list([],[config]);
+ assert.equal(rows[0].id,id);
+ await inventory.apply([{id,enabled:false}],'test-token');
+ assert.deepEqual(config.devices.slice(0,3),placeholders);
+ assert.equal(config.devices[3].exclude,true);
+ assert.equal(config.devices[3].humiditySensor,true);
+
+ // An unconfigured platform can still create its first device row.
+ config=structuredClone(modern);
+ delete config.devices;
+ await inventory.apply([{id,enabled:true}],'test-token');
+ assert.deepEqual(config.devices,[{serialNumber:'EXAMPLE001',exclude:false}]);
+ config=modern;
  failRestart=true;const result=await inventory.apply([{id,enabled:false}],'token');assert.equal(result.ok,true);assert.equal(result.restarting,false);assert.equal(config.devices[0].exclude,true);
  assert.equal((await stat(join(dir,'devices.json'))).mode&0o777,0o600);
  await writeFile(join(dir,'devices.json'),JSON.stringify([{id:'a'.repeat(64),serial:'EXAMPLEHOME',name:'Example presence',model:'Home/Away · Virtual accessory',image:'/devices/presence.svg',capabilities:{}}]));

@@ -1,6 +1,6 @@
-# Starnest 1.2.1 camera compatibility lab
+# Starnest camera compatibility lab
 
-Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.4 and 1.0.0-beta.27. It compares **frozen sources**, including [the dual-version Starnest camera code](https://github.com/Golps/StarnestHub/tree/a10f1cfdcd3fef723caed74ee6a48a24f0abd634) based on 1.2.1. Released 1.2.1 predates these changes. The installer still selects 0.4.4. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
+Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.4 and 1.0.0-beta.27. It compares **frozen sources**, including [the dual-version Starnest camera code](https://github.com/Golps/StarnestHub/tree/dbb841d1db6c93d25d48b1f971cefcfbce06faf3) based on 1.2.2. The installer still selects 0.4.4. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
 
 ## Run
 
@@ -49,5 +49,5 @@ This is an accidental-access guard for reviewed code. It is not a sandbox for ar
 
 1. Keep 0.4.4 as the baseline. Review the candidate source, submodule revisions, package engines, configuration parser, camera lifecycle, FFmpeg and Streamer contracts. Give a supported version its own exact hashes and edit sites. Never refresh hashes just to accept an unknown file.
 2. Commit the Starnest runtime changes first. In `sources.lock.json` set the Starnest commit and URL to that reachable commit. Update the source description and SHA-256 of each changed input. Repeat for any reviewed upstream change. Recompute `sha256sum sources.lock.json` and update `LOCK_SHA` in `run.py`.
-3. Remove the ignored `sources.zip` and repeat the commands above. CI compares the frozen patcher, media adapter and recording engine byte-for-byte with the checkout. Commit the lock, runner and tests together. Preserve the source commit when integrating the branch.
+3. Remove the ignored `sources.zip` and repeat the commands above. CI compares the frozen patcher, media adapter, recording engine and portal device controller byte-for-byte with the checkout. Commit the lock, runner and tests together. Preserve the source commit when integrating the branch.
 4. Review `tests/expected.json` alongside the assertions. Re-run the negative controls and both lanes. An isolated beta deployment still requires a disposable system with Homebridge 2.6.x or compatible 2.x, a supported Node version, a verified FFmpeg build and a separate test household. Keep household configuration, pairing state and recordings out of this lab.
