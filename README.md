@@ -12,8 +12,9 @@ Starnest is an **open-source, self-hosted alternative to Starling Home Hub**. It
 > - Camera previews taken from recent video when it’s available
 > - Full-height recordings from portrait cameras and doorbells
 > - Fixes for thermostat modes, humidity and hot water
+> - An optional Google Home sign-in that doesn’t use home.nest.com, which Google retires on January 25, 2027. The plugin’s developer calls it experimental
 >
-> **Not planned for 2.0.0:** the plugin’s experimental iOS 27 camera mode and Google Home sign-in.
+> **Not planned for 2.0.0:** the plugin’s experimental iOS 27 camera mode. It can follow once the developer calls it stable.
 >
 > Hubs that use Google Device Access keep their current Google plugin. For everyone, the update will be one button in **Settings**, and accounts, device choices and Apple Home pairing are designed to carry over. You can install Starnest today and update later.
 
