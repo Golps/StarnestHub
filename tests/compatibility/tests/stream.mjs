@@ -154,7 +154,8 @@ export async function run({root,plugin,starnest,beta,check}) {
       assert.equal(requests.length,5,'Repeated rows are already acknowledged');
 
       const failed=hold();
-      const retry=media.events([{...event,id:'retry'}]);
+      const now=Date.now();
+      const retry=media.events([{...event,id:'retry',start_time:now-1000,end_time:now}]);
       void media.events([{...event,id:'new'}]);
       failed.reject(Error('Recorder unavailable'));
       await retry;
@@ -354,7 +355,14 @@ export async function run({root,plugin,starnest,beta,check}) {
       nest_google_device_uuid:'fixture-camera',streaming_protocols:['PROTOCOL_WEBRTC']});
     camera.controller={};
     const launches=[], owners=new Set();
-    const Media=helper(publisher(camera,launches),async()=>({wanted:false}));
+    const posts=[], replies=[];
+    const Media=helper(publisher(camera,launches),async(path,method,data)=>{
+      if (path.startsWith('/internal/events/')) {
+        posts.push(data.events);
+        return replies.shift()?.();
+      }
+      return {wanted:false};
+    });
     const media=new Media(camera);
     clearInterval(media.timer);
     const update=changes=>camera.message(HomeKitDevice.UPDATE,changes,{force:true});
@@ -415,6 +423,31 @@ export async function run({root,plugin,starnest,beta,check}) {
       assert.equal(camera.streamer.hasActiveStreams(),false);
       assert.ok(transports.every(t=>!t.active));
       await exercise();
+
+      // Real polls do not force UPDATE. HomeKitDevice suppresses an unchanged
+      // history, so a transient recorder failure must recover on registration.
+      camera.starnestMedia=media;
+      const now=Date.now(), slow=Promise.withResolvers();
+      const press=t=>({id:'ring',start_time:t,end_time:t,types:['doorbell']});
+      const history=[press(now-1000),press(now-31000)];
+      replies.push(()=>{throw Error('Temporary recorder failure');},()=>slow.promise);
+      await camera.update({events:history});
+      await setImmediate();
+      await camera.update({events:history});
+      await camera.update({events:[]});
+      assert.equal(posts.length,1);
+      assert.equal(posts[0].length,2);
+      await media.tick();
+      const firstAttempt=posts[1][0].firstAttempt;
+      assert.ok(firstAttempt>=now && firstAttempt<=Date.now());
+      assert.deepEqual(posts[1],[{...posts[0][0],firstAttempt}],'Retry only the press still in the recording window');
+      await media.tick();
+      assert.equal(posts.length,2,'An in-flight retry must stay single-flight');
+      slow.resolve();
+      await setImmediate();
+      await media.tick();
+      await camera.update({events:history});
+      assert.equal(posts.length,2,'Do not resend acknowledged or expired presses');
     } finally {
       await media.stop();
       for (const owner of owners) await owner.stopEverything();

@@ -7,6 +7,7 @@
     "hksv.controller", "hksv.motion", "hksv.fragments",
     "stream.events", "stream.episodes", "stream.concurrent", "stream.publisher", "stream.replacement", "stream.dispatch", "stream.recovery",
     "recording.defaults", "recording.events", "recording.continuous", "recording.revocation", "recording.retention", "recording.mp4",
+    "recording.event-retry", "recording.catalog", "recording.pressure", "recording.publisher-timeout",
     "rtsps.policy", "rtsps.reconfigure", "rtsps.demand", "rtsps.invalid", "tls.trusted", "tls.hostname", "tls.untrusted",
     "pairing.restore", "pairing.scope", "pairing.integrity", "pairing.invalid",
     "safety.io", "safety.sources"

@@ -49,7 +49,8 @@ class Controls(unittest.TestCase):
         self.assertEqual(contract['betaBlockers'], [])
         mandatory = {'patch.install', 'patch.replay', 'camera.motion', 'camera.light-opt-in',
                      'camera.events', 'stream.publisher', 'stream.episodes', 'stream.dispatch',
-                     'recording.revocation', 'rtsps.reconfigure'}
+                     'recording.revocation', 'recording.event-retry', 'recording.pressure',
+                     'recording.catalog', 'recording.publisher-timeout', 'rtsps.reconfigure'}
         self.assertTrue(mandatory.issubset(contract['required']))
         for lane in ('baseline', 'beta'):
             with self.subTest(lane=lane):
