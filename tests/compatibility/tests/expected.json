@@ -2,6 +2,9 @@
   "required": [
     "source.pins", "source.engines", "patch.contract", "patch.install", "patch.refusal", "patch.replay", "patch.syntax",
     "identity.seed", "identity.qr", "portal.controls", "portal.reject", "portal.sdm",
+    "google.routing", "google.session", "google.discovery", "google.camera-mapping",
+    "google.camera-scope", "google.preflight", "google.refusal", "google.parity", "google.pending",
+    "modern.selection", "modern.controller", "modern.privacy", "modern.publisher",
     "camera.motion", "camera.light-opt-in", "camera.light-writes", "camera.privacy", "camera.indicators",
     "camera.snapshot", "camera.transfer", "camera.events",
     "hksv.controller", "hksv.motion", "hksv.fragments",
@@ -9,7 +12,7 @@
     "recording.defaults", "recording.admission", "recording.events", "recording.continuous", "recording.revocation", "recording.retention", "recording.mp4",
     "recording.event-retry", "recording.catalog", "recording.pressure", "recording.publisher-timeout", "recording.resume",
     "rtsps.policy", "rtsps.reconfigure", "rtsps.demand", "rtsps.invalid", "tls.trusted", "tls.hostname", "tls.untrusted",
-    "pairing.restore", "pairing.scope", "pairing.integrity", "pairing.invalid",
+    "pairing.restore", "pairing.pilot", "pairing.scope", "pairing.integrity", "pairing.invalid",
     "safety.io", "safety.sources"
   ],
   "baselineOnly": [],

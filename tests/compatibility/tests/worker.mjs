@@ -32,7 +32,7 @@ async function check(id,title,test,expectedBeta) {
   rows.push({id,title,status,detail});
 }
 
-for (const suite of ['portal','camera','stream','recorder','tls','pairing']) {
+for (const suite of ['portal','google-session','google-devices','pilot-checks','camera','stream','recorder','tls','pairing']) {
   const prior = rows.length;
   try {
     const {run} = await import('./' + suite + '.mjs');

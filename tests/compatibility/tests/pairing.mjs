@@ -119,6 +119,29 @@ export async function run({root, starnest, plugin, check}) {
       assert.ok(JSON.parse(await readFile(join(old, 'config.json'), 'utf8')).name === 'prior', 'Prior config missing');
     });
 
+  await probe('pairing.pilot', 'Roll back Google Home and modern mode without changing paired identities or local footage',
+    async ({paths, storage, config, bridgeData, data, passphrase}) => {
+      // Simulate what a later, separately approved experiment would leave on disk.
+      // The encrypted source archive predates both choices. No helper signs in.
+      const trial = structuredClone(config);
+      const platform = trial.platforms[1];
+      platform.accounts = [{name:'Trial',type:'googlehome',refreshToken:dummy(),
+        deviceId:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',useHomeGraph:true}];
+      platform.devices[0].modernCamera = true;
+      await put(paths.bridge, 'config.json', trial);
+      for (const [file, value] of Object.entries(bridgeData)) await put(paths.bridge, file, value);
+      const sentinel = dummy();
+      const clip = await put(dirname(paths.bridge), 'recordings/completed.mp4', sentinel);
+      const previous = await restore(await openBackup(data, passphrase), paths);
+      const read = async dir => JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
+      config.platforms[0].host = '127.0.0.1';
+      assert.ok(isDeepStrictEqual(await read(paths.bridge), config), 'Pre-trial account or settings changed');
+      assert.ok(isDeepStrictEqual(await read(join(previous, 'homebridge')), trial), 'Trial snapshot lost');
+      for (const file of Object.keys(bridgeData))
+        await same(join(storage, file), join(paths.bridge, file), file);
+      assert.ok(await readFile(clip, 'utf8') === sentinel, 'Recording outside the restore set changed');
+    });
+
   await probe('pairing.scope', 'Portable backup restores passkeys and portal TLS while excluding session and media state',
     async ({paths, source, state, data, passphrase}) => {
       const backup = await openBackup(data, passphrase);

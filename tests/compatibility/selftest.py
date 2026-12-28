@@ -50,7 +50,11 @@ class Controls(unittest.TestCase):
         mandatory = {'patch.install', 'patch.replay', 'camera.motion', 'camera.light-opt-in',
                      'camera.events', 'stream.publisher', 'stream.episodes', 'stream.dispatch', 'stream.mute', 'stream.recording-window',
                      'recording.revocation', 'recording.event-retry', 'recording.pressure',
-                     'recording.catalog', 'recording.publisher-timeout', 'rtsps.reconfigure'}
+                     'recording.catalog', 'recording.publisher-timeout', 'rtsps.reconfigure',
+                     'google.routing', 'google.session', 'google.discovery', 'google.camera-mapping',
+                     'google.camera-scope', 'google.preflight', 'google.refusal', 'google.parity', 'google.pending',
+                     'modern.selection', 'modern.controller', 'modern.privacy', 'modern.publisher',
+                     'pairing.pilot'}
         self.assertTrue(mandatory.issubset(contract['required']))
         for lane in ('baseline', 'beta'):
             with self.subTest(lane=lane):
