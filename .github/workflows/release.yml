@@ -35,6 +35,10 @@ jobs:
             echo "$version is already released."
             exit 0
           fi
+          if [[ $GITHUB_EVENT_NAME == push ]] && grep -qE 'homebridge-nest-accfactory@[^ ]*-' scripts/install-plugins.sh; then
+            echo 'Hubs only get final versions of the camera plugin.'
+            exit 1
+          fi
           test -s release/notes.md
           grep -qF "$version" release/notes.md || { echo 'release/notes.md is for another version.'; exit 1; }
           echo "new=$version" >> "$GITHUB_OUTPUT"
@@ -66,6 +70,8 @@ jobs:
         run: sudo python3 image/build.py "$RUNNER_TEMP/image"
       - name: Start it as a new hub and set it up
         run: sudo bash image/test.sh "$RUNNER_TEMP/image/starnest.img"
+      - name: Update a hub from the published release
+        run: sudo bash image/test-update.sh "$RUNNER_TEMP/image/starnest.img"
       - uses: actions/upload-artifact@v4
         with:
           name: image

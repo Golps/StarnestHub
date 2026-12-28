@@ -8,22 +8,16 @@ The SDM plugin uses event images when available for the camera model and can sho
 
 ## Existing Accfactory snapshots
 
-`runtime/camera-performance.mjs` coordinates requests per connection and camera. Concurrent requests share one upstream operation. Completed images may be reused for 500 ms, with at most 4 MiB of retained images and 32 entries. Images are in process memory only. No stale-on-error fallback is introduced.
-
-The existing seven-second overall deadline now aborts HTTP snapshot requests, stops further waiting for a Google image notification and clears timers. A Google command already sent may finish on the transport's own timeout; cancellation does not revoke that command. The Google notification waiter is removed on success, failure or cancellation. Errors and empty responses are not cached. A late completion cannot overwrite a subsequent successful request.
-
-Snapshot callback exceptions are handled so HomeKit gets an explicit error instead of an abandoned request. Apple still decides its thumbnail request schedule; device wake-up and Google response time are outside this bridge's control.
+Accfactory 1.0 shares and cancels snapshot requests by itself, so Starnest no longer changes how it fetches images. Apple still decides its thumbnail request schedule; device wake-up and Google response time are outside this bridge's control.
 
 ## Live video
 
-The reviewed camera policy adds `-probesize 131072 -analyzeduration 1000000` to the live H.264 input only. This avoids unnecessary default probing for a stream whose framing is already known. Recording input inspection, recording encoding, HKSV pre-roll, audio and transport jitter/reconnect policies are unchanged. The normal live video path continues to copy compatible H.264 rather than re-encode it.
-
-A synthetic 320x180 15 fps H.264 test on the target board measured first output at 3264 ms with previous defaults and 1206 ms with bounded probing. Both produced valid MPEG-TS packets. This isolates video input startup; it does not measure Google connection setup, encrypted HomeKit transport, audio startup, battery-camera wake-up or the Apple Home UI.
+Starnest leaves live video and both recording pipelines of Accfactory unchanged. The reviewed camera policy only hides the optional motion and light controls and, with recording installed, connects the camera to the local recorder.
 
 ## Verification
 
 `npm test` exercises snapshot coalescing, freshness expiry, failure recovery, timeout cancellation, capacity/byte limits and late results. `npm run test:policy` checks the pinned public source, every state an earlier release can have left behind, a reinstalled plugin, syntax, source drift refusal and byte-for-byte unchanged recording code.
 
-Before modifying the installed integration, the policy checks original source hashes against the reviewed 0.4.4 version. Original modules remain in the local plugin backup directory. Unknown source modifications cause a refusal rather than an overwrite. A failed update puts the previous plugins back by itself.
+Before modifying the installed integration, the policy checks original source hashes against the reviewed 1.0.0 version. Original modules remain in the local plugin backup directory. Unknown source modifications cause a refusal rather than an overwrite. A failed update puts the previous plugins back by itself.
 
 Homebridge already has automatic service restart on failure. No arbitrary periodic restart, overclock, forced permanent camera connection or increased event polling is introduced. These would add load or disrupt recording without evidence of benefit.

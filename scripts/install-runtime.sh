@@ -29,6 +29,15 @@ case "$target/$runtime" in
   linux_armv7/arm:22|linux_arm64/arm64:22|linux_arm64/arm64:24|linux_arm64/arm64:26|linux_amd64/x64:22|linux_amd64/x64:24|linux_amd64/x64:26) ;;
   *) echo "Unsupported Homebridge Node.js architecture/version for $target: $runtime" >&2; exit 1 ;;
 esac
+# Accfactory 1.0 needs these. An older package would only fail once the bridge starts.
+bridge=/var/lib/homebridge/node_modules/homebridge/package.json
+"$node" -e '
+  const [node, bridge] = [process.versions.node, require(process.argv[1]).version];
+  const older = (version, minimum) => version.localeCompare(minimum, undefined, {numeric: true}) < 0;
+  if (older(node, "22.20.0") || older(bridge, "2.6.0")) {
+    console.error(`Homebridge 2.6.0 and Node.js 22.20.0 or later are required. This hub has ${bridge} and ${node}.`);
+    process.exit(1);
+  }' "$bridge"
 runuser -u homebridge -- env PATH=/opt/homebridge/bin:/usr/local/bin:/usr/bin:/bin \
   bash "$(dirname -- "${BASH_SOURCE[0]}")/install-plugins.sh" /var/lib/homebridge
 ffmpeg=/var/lib/homebridge/node_modules/ffmpeg-for-homebridge/ffmpeg
