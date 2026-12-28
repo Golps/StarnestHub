@@ -1,5 +1,6 @@
 import {readRebuildable, writeState} from './state-file.mjs';
 import {join} from 'node:path';
+import {isDeepStrictEqual} from 'node:util';
 import {createHash} from 'node:crypto';
 import {accessorySummary, deviceImage} from './accessories.mjs';
 const serialPrefix = '00000030-',
@@ -33,6 +34,18 @@ export async function deviceInventory({stateDir, api, fail}) {
 
   function findOverride(overrides, serial) {
     return overrides.find(row => typeof row?.serialNumber === 'string' && row.serialNumber.toUpperCase() === serial.toUpperCase());
+  }
+
+  function selection(device, config, override) {
+    const controls = {};
+    if (device.capabilities?.motion) controls.motion = override?.starnestExposeMotion === true;
+    if (device.capabilities?.light) controls.light = override?.starnestExposeLight === true;
+    if (device.capabilities?.humidity) controls.humidity = override?.humiditySensor === true;
+    return {
+      controls,
+      homekitEnabled:
+        override?.exclude === false ? true : override?.exclude === true ? false : config.options?.exclude !== true,
+    };
   }
 
   async function list(accessories, configs) {
@@ -70,18 +83,12 @@ export async function deviceInventory({stateDir, api, fail}) {
     if (changed) await save();
     return [...records.values()].map(({serial, ...device}) => {
       const override = findOverride(overrides, serial);
-      const controls = {};
-      if (device.capabilities?.motion) controls.motion = override?.starnestExposeMotion === true;
-      if (device.capabilities?.light) controls.light = override?.starnestExposeLight === true;
-      if (device.capabilities?.humidity) controls.humidity = override?.humiditySensor === true;
       const presence = /^Home\/Away(?: ·|$)/i.test(device.model);
       return {
         ...device,
         image: presence ? '/devices/home-away.png' : deviceImage(device.model),
         model: presence ? 'Home/Away · Presence sensor' : device.model,
-        controls,
-        homekitEnabled:
-          override?.exclude === false ? true : override?.exclude === true ? false : config.options?.exclude !== true,
+        ...selection(device, config, override),
       };
     });
   }
@@ -122,8 +129,13 @@ export async function deviceInventory({stateDir, api, fail}) {
       const config = structuredClone(blocks[0]);
       config.devices = editableOverrides(config);
       for (const item of selections) {
-        const serial = records.get(item.id).serial;
+        const device = records.get(item.id);
+        const {serial} = device;
         let override = findOverride(config.devices, serial);
+        // A switch in an older dashboard must not re-share a hidden camera
+        // or undo another control. Compare only what the owner saw.
+        if (!isDeepStrictEqual(item.previous, selection(device, config, override)))
+          fail(409, 'Reload the page to see the latest device choices, then try again.');
         if (!override) {
           override = {serialNumber: serial};
           config.devices.push(override);
