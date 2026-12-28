@@ -5,6 +5,7 @@ Starnest now runs on Nest Accfactory 1.0, the biggest update yet to the plugin b
 ## What changed
 
 - **Steadier cameras.** Live views and recordings recover from lost video and clock changes, and interrupted streams reconnect more reliably.
+- **Faster recordings.** Long recording lists load faster, and a camera that is offline no longer delays the others when the hub starts.
 - **Newer foundation.** The update also moves the hub to Homebridge 2.6. Starnest checks this before it changes any plugin.
 - **Your setup stays.** Your account, passkeys, device choices and Apple Home pairing carry over. Apple Home may choose new recording settings for a camera once.
 
