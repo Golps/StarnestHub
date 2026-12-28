@@ -46,6 +46,18 @@ wait_for 120 'the old camera plugin loads' loaded "$(installed homebridge-nest-a
 if discoverable; then echo 'The published release can be found by Apple Home.'; else echo 'The published release can NOT be found by Apple Home.'; fi
 jq -c '{advertiser: .bridge.advertiser}' "$storage/config.json"
 grep 'mDNS' "$storage/homebridge.log" || true
+
+step 'Give the hub the kind of certificate that 1.0.0 made'
+tls=$root/etc/starnest/tls
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -sha256 -nodes -days 300 -subj '/CN=Starnest local portal' \
+  -addext 'subjectAltName=DNS:starnest.local' -keyout "$work/old-key.pem" -out "$work/old.pem" 2>/dev/null
+cat "$work/old-key.pem" > "$tls/key.pem"
+cat "$work/old.pem" > "$tls/cert.pem"
+inside systemctl restart starnest-portal
+trusting() {  # certificate that a device trusts
+  request --silent --output /dev/null --max-time 20 --cacert "$1" --resolve starnest.local:443:127.0.0.1 https://starnest.local/
+}
+wait_for 60 'a device that trusts it connects' trusting "$work/old.pem"
 pairing=$(jq -S '.bridge | {username, pin}' "$storage/config.json")
 identity=$(keys)
 settings=$(owner_settings)
@@ -72,6 +84,20 @@ recorder status | jq -e '.engine.error == "" or (.storage.freeBytes < .storage.r
 [[ $(recorder status | jq -cS '.settings | del(.settingsRevision)') == $(jq -cS 'del(.settingsRevision)' <<< "$recording") ]]
 # Only the new recorder sends a summary. The clip saved by the previous version is still in it.
 recorder clips | jq -e --arg id "$clip" '.summary.clips == 1 and .clips[0].id == $id'
+
+step 'The hub renews its certificate, and devices that trusted the old one stay connected'
+trusting "$work/old.pem"
+trusting "$tls/authority.pem"
+if trusting /etc/ssl/certs/ca-certificates.crt; then exit 1; fi
+inside systemctl is-active starnest-certificate.timer
+before=$(cat "$tls/cert.pem")
+inside systemctl start starnest-certificate.service
+[[ $(cat "$tls/cert.pem") == "$before" ]]
+# An interrupted renewal leaves a key without its certificate. The next check repairs it.
+cat "$work/old-key.pem" > "$tls/key.pem"
+inside systemctl start starnest-certificate.service
+wait_for 60 'the portal is back with a new certificate' trusting "$tls/authority.pem"
+[[ $(cat "$tls/cert.pem") != "$before" ]]
 
 step 'The account, the login and the Apple Home identity are still there'
 rm "$work/cookies"

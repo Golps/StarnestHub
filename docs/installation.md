@@ -105,19 +105,19 @@ If the page asks you to sign in and you never chose a password, someone else on 
 
 ### Stop the browser warning
 
-This is optional for passwords and required for passkeys. Do it once on each device. The certificate can vouch only for this hub’s name and address, never for other sites. Compare its fingerprint with the one under **Settings → Trust on your devices** on a device where you’re already signed in.
+This is optional for passwords and required for passkeys. Do it once on each device. The hub renews its own certificate from then on, and your devices accept the new one by themselves. The certificate can vouch only for this hub’s name and address, never for other sites.
+
+To make sure the file came from your hub, you can compare its SHA-256 fingerprint with the one under **Settings → Stop the browser warning → Check the certificate** on a device where you’re already signed in.
 
 **iPhone or iPad**
 
 1. Open **https://starnest.local** in Safari and download the certificate from the sign-in page.
-2. Open **Settings → Profile Downloaded → More Details** and compare the SHA-256 fingerprint. If it matches, tap **Install**.
+2. Open **Settings → Profile Downloaded** and tap **Install**.
 3. Open **Settings → General → About → Certificate Trust Settings** and turn on **Starnest local portal**. [Apple’s instructions](https://support.apple.com/102390)
-
-A hub that started on 1.0.0 needs a [renewed certificate](#renew-the-portal-certificate) first.
 
 **Mac**
 
-Download `https://starnest.local/starnest-local.crt` and open it in **Keychain Access**. Double-click **Starnest local portal**, compare the fingerprint, expand **Trust** and set **Secure Sockets Layer (SSL)** to **Always Trust**. [Apple’s instructions](https://support.apple.com/guide/keychain-access/kyca11871/mac)
+Download `https://starnest.local/starnest-local.crt` and open it in **Keychain Access**. Double-click **Starnest local portal**, expand **Trust** and set **Secure Sockets Layer (SSL)** to **Always Trust**. [Apple’s instructions](https://support.apple.com/guide/keychain-access/kyca11871/mac)
 
 **Windows, Linux and Firefox**
 
@@ -333,12 +333,15 @@ A successful restore clears remembered sessions and recovery codes on the destin
 
 The files replaced by the restore stay in `/var/lib/starnest-maintenance/before-restore-…`. If a file replacement fails, the script tries to put the originals back. If it reports a failed rollback, leave services stopped and keep that directory and any `.restoring-*` directories for recovery. They contain private credentials. Sudden power loss during replacement may require manual recovery.
 
-## Renew the portal certificate
+## Replace the portal certificate
 
-New hubs create a certificate that is valid for 820 days. Hubs installed with 1.0.0 have one for 365 days that iPhone and iPad don’t accept. The overview warns you a month before it expires. Renewing means trusting the new certificate on every device again, so Starnest never does it by itself.
+You never need to renew the certificate. The hub checks it every day and replaces it two months before it expires. Devices trust the hub’s authority, which lasts ten years, so they accept each new certificate.
+
+- **Hubs installed with 1.0.0 or earlier** switch to this when they update to 1.2.5, and iPhone and iPad then accept them. Devices that already trust the hub stay connected until the old certificate would have expired. The overview reminds you a month before that to set them up once more.
+- **Hubs installed with 1.1.0 to 1.2.4** keep their certificate, which every device accepts, for its 820 days. The hub then replaces it, and each device needs to trust the hub once more.
+
+If someone may have copied the hub’s private key, or the hub has a new IP address that you open directly, give it a new identity. Every device then has to trust it again. Passkeys keep working after that.
 
 ```sh
 sudo bash /opt/starnest/scripts/portal-certificate.sh --renew
 ```
-
-The command prints the new fingerprint. If the hub’s address changed, it also adds the current one. Passkeys keep working after you trust the new certificate.

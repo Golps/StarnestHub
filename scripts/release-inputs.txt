@@ -90,6 +90,8 @@ scripts/restore-backup.mjs
 scripts/update.py
 systemd/starnest-bridge-auth.service
 systemd/starnest-bridge-auth.timer
+systemd/starnest-certificate.service
+systemd/starnest-certificate.timer
 systemd/starnest-connectivity.service
 systemd/starnest-connectivity.timer
 systemd/starnest-media.service
