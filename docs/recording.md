@@ -19,7 +19,7 @@ Cameras must remain included in Apple Home so the native integration keeps their
 Recording requires a provisioned encrypted volume. Its automatic unlock key is stored on the system drive. Taking both that drive and the recording volume gives access to the clips. The volume is preallocated and reserves its capacity even when empty. [Setup and recovery](security.md).
 
 - Both recording and RTSP masters start **off**. Per-camera feeds and recording also start off.
-- **Automatically overwrite oldest clips** starts **on**. The oldest clips are removed first when approaching the configured budget or system reserve.
+- **Automatically overwrite oldest clips** starts **on** for a new, empty library. If the recorder settings file is missing and the vault contains recordings or pending clips, overwrite starts **off**. Review your storage settings before turning it back on. The oldest clips are removed first when approaching the configured budget or system reserve.
 - With overwrite **off**, automatic age deletion is also off. Recording pauses as storage approaches its limit; existing clips are preserved. Delete or download clips and free space to resume.
 - The initial budget is **220 GB**, adjustable from 1 to 220 GB. At least **5 GB** stays free inside the recording volume; pending recordings, filesystem overhead and finalization also need space, so usable clip storage is below the selected budget. The provisioner separately requires 10 GB of free system space after reserving the volume.
 - **Keep clips (days)** set to **0** means retain until the storage limit. A positive age is enforced only while overwrite is enabled.
