@@ -161,6 +161,29 @@ test('Library groups clips by local day and ignores responses after the owner lo
   assert.equal($('recordingLibrary').hidden,true);
 });
 
+test('Previews scrolled far away release their video and load again on return',async()=>{
+  const $=fixture();
+  const observers=[];
+  globalThis.IntersectionObserver=class{constructor(cb,options){observers.push({cb,options});}disconnect(){}observe(){}};
+  const row={id:'0'.repeat(32),name:'Camera',mode:'events',categories:['person'],bytes:1,previewAvailable:true,
+    startedAt:Date.now(),endedAt:Date.now()+1000};
+  const api=createRecordings({notice:assert.fail,request:async path=>path==='media/status'
+    ?{storage:{clips:1,usedBytes:1},settings:{recordingEnabled:true},categories:{person:'People'},cameras:[]}
+    :{clips:[row],nextCursor:null}});
+  await api.openLibrary();
+  const target=$('clipGrid').querySelector('video');
+  const removed=[];
+  target.classList.remove=name=>removed.push(name);
+  const nearby=observers.find(o=>o.options.rootMargin).cb;
+  nearby([{target,isIntersecting:true}]);
+  assert.equal(target.src,target.dataset.source);
+  nearby([{target,isIntersecting:false}]);
+  assert.equal(target.src,undefined);
+  assert.deepEqual(removed,['previewplaying']);
+  nearby([{target,isIntersecting:true}]);
+  assert.equal(target.src,target.dataset.source);
+});
+
 test('Pagination respects midnight, concurrent deletion and a newer filter request',async t=>{
   const $=fixture();
   globalThis.confirm=()=>true;

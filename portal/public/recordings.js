@@ -23,12 +23,23 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
      }
    }
  }
+ function unload(video){
+   video.pause();
+   video.removeAttribute('src');
+   video.load();
+ }
  const preloadObserver=new IntersectionObserver(entries=>{
    for(const entry of entries){
-     if(previews.has(entry.target)&&entry.isIntersecting&&!reducedMotion.matches&&!entry.target.src){
-       entry.target.preload='auto';
-       entry.target.src=entry.target.dataset.source;
-       entry.target.load();
+     const video=entry.target;
+     if(!previews.has(video))continue;
+     if(entry.isIntersecting&&!reducedMotion.matches&&!video.src){
+       video.preload='auto';
+       video.src=video.dataset.source;
+       video.load();
+     }else if(!entry.isIntersecting&&video.src){
+       // Pages stay in place, so free the video of cards scrolled far away.
+       video.classList.remove('previewplaying');
+       unload(video);
      }
    }
  },{rootMargin:'180px 0px'});
@@ -43,11 +54,7 @@ export function createRecordings({request,notice,showDashboard,onView=()=>{}}) {
    renderedDay=undefined;
    previewObserver.disconnect();
    preloadObserver.disconnect();
-   for(const video of previews.keys()){
-     video.pause();
-     video.removeAttribute('src');
-     video.load();
-   }
+   for(const video of previews.keys())unload(video);
    previews.clear();
  }
  document.addEventListener('visibilitychange',updatePreviews);reducedMotion.addEventListener('change',updatePreviews);
