@@ -63,7 +63,7 @@ export async function run({root,plugin,starnest,beta,check}) {
     const streamer=new Streamer(uuid,deviceData,{transport});
     const launches=[], messages=[], requests=[];
     const camera={uuid,deviceData,streamer,async message(ns,type,data) {
-      const result=await streamer.onMessage(type,data);
+      const result=await this.streamer.onMessage(type,data);
       messages.push({ns,type,data,result});
       return result;
     }};
@@ -96,9 +96,10 @@ export async function run({root,plugin,starnest,beta,check}) {
       await setImmediate(); // finish the constructor's registration tick
       assert.equal(media.id, hash('starnest-device:'+uuid));
       assert.equal(requests[0].path,'/internal/cameras/'+media.id);
-      await test({streamer,transport,media,launches,requests,messages,demand,deviceData});
+      await test({streamer,transport,media,launches,requests,messages,demand,deviceData,camera});
     } finally {
       await media.stop();
+      if (camera.streamer !== streamer) await camera.streamer.stopEverything();
       await streamer.stopEverything();
       assert.equal(streamer.hasActiveStreams(),false);
       assert.equal(transport.active,false);
@@ -191,6 +192,43 @@ export async function run({root,plugin,starnest,beta,check}) {
       },audio);
     }
   });
+
+  await check('stream.replacement','Start without HKSV, survive a protocol switch and close on last release',()=>
+    session(async({streamer,media,camera,launches,demand,deviceData,transport})=>{
+      demand.wanted=true;
+      deviceData.streaming_enabled=undefined;
+      await media.tick();
+      assert.equal(transport.opened,0);
+      deviceData.streaming_enabled=true;
+      deviceData.migrating=true;
+      await media.tick();
+      assert.equal(transport.opened,0);
+      deviceData.migrating=false;
+      await media.tick();
+      assert.equal(transport.opened,1);
+      assert.equal(streamer.isLiveStreaming(),true);
+      assert.equal(streamer.isBuffering(),false);
+      assert.equal(launches.length,1);
+      await streamer.stopEverything();
+      assert.equal(transport.active,false);
+      const next=new Source({uuid:camera.uuid});
+      next.video.codec='h264';
+      next.audio.codec=beta?'opus':'pcm';
+      if (beta) camera.video={videoCodec:'hevc'}; // WebRTC codec decision still pending
+      camera.streamer=new Streamer(camera.uuid,deviceData,{transport:next});
+      media.retryAt=0;
+      await media.tick();
+      assert.equal(launches[0].child.killed,true);
+      assert.equal(launches.length,2);
+      if (beta) assert.ok(launches[1].args.includes('libx264'));
+      assert.equal(next.opened,1);
+      assert.equal(camera.streamer.isLiveStreaming(),true);
+      demand.wanted=false;
+      await media.tick();
+      assert.equal(launches[1].child.killed,true);
+      assert.equal(camera.streamer.hasActiveStreams(),false);
+      assert.equal(next.active,false);
+    }));
 
   await check('stream.recovery','Publisher failure, retry, mute and privacy changes retain independent HKSV sessions',()=>
     session(async({streamer,media,launches,messages,demand,deviceData,transport})=>{

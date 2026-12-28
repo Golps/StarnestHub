@@ -3,8 +3,8 @@
   "sources": {
     "starnest": {
       "ref": "1.2.1 + beta.27 camera support",
-      "url": "https://github.com/Golps/StarnestHub/tree/b0ee70e14450392e8df971ce21c273cc7d6eabc3",
-      "commit": "b0ee70e14450392e8df971ce21c273cc7d6eabc3"
+      "url": "https://github.com/Golps/StarnestHub/tree/84f30798761334e89c13c340502c60a2c6a9abea",
+      "commit": "84f30798761334e89c13c340502c60a2c6a9abea"
     },
     "baseline": {
       "ref": "v0.4.4",
@@ -70,7 +70,7 @@
     "starnest/portal/state-file.mjs": "710176d51d3cda8fbaeacb5c38eebdb35c9677d39246e3d38cffc2024f20e21c",
     "starnest/portal/vendor/qrcode.LICENSE": "79c89a3cb577c2e8ef02f54d42afaa3dddb41cc63fec78ff30d7944e3565813a",
     "starnest/portal/vendor/qrcode.cjs": "18ae399f81182bc9de916e9c77b195df20cc58d6f2d55a62b085a299f1bf1780",
-    "starnest/runtime/camera-media.mjs": "66b69a12447089e4dff07f5c0ab36d66780e1ef8459a6aba4a8af757b1ae995e",
+    "starnest/runtime/camera-media.mjs": "718e9835cb8f89171c20f92c6a5c752f34d99679c380556dd6383c1acb6368bc",
     "starnest/runtime/camera-performance.mjs": "d7ae86c1e549e61e1b807c8d75cdef3c2333857f1fa262b98bcf964c021d83ee",
     "starnest/runtime/media-common.mjs": "b456204e26f1ed56d8342f596468ac5e8887dff21842e7cfd350f48275ee5856",
     "starnest/runtime/media-demand.mjs": "95e1626947ec0073ae63bf8ac1b78989d403167d1202df6c2c08cc185e370412",

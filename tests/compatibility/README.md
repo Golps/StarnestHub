@@ -1,6 +1,6 @@
 # Starnest 1.2.1 camera compatibility lab
 
-Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.4 and 1.0.0-beta.27. It compares **frozen sources**, including [the dual-version Starnest camera code](https://github.com/Golps/StarnestHub/tree/b0ee70e14450392e8df971ce21c273cc7d6eabc3) based on 1.2.1. Released 1.2.1 predates these changes. The installer still selects 0.4.4. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
+Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.4 and 1.0.0-beta.27. It compares **frozen sources**, including [the dual-version Starnest camera code](https://github.com/Golps/StarnestHub/tree/84f30798761334e89c13c340502c60a2c6a9abea) based on 1.2.1. Released 1.2.1 predates these changes. The installer still selects 0.4.4. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
 
 ## Run
 
@@ -15,7 +15,7 @@ python3 -I run.py --json > results.json
 
 Use Linux with Python 3.10+, libseccomp.so.2, Node 24 (tested), GNU tar, gzip, OpenSSL 3, FFmpeg and ffprobe. The runner also accepts Node 22.20+ on 22.x or 26.x. It finds Node on PATH and resolves child tools from /usr/bin and /bin. Media fixtures require lavfi, libx264, AAC and MP4 support. No pip or npm installation is needed. Host FFmpeg is a fixture generator and decoder. A passing lab does not certify a production FFmpeg build, Homebridge 2.6.0 or its HAP version.
 
-Both lanes must pass all 44 checks. Use `--only baseline` or `--only beta` to diagnose one lane. The default and `--strict` gates both reject failures, skipped cases, blockers, unexpected passes, duplicate or missing checks and source drift. JSON includes commit IDs, runtime versions, full patch hashes and matching edit counts. A green matrix does not qualify a beta for deployment.
+Both lanes must pass all 45 checks. Use `--only baseline` or `--only beta` to diagnose one lane. The default and `--strict` gates both reject failures, skipped cases, blockers, unexpected passes, duplicate or missing checks and source drift. JSON includes commit IDs, runtime versions, full patch hashes and matching edit counts. A green matrix does not qualify a beta for deployment.
 
 ## Regression coverage
 
@@ -27,7 +27,7 @@ Both lanes must pass all 44 checks. Use `--only baseline` or `--only beta` to di
 | `camera.events` | Forward camera events to the media helper and stop it during teardown. |
 | `stream.publisher` | Publish video and optional audio to the same local MediaMTX path using 0.4.4 pipes or beta.27's session-owned loopback RTSP input. |
 
-`stream.recovery` also checks retry after a failed publisher, independent HKSV buffering, mute and privacy changes. A retired beta callback must not close its replacement. The separate `npm run test:policy` suite downloads both published packages and checks a round trip through the same backup root.
+`stream.replacement` exercises publisher-only demand across a protocol change. `stream.recovery` checks retry after a failed publisher, independent HKSV buffering, mute and privacy changes. A retired beta callback must not close its replacement. The separate `npm run test:policy` suite downloads both published packages and checks a round trip through the same backup root.
 
 ## Test boundaries
 
