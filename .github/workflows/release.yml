@@ -23,6 +23,11 @@ jobs:
       - run: npm test
       - run: npm run test:system
       - run: npm run test:policy
+      - name: Send real video through the camera plugin and the recorder
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          npm run test:media
       - run: npm run build
       - name: Look for a version that is not released yet
         id: version

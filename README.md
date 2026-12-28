@@ -205,6 +205,7 @@ Use Node.js 22 or newer, Python 3 and OpenSSL. The portal uses Node’s built-in
 npm test
 npm run test:policy
 npm run test:runtime
+npm run test:media
 npm run test:system
 npm run build
 ```

@@ -14,6 +14,7 @@
     "test:system": "for t in connectivity fresh-install platform-compatibility recovery-cli release-inputs update; do python3 -B tests/$t.py || exit 1; done",
     "build": "python3 scripts/build-release.py",
     "build:passkeys": "node scripts/build-passkeys.mjs",
-    "test:runtime": "bash tests/runtime/check.sh"
+    "test:runtime": "bash tests/runtime/check.sh",
+    "test:media": "bash tests/media/check.sh"
   }
 }
