@@ -4,6 +4,7 @@ work=$(mktemp -d /var/tmp/starnest-image.XXXXXX)
 root=$work/root device= hub=
 cleanup() {
   if [[ -n $hub ]]; then kill -KILL "$hub" 2>/dev/null || true; machinectl terminate starnest 2>/dev/null || true; sleep 2; fi
+  ip link delete starnest0 2>/dev/null || true  # the kernel removes it late if only its namespace goes
   ip netns delete starnest 2>/dev/null || true
   iptables -t nat -D POSTROUTING -s 10.77.0.0/24 -j MASQUERADE 2>/dev/null || true
   iptables -D FORWARD -i starnest0 -j ACCEPT 2>/dev/null || true
