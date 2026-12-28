@@ -1,18 +1,16 @@
-## Starnest 1.2.5
+## Starnest 1.2.6
 
-The hub now looks after its own certificate, so you never need the terminal for it.
+The hub does less work while your cameras are idle, which leaves more room for Apple Home recordings.
 
 ## What changed
 
-- **Automatic renewal.** The hub checks its certificate every day and replaces it before it expires. Devices that trust the hub accept the new one by themselves.
-- **Older hubs meet Apple’s requirements.** Hubs installed with 1.0.0 or earlier had a certificate that falls short of what Apple asks for. This update replaces it, so you can set up an iPhone or iPad. Devices that already trust the hub stay connected, and passkeys keep working.
-- **Shorter steps.** **Settings → Stop the browser warning** opens the steps for the device you’re using. Comparing the fingerprint is now an optional check.
+- **Camera sound is decoded only when something uses it.** The hub used to decode the sound of every camera all day if Apple Home recording was on. It now waits for a live view or recording that needs the sound. Small boards with several cameras gain the most. Sound and video quality stay the same.
 
-Each device still needs to trust the hub once. Apple doesn’t let a hub do that for you. If your hub was installed with 1.0.0 or earlier, Starnest reminds you a month before the old certificate would have expired to set up those devices once more. Hubs installed with 1.1.0 to 1.2.4 keep their certificate, which works everywhere, until 2029. Each device then needs to trust the hub once more.
+On a small board, some Apple Home recordings can still time out, because the hub also converts their video. We haven’t measured how many this update prevents on a real hub yet.
 
 ## Update
 
-On 1.1.0 or later, open **Settings → Updates & backup → Check for updates**. If you use recording or RTSP, live streams disconnect for a few minutes and a clip in progress can be lost. On 1.0.0 or earlier, run the [one-time update](https://github.com/Golps/StarnestHub/blob/main/docs/installation.md#update-from-100) over SSH. Your account, passkeys and Apple Home pairing stay in place. Make a new backup afterwards.
+On 1.1.0 or later, open **Settings → Updates & backup → Check for updates**. Cameras go offline while Homebridge restarts. If you use Starnest recording or RTSP, live streams disconnect for a few minutes and a clip in progress can be lost. On 1.0.0 or earlier, run the [one-time update](https://github.com/Golps/StarnestHub/blob/main/docs/installation.md#update-from-100) over SSH. Your account, passkeys and Apple Home pairing stay in place. Coming from 1.2.4 or earlier, you also get the [certificate changes in 1.2.5](https://github.com/Golps/StarnestHub/releases/tag/1.2.5). Make a new backup afterwards.
 
 ## New hub
 

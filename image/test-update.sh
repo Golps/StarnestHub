@@ -53,6 +53,8 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -sha256 -nodes -da
   -addext 'subjectAltName=DNS:starnest.local' -keyout "$work/old-key.pem" -out "$work/old.pem" 2>/dev/null
 cat "$work/old-key.pem" > "$tls/key.pem"
 cat "$work/old.pem" > "$tls/cert.pem"
+# Releases from 1.2.5 on already have an authority, which 1.0.0 did not.
+rm -f "$tls"/{authority,authority-key,previous}.pem
 inside systemctl restart starnest-portal
 trusting() {  # certificate that a device trusts
   request --silent --output /dev/null --max-time 20 --cacert "$1" --resolve starnest.local:443:127.0.0.1 https://starnest.local/
@@ -73,6 +75,7 @@ wait_for 120 'Apple Home can find the bridge' discoverable
 wait_for 60 'the new camera plugin loads' loaded "$(installed homebridge-nest-accfactory)"
 wait_for 60 'the camera plugin starts' initialized
 grep -q starnestExposeMotion "$storage/node_modules/homebridge-nest-accfactory/dist/plugins/camera.js"
+[[ -s $storage/node_modules/homebridge-nest-accfactory/dist/starnest-camera-audio.mjs ]]
 if last_start | grep -i 'error\|ffmpeg binary\|Missing .* in ffmpeg\|requires'; then exit 1; fi
 
 step 'The recorder runs the new version'
