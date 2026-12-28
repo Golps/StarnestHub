@@ -199,11 +199,13 @@ export class MediaEngine {
     this.cameras = new Map();
     this.clips = new Map();
     this.jobs = new Map();
+    this.admitting = new Set();
     this.seen = new Map();
     this.demand = new Map();
     this.child = null;
     this.childStarted = 0;
     this.signature = '';
+    this.mtxPending = Promise.resolve();
     this.problems = new Map();
     this.pauseUntil = 0;
     this.closed = false;
@@ -386,8 +388,22 @@ export class MediaEngine {
         throw Error('Memory-backed recording buffer is unavailable.');
       await atomicJSON(join(this.stateDir, 'settings.json'), next);
       this.settings = next;
-      this.problems.clear();
-      this.signature = '';
+      this.problems.delete('vault');
+      const cutoff = Date.now();
+      for (const job of [...this.jobs.values(), ...this.admitting]) {
+        if (job.finalizing || job.retiredAt !== undefined) continue;
+        const row = next.cameras.find(c => c.id === job.cameraId);
+        if (next.recordingEnabled && row?.record && row.mode === job.mode &&
+            job.categories.every(key => row.categories.includes(key))) continue;
+        // Keep completed parts, but a later opt-in must never revive this job.
+        job.retiredAt = cutoff;
+        job.endAt = Math.min(job.endAt, cutoff);
+      }
+      for (const id of this.demand.keys())
+        if (!next.rtspEnabled || !next.cameras.some(c => c.id === id && c.rtsp)) this.demand.delete(id);
+      // An active tick can skip a second tick, and catalog I/O can fail before
+      // it reaches MediaMTX. Reconcile any live reader permissions directly.
+      if (this.child || this.ticking) await this.restartMTX();
       await this.tick();
       return await this.status();
     } finally {
@@ -435,12 +451,15 @@ export class MediaEngine {
   async events(id, events) {
     const camera = this.cameras.get(id);
     if (!camera || !Array.isArray(events) || events.length > 100) throw Error('Invalid event data');
-    const settings = this.settings;
-    const chosen = settings.cameras.find(c => c.id === id);
     const now = Date.now();
-    for (const event of events) {
-      if (this.settings !== settings || this.closed) return;
-      if (!cameraId(event?.id) || !Number.isFinite(event.start) || !Number.isFinite(event.end)) continue;
+    // Upstream history is newest first. Start with the oldest press so a
+    // later detection can extend the job without losing its pre-roll.
+    const ordered = events
+      .filter(event => cameraId(event?.id) && Number.isFinite(event.start) && Number.isFinite(event.end))
+      .sort((a, b) => a.start - b.start);
+    for (const event of ordered) {
+      if (this.closed) return;
+      const chosen = this.settings.cameras.find(c => c.id === id);
       const observed = normalCategories(event.categories);
       for (const type of observed)
         if (!camera.categories.includes(type)) {
@@ -457,43 +476,44 @@ export class MediaEngine {
         continue;
       const selected = selectedCategories(chosen.categories, observed);
       if (!selected.length || event.end < now - 30000 || event.start > now + 5000) continue;
-      const key = id + ':' + event.id + ':' + selected.join(',');
+      const key = id + ':' + event.id + ':' + event.start + ':' + selected.join(',');
       const previous = this.seen.get(key);
       if (previous && previous.end >= event.end) continue;
-      this.seen.set(key, {end: event.end, at: now});
-      let job = [...this.jobs.values()].find(
+      const job = [...this.jobs.values()].find(
         j =>
           j.cameraId === id &&
           j.mode === 'events' &&
           !j.finalizing &&
+          j.retiredAt === undefined &&
+          event.end >= j.startAt &&
           event.start <= j.endAt + 1000 &&
           now - j.createdAt < 120000,
       );
+      const startAt = Math.max(event.start - 8000, now - 30000);
+      const receipt = {end: event.end, at: now};
+      this.seen.set(key, receipt);
       if (job) {
+        job.startAt = Math.min(job.startAt, startAt);
+        job.eventAt = Math.min(job.eventAt, event.start);
         job.endAt = Math.min(job.createdAt + 120000, Math.max(job.endAt, Math.min(event.end, now) + 8000));
         job.categories = [...new Set([...job.categories, ...selected])];
-      } else
-        await this.createJob(id, {
-          mode: 'events',
-          startAt: Math.max(event.start - 8000, now - 30000),
-          endAt: Math.min(event.end, now) + 8000,
-          categories: selected,
-          eventAt: event.start,
-        });
+      } else {
+        let created;
+        try {
+          created = await this.createJob(id, {
+            mode: 'events', startAt, endAt: Math.min(event.end, now) + 8000,
+            categories: selected, eventAt: event.start,
+          });
+        } finally {
+          // Failed storage I/O must not cause a retry to look like a duplicate.
+          if (!created && this.seen.get(key) === receipt) this.seen.delete(key);
+        }
+      }
     }
   }
 
   async createJob(id, {mode, startAt, endAt, categories: labels, eventAt}) {
-    const settings = this.settings;
-    if (!settings.recordingEnabled || !settings.cameras.some(c => c.id === id && c.record && c.mode === mode)) return;
-    await this.ensureVault();
-    if (this.closed || this.jobs.size >= 24 || Date.now() < this.pauseUntil || this.settings !== settings) return;
-    const bytes = this.clipBytes();
-    const fs = await statfs(this.recordingsDir);
-    if ((!this.settings.autoOverwrite && bytes >= this.settings.maxStorageGB * GB) || fs.bavail * fs.bsize < 5 * GB) {
-      this.problems.set('storage', storageLimit);
-      return;
-    }
+    if (this.jobs.size + this.admitting.size >= 24) return;
     const job = {
       id: randomBytes(16).toString('hex'),
       cameraId: id,
@@ -507,14 +527,31 @@ export class MediaEngine {
       names: new Set(),
       bytes: 0,
     };
-    await mkdir(join(this.pendingRoot, job.id), {mode: 0o700});
-    // Other cameras may have filled the last slot while disk I/O was pending.
-    if (this.closed || this.jobs.size >= 24 || Date.now() < this.pauseUntil || this.storageFull || this.settings !== settings) {
-      await this.discard(job);
-      return;
+    const eligible = () => !this.closed && job.retiredAt === undefined && Date.now() >= this.pauseUntil &&
+      !this.storageFull && this.settings.recordingEnabled &&
+      this.settings.cameras.some(c => c.id === id && c.record && c.mode === mode);
+    if (!eligible()) return;
+    // Reserve a slot across disk I/O. A permissions change can retire this job
+    // before it starts, whereas an unrelated storage edit must not drop it.
+    this.admitting.add(job);
+    try {
+      await this.ensureVault();
+      const fs = await statfs(this.recordingsDir);
+      if (!eligible()) return;
+      if ((!this.settings.autoOverwrite && this.clipBytes() >= this.settings.maxStorageGB * GB) || fs.bavail * fs.bsize < 5 * GB) {
+        this.problems.set('storage', storageLimit);
+        return;
+      }
+      await mkdir(join(this.pendingRoot, job.id), {mode: 0o700});
+      if (!eligible()) {
+        await this.discard(job);
+        return;
+      }
+      this.jobs.set(job.id, job);
+      return job;
+    } finally {
+      this.admitting.delete(job);
     }
-    this.jobs.set(job.id, job);
-    return job;
   }
 
   async segments(id) {
@@ -550,6 +587,7 @@ export class MediaEngine {
       if (!segment.closed || segment.end <= job.startAt || segment.at >= job.endAt || job.names.has(segment.file))
         continue;
       const fs = await statfs(this.recordingsDir);
+      if (job.retiredAt !== undefined && segment.end > job.retiredAt) continue;
       const total = this.clipBytes() + this.jobBytes();
       if (
         fs.bavail * fs.bsize < 5 * GB + segment.bytes ||
@@ -563,6 +601,10 @@ export class MediaEngine {
       try {
         const target = join(this.pendingRoot, job.id, segment.file);
         await copyFile(segment.path, target);
+        if (job.retiredAt !== undefined && segment.end > job.retiredAt) {
+          await unlink(target);
+          continue;
+        }
         job.names.add(segment.file);
         job.parts.push({file: segment.file, at: segment.at, end: segment.end});
         job.bytes += segment.bytes;
@@ -814,23 +856,16 @@ export class MediaEngine {
     return {handle, size: entry.size};
   }
 
-  async restartMTX() {
-    const cameras = this.cameraRows();
-    const config = mtxConfig({
-      settings: this.settings,
-      cameras,
-      credentials: this.credentials,
-      bufferRoot: this.bufferRoot,
-      port: this.port,
-      nodeBinary: this.nodeBinary,
-      demandScript: this.demandScript,
-      tlsPort: this.tlsPort,
-      tlsKey: this.tlsKey,
-      tlsCert: this.tlsCert,
+  restartMTX() {
+    // A settings save and the maintenance timer must never launch two servers.
+    const update = this.mtxPending.then(() => this.applyMTX());
+    this.mtxPending = update.catch(() => {
+      this.problems.set('engine', 'The streaming engine could not apply the settings. It will retry.');
     });
-    const signature = JSON.stringify(config);
-    if (signature === this.signature && this.child) return;
-    this.signature = signature;
+    return update;
+  }
+
+  async stopMTX() {
     if (this.child) {
       const child = this.child;
       this.child = null;
@@ -846,8 +881,41 @@ export class MediaEngine {
         });
       });
     }
-    if (!Object.keys(config.paths).length) return;
+  }
+
+  async applyMTX() {
+    if (this.closed || Date.now() < this.pauseUntil) {
+      this.signature = '';
+      return this.stopMTX();
+    }
+    const settings = this.settings;
+    let config;
+    try {
+      config = mtxConfig({
+        settings,
+        cameras: this.cameraRows(),
+        credentials: this.credentials,
+        bufferRoot: this.bufferRoot,
+        port: this.port,
+        nodeBinary: this.nodeBinary,
+        demandScript: this.demandScript,
+        tlsPort: this.tlsPort,
+        tlsKey: this.tlsKey,
+        tlsCert: this.tlsCert,
+      });
+    } catch (error) {
+      // Never retain previous read permissions when policy generation fails.
+      await this.stopMTX();
+      throw error;
+    }
+    const signature = JSON.stringify(config);
+    if (signature === this.signature && this.child) return;
+    await this.stopMTX();
+    this.signature = signature;
+    if (!Object.keys(config.paths).length || this.closed || this.settings !== settings || Date.now() < this.pauseUntil)
+      return;
     await atomicJSON(join(this.runDir, 'mediamtx.json'), config);
+    if (this.closed || this.settings !== settings || Date.now() < this.pauseUntil) return;
     const child = spawn(this.binary, [join(this.runDir, 'mediamtx.json')], {
       stdio: 'ignore',
       env: {...process.env, TZ: 'UTC'},
@@ -895,11 +963,7 @@ export class MediaEngine {
       if (bufferBytes > bufferBudget || available < 24 * MiB) {
         this.problems.set('memory', 'Recording paused to protect HomeKit: memory buffer limit reached.');
         this.pauseUntil = Date.now() + 15000;
-        if (this.child) {
-          this.child.kill('SIGINT');
-          this.child = null;
-          this.signature = '';
-        }
+        await this.restartMTX();
         for (const rows of all.values()) for (const row of rows) if (row.closed) await unlink(row.path).catch(() => {});
       }
       if (Date.now() >= this.pauseUntil) {
@@ -922,7 +986,7 @@ export class MediaEngine {
           !this.storageFull &&
           Date.now() >= this.pauseUntil &&
           this.cameras.get(row.id)?.status === 'streaming' &&
-          ![...this.jobs.values()].some(j => j.cameraId === row.id && j.endAt > Date.now())
+          ![...this.jobs.values()].some(j => j.cameraId === row.id && j.retiredAt === undefined && j.endAt > Date.now())
         ) {
           const startAt = Math.max(
             Date.now() - 10000,
@@ -933,9 +997,10 @@ export class MediaEngine {
       }
       for (const job of this.jobs.values()) {
         await this.collect(job, all.get(job.cameraId) || []);
-        const enabled =
-          this.settings.recordingEnabled && this.settings.cameras.some(c => c.id === job.cameraId && c.record);
-        if (!enabled) job.endAt = Math.min(job.endAt, Date.now());
+        if (job.retiredAt !== undefined && !job.parts.length && Date.now() > job.endAt + 6000) {
+          await this.discard(job);
+          continue;
+        }
         if (Date.now() > job.endAt + 6000 && !this.remuxing)
           void this.finalize(job).catch(() =>
             this.problems.set('clip', 'A clip could not be finalized. Check storage.'),

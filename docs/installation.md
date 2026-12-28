@@ -325,7 +325,7 @@ ssh YOUR_USER@starnest.local
 sudo /opt/homebridge/bin/node /opt/starnest/scripts/restore-backup.mjs starnest-YYYY-MM-DD.backup
 ```
 
-The restore checks the main bridge’s saved identity before replacing files. If that record is missing or malformed, use another backup. After a successful restore, check the existing bridge, rooms and automations in Apple Home before retiring the old card. Keep the old hub switched off.
+Before replacing files, the restore checks the main bridge’s saved pairing identity, a Homebridge administrator account and any saved portal sign-in settings. If those checks fail, use another backup. A successful restore clears remembered sessions and recovery codes on the destination. It also removes any destination passkeys, device choices and photo selections absent from the backup. Sign in again using the restored account. Check the existing bridge, rooms and automations in Apple Home before retiring the old card. Keep the old hub switched off.
 
 The files replaced by the restore stay in `/var/lib/starnest-maintenance/before-restore-…`. If a file replacement fails, the script tries to put the originals back. If it reports a failed rollback, leave services stopped and keep that directory and any `.restoring-*` directories for recovery. They contain private credentials. Sudden power loss during replacement may require manual recovery.
 

@@ -19,6 +19,7 @@ MODULES = {
     "camera": ("dist/plugins/camera.js", "7ce62123a6229a694ed573f3530832cde4c3659a29f00c067e137bc4890bac8d"),
     "floodlight": ("dist/plugins/floodlight.js", "c001853b07190124dad2fd273db64892055339b68590e9da7a3af6b00231432d"),
     "system": ("dist/system.js", "90e5c31a0daed2275104b670789c619c1aa174aedeaf59ec3cfa78bc3f3dac3a"),
+    "streamer": ("dist/plugins/camera/streamer.js", "be1e6de71f701e34cf90dc25833431c916e2db34fb2089e2f64305712a29ff75"),
 }
 BETA_MODULES = {
     "camera": ("dist/plugins/camera.js", "c588b82af21c24873b089dd11e8ad6774659f13f3d1f77ed34e110a73e27415f"),
@@ -145,6 +146,23 @@ BETA_MEDIA = {
 }
 
 
+# 0.4.4 registers every replacement Streamer for the lifetime of the camera UUID.
+# As in beta.27, route commands through the camera's current owner. NestCamera
+# already forwards updates to that owner and Streamer has no timer hook.
+ON_MESSAGE = "  async onMessage(type, message) {"
+ROUTING = {
+    "camera": [(ON_MESSAGE, ON_MESSAGE + """
+    if (Object.values(Streamer.MESSAGE_TYPE).includes(type)) {
+      return this.streamer?.onMessage(type, message);
+    }
+""")],
+    "streamer": [("""    HomeKitDevice.message(uuid, Streamer.MESSAGE, this);
+    HomeKitDevice.message(uuid, HomeKitDevice.UPDATE, this);
+    HomeKitDevice.message(uuid, HomeKitDevice.TIMER, this);""",
+                  "    // NestCamera forwards messages to its current streamer.")],
+}
+
+
 def policy(version):
     if version == VERSION:
         return MODULES, (CONTROLS, PERFORMANCE, MEDIA)
@@ -168,12 +186,16 @@ def edit(source, edits):
 
 
 def versions(name, original, version=VERSION):
-    """Every state Starnest can leave a module in: untouched, controls, performance, media."""
+    """Keep historical states in order, then append the current install targets."""
     states = [original]
     _, layers = policy(version)
     for layer in layers:
         if name in layer:
             states.append(edit(states[-1], layer[name]))
+    if version == VERSION and name in ROUTING:
+        # Both controls-only and media installations can upgrade in place.
+        targets = states[-2:] if name in MEDIA else states[-1:]
+        states.extend(edit(source, ROUTING[name]) for source in targets)
     return states
 
 
@@ -215,7 +237,7 @@ def plan(root, backup, media):
         wanted = states[-1]
         if name in media_edits:
             # An ordinary rerun must preserve the attached service and repair its helpers.
-            media = media or current == wanted
+            media = media or current == wanted or (version == VERSION and name in ROUTING and current == states[-3])
             if not media:
                 wanted = states[-2]
         originals.append((saved, original))

@@ -45,6 +45,40 @@ async function checkIdentity(storage, username) {
     throw Error('The backup has missing or invalid main bridge pairing data.');
 }
 
+// Homebridge decides whether setup is complete from auth.json, including on
+// passkey-only hubs. Never retain an unrelated administrator as a fallback.
+async function checkAdministrator(storage) {
+  let users;
+  try {
+    users = JSON.parse(await readFile(join(storage, 'auth.json'), 'utf8'));
+  } catch (error) {
+    if (!(error instanceof SyntaxError) && error.code !== 'ENOENT') throw error;
+  }
+  if (!Array.isArray(users) || !users.some(user =>
+    user?.admin === true && typeof user.username === 'string' && user.username.length > 0))
+    throw Error('The backup has missing or invalid Homebridge administrator data.');
+}
+
+function checkPortal(portal) {
+  if (!portal || typeof portal !== 'object' || Array.isArray(portal)) throw Error('Invalid portal backup.');
+  for (const name of portalFiles) {
+    if (!Object.hasOwn(portal, name)) continue; // Older or password-only backups can omit optional files.
+    const encoded = portal[name];
+    if (typeof encoded !== 'string' || !encoded || Buffer.from(encoded, 'base64').toString('base64') !== encoded)
+      throw Error('Invalid portal backup file ' + name);
+  }
+  if (!Object.hasOwn(portal, 'video-security.json')) return;
+  // Match the startup checks in portal/video-security.mjs without printing private JSON.
+  let saved;
+  try {
+    const bytes = Buffer.from(portal['video-security.json'], 'base64');
+    saved = JSON.parse(new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(bytes));
+  } catch { throw Error('Unreadable portal sign-in data.'); }
+  if (saved?.version !== 1 || typeof saved.userId !== 'string' || !Array.isArray(saved.credentials) ||
+      !['icloud', 'google', 'security-key'].every(key => typeof saved.providers?.[key] === 'boolean'))
+    throw Error('Invalid portal sign-in data.');
+}
+
 class RecoveryRequired extends AggregateError {}
 
 // Keep each original on its own filesystem until every replacement succeeds.
@@ -54,6 +88,7 @@ async function commit(items, previous) {
     for (const item of items) {
       if (item.original) await rename(item.target, item.original);
       changed.push(item);
+      if (!item.staged) continue; // Retirement. Rollback still has the displaced original.
       await rename(item.staged, item.target);
       item.installed = true;
     }
@@ -95,24 +130,28 @@ export async function restore(backup, paths = defaults, now = Date.now()) {
     if (typeof username !== 'string' || !/^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(username) || !config.bridge.pin || !ui)
       throw Error('The backup has no Starnest bridge configuration.');
     await checkIdentity(storage, username);
+    await checkAdministrator(storage);
     ui.host = '127.0.0.1';
     await writeFile(join(storage, 'config.json'), JSON.stringify(config, null, 2) + '\n');
-    const security = Buffer.from(backup.portal['video-security.json'] || '', 'base64').toString();
-    if (security) JSON.parse(security);
+    checkPortal(backup.portal);
 
     const previous = join(paths.maintenance, 'before-restore-' + new Date(now).toISOString().replace(/[:.]/g, '-'));
     const snapshot = join(work, 'previous');
     await mkdir(snapshot, {mode:0o700});
     const stage = async (source, target, owner, mode) => {
+      const present = await exists(target);
+      if (!source && !present) return;
       const dir = await mkdtemp(join(dirname(target), '.restoring-'));
-      const item = {dir, target, staged:join(dir, 'new')};
+      const item = {dir, target};
       items.push(item);
-      if (await exists(target)) {
+      if (present) {
         const saved = join(snapshot, basename(dirname(target)));
         await mkdir(saved, {recursive:true});
         await cp(target, join(saved, basename(target)), {recursive:true, preserveTimestamps:true});
         item.original = join(dir, 'original');
       }
+      if (!source) return;
+      item.staged = join(dir, 'new');
       await cp(source, item.staged, {recursive:true});
       await own(item.staged, owner);
       if (mode) await chmod(item.staged, mode);
@@ -125,8 +164,14 @@ export async function restore(backup, paths = defaults, now = Date.now()) {
       await writeFile(source, Buffer.from(value, 'base64'), {mode:0o600});
       await stage(source, target, owner, mode);
     };
-    for (const name of portalFiles)
-      if (backup.portal[name]) await place(name, backup.portal[name], join(paths.portal, name), portalOwner, 0o600);
+    // Retire destination-only state in the same transaction as the identity swap.
+    // Neither hub's remembered sign-ins or recovery codes should survive the move.
+    for (const name of portalFiles) {
+      const target = join(paths.portal, name);
+      if (Object.hasOwn(backup.portal, name)) await place(name, backup.portal[name], target, portalOwner, 0o600);
+      else await stage(null, target);
+    }
+    for (const name of ['sessions.json', 'recovery-code.json']) await stage(null, join(paths.portal, name));
     // Keep the same identity so that trusted devices and passkeys go on working.
     await place('key.pem', backup.tls.key, join(paths.tls, 'key.pem'), tlsOwner, 0o640);
     await place('cert.pem', backup.tls.cert, join(paths.tls, 'cert.pem'), tlsOwner, 0o644);

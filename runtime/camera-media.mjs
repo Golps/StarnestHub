@@ -10,7 +10,7 @@ export class CameraMedia {
     this.id = createHash('sha256')
       .update('starnest-device:' + camera.uuid)
       .digest('hex');
-    this.session = 'starnest-media-' + this.id;
+    this.attempt = 0;
     this.stopped = false;
     this.running = false;
     this.polling = false;
@@ -23,20 +23,32 @@ export class CameraMedia {
   }
 
   async tick() {
-    if (this.stopped || this.polling) return;
+    if (this.stopped) return;
+    // A slow recorder must not keep an obsolete publisher running after mute,
+    // camera shutdown or a source change. Keep registration single-flight.
+    const stale = this.running && (!this.available || !this.currentSource);
+    if (this.polling) {
+      if (stale) await this.stopSource();
+      return;
+    }
     this.polling = true;
+    let owner;
     try {
+      if (stale) await this.stopSource();
+      if (this.stopped) return;
+      owner = this.owner;
       const result = await mediaRequest('/internal/cameras/' + this.id, 'POST', {
         name: String(this.camera.deviceData?.description || 'Camera').slice(0, 160),
         model: String(this.camera.deviceData?.model || 'Camera').slice(0, 160),
         online: this.camera.deviceData?.online === true,
         status: this.running ? 'streaming' : 'idle',
       });
-      const wanted = result.wanted && this.available;
-      if (this.running && (!wanted || !this.currentSource)) await this.stopSource();
-      if (wanted && !this.running && Date.now() >= this.retryAt) await this.start(result.rtspPort);
+      if (this.stopped || this.owner !== owner) return;
+      if (this.running) {
+        if (!result.wanted || !this.available || !this.currentSource) await this.stopSource();
+      } else if (result.wanted && Date.now() >= this.retryAt) await this.start(result.rtspPort);
     } catch {
-      if (this.running) await this.stopSource();
+      if (this.running && this.owner === owner) await this.stopSource();
     } finally {
       this.polling = false;
     }
@@ -45,10 +57,12 @@ export class CameraMedia {
   async events(events) {
     if (this.stopped || !Array.isArray(events) || !events.length) return;
     // A poll can revise a classification while the prior POST is in flight.
-    // Keep only the latest sanitized revision per ID, including recent acknowledgements.
+    // A doorbell track ID may cover multiple presses. Only coalesce revisions
+    // of the same episode, whose start stays fixed as its end advances.
     for (const e of events.slice(0, EVENT_LIMIT)) {
       if (!Number.isFinite(e?.start_time) || !Number.isFinite(e.end_time)) continue;
       const id = createHash('sha256').update(String(e.id)).digest('hex');
+      const episode = id + ':' + e.start_time;
       const event = {
         id,
         start: e.start_time,
@@ -56,9 +70,9 @@ export class CameraMedia {
         categories: normalCategories(Array.isArray(e.types) ? e.types.filter(type => typeof type === 'string') : []),
       };
       const signature = JSON.stringify(event);
-      if (this.eventRows.get(id)?.signature === signature) continue;
-      this.eventRows.delete(id);
-      this.eventRows.set(id, {event, signature, sent: false});
+      if (this.eventRows.get(episode)?.signature === signature) continue;
+      this.eventRows.delete(episode);
+      this.eventRows.set(episode, {event, signature, sent: false});
       if (this.eventRows.size > EVENT_LIMIT) this.eventRows.delete(this.eventRows.keys().next().value);
     }
     if (this.eventsPending) {
@@ -131,14 +145,21 @@ export class CameraMedia {
   }
 
   async start(port) {
+    // 0.4.4 resets its shared timeline when its last live pipe closes. Let
+    // any cancelled cold start finish releasing that pipe before reacquiring.
+    if (this.acquiring) await this.acquiring.promise;
     if (this.stopped || this.running || !this.available || !Number.isInteger(port) || port < 1 || port > 65535) return;
+    this.acquiring = Promise.withResolvers();
     this.running = true;
     this.includeAudio = this.audioEnabled;
-    const owner = {streamer: this.camera.streamer, controller: new AbortController()};
+    // Each acquisition owns a separate live output. The recording path and
+    // camera identity stay stable across retries.
+    this.session = 'starnest-media-' + this.id + '-' + ++this.attempt;
+    const owner = {streamer: this.camera.streamer, controller: new AbortController(), sessionID: this.session};
     this.owner = owner;
     try {
       const source = await this.camera.message(MESSAGE, 'start-live', {
-        sessionID: this.session,
+        sessionID: owner.sessionID,
         options: {
           includeAudio: this.includeAudio,
           waitForReady: 5000,
@@ -149,7 +170,11 @@ export class CameraMedia {
         },
       });
       if (this.owner !== owner) {
-        await source?.stop?.();
+        if (source?.stop) await source.stop();
+        // 0.4.4 can register its pipes after our first stop-live. Retire
+        // only that attempt, even if a replacement has already started.
+        else if (source?.video)
+          await this.camera.message(MESSAGE, 'stop-live', {sessionID: owner.sessionID});
         return;
       }
       this.source = source;
@@ -167,6 +192,9 @@ export class CameraMedia {
       this.steadyTimer.unref();
     } catch {
       if (this.owner === owner) await this.failed();
+    } finally {
+      this.acquiring.resolve();
+      this.acquiring = undefined;
     }
   }
 
@@ -255,9 +283,10 @@ export class CameraMedia {
       }, 3000);
       timer.unref();
     }
-    if (owner.streamer !== this.camera.streamer) return;
+    // A queued start can run on the replacement streamer. Stop this exact
+    // attempt through the same dispatcher even when the owner has changed.
     try {
-      await this.camera.message(MESSAGE, 'stop-live', {sessionID: this.session});
+      await this.camera.message(MESSAGE, 'stop-live', {sessionID: owner.sessionID});
     } catch {}
   }
 

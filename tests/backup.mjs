@@ -8,6 +8,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {openBackup, sealBackup, validPassphrase} from '../portal/backup.mjs';
+import {createVideoSecurity} from '../portal/video-security.mjs';
 import {restore, restoreWithServices} from '../scripts/restore-backup.mjs';
 
 const passphrase = 'synthetic passphrase';
@@ -16,6 +17,13 @@ const stop = ['stop', 'starnest-connectivity.timer', 'starnest-bridge-auth.timer
   'starnest-connectivity.service', 'starnest-bridge-auth.service', 'starnest-portal.service', 'homebridge.service'];
 const start = ['start', 'homebridge.service', 'starnest-bridge-auth.service', 'starnest-portal.service',
   'starnest-bridge-auth.timer', 'starnest-connectivity.timer'];
+function security(label) {
+  return {
+    version:1, userId:label, passwordFallback:false,
+    providers:{icloud:true, google:false, 'security-key':false},
+    credentials:[{key:label, provider:'icloud', label, id:'synthetic-' + label, publicKey:'fixture', counter:0}],
+  };
+}
 async function sealed(options) {
   const chunks = [];
   for await (const chunk of sealBackup(options)) chunks.push(chunk);
@@ -27,20 +35,27 @@ async function hub(root, label, username = label === 'fresh' ? freshUsername : o
   paths.publicCertificate = join(root, label, 'share/portal.crt');
   await mkdir(join(paths.bridge, 'persist'));
   await writeFile(join(paths.bridge, 'config.json'), JSON.stringify({bridge:{username, pin:'123-45-678'}, platforms:[{platform:'config', host:'0.0.0.0'}]}));
+  if (label !== 'fresh') await writeFile(join(paths.bridge, 'auth.json'),
+    JSON.stringify([{id:1, username:'fixture', admin:true, hash:randomBytes(32).toString('hex')}]));
   paths.identity = join(paths.bridge, 'persist', 'AccessoryInfo.' + username.replaceAll(':', '').toUpperCase() + '.json');
   await writeFile(paths.identity, JSON.stringify({signSk:randomBytes(64).toString('hex'), signPk:randomBytes(32).toString('hex')}));
   await writeFile(join(paths.bridge, 'persist/pairing.json'), label);
-  await writeFile(join(paths.portal, 'video-security.json'), JSON.stringify({label}));
+  await writeFile(join(paths.portal, 'video-security.json'), JSON.stringify(security(label)));
   await writeFile(join(paths.portal, 'sessions.json'), 'private-session');
+  await writeFile(join(paths.portal, 'recovery-code.json'), JSON.stringify({label}));
   await writeFile(join(paths.tls, 'key.pem'), 'key ' + label);
   await writeFile(join(paths.tls, 'cert.pem'), 'cert ' + label);
   return paths;
 }
-async function pack(root, paths) {
+async function bridgeArchive(root, paths) {
   const folder = await mkdtemp(join(root, 'pack-'));
   execFileSync('cp', ['-r', paths.bridge, join(folder, 'storage')]);
   const file = join(folder, 'bridge.tar.gz');
   execFileSync('tar', ['-czf', file, '-C', folder, 'storage']);
+  return file;
+}
+async function pack(root, paths) {
+  const file = await bridgeArchive(root, paths);
   return sealed({passphrase, version:'1.1.0', stateDir:paths.portal, tlsKey:join(paths.tls, 'key.pem'),
     tlsCert:join(paths.tls, 'cert.pem'), archive:createReadStream(file)});
 }
@@ -71,7 +86,14 @@ test('a backup moves pairing, passkeys and trust to a new hub', async t => {
   assert((await readFile(join(fresh.bridge, 'persist/AccessoryInfo.0200000000AB.json'))).equals(await readFile(old.identity)));
   assert.equal(config.platforms[0].host, '127.0.0.1');
   assert.equal(await readFile(join(fresh.bridge, 'persist/pairing.json'), 'utf8'), 'old');
-  assert.equal(await readFile(join(fresh.portal, 'video-security.json'), 'utf8'), '{"label":"old"}');
+  assert.equal(await readFile(join(fresh.portal, 'video-security.json'), 'utf8'), JSON.stringify(security('old')));
+  const portal = await createVideoSecurity({stateDir:fresh.portal});
+  assert.equal(portal.status({headers:{}}).providers.icloud, true);
+  assert.equal(portal.status({headers:{}}).passwordFallback, false);
+  for (const name of ['sessions.json', 'recovery-code.json']) {
+    assert(!Object.hasOwn(backup.portal, name));
+    await assert.rejects(readFile(join(fresh.portal, name)), {code:'ENOENT'});
+  }
   assert.equal(await readFile(join(fresh.tls, 'key.pem'), 'utf8'), 'key old');
   assert.equal(await readFile(fresh.publicCertificate, 'utf8'), 'cert old');
   assert.equal((await stat(join(fresh.tls, 'key.pem'))).mode & 0o777, 0o640);
@@ -79,6 +101,74 @@ test('a backup moves pairing, passkeys and trust to a new hub', async t => {
   assert.equal(await readFile(join(previous, 'bridge/persist/pairing.json'), 'utf8'), 'fresh');
   assert.equal((await readdir(fresh.maintenance)).length, 1);
   assert(!(await readdir(fresh.bridge)).some(name => name.includes('restoring')));
+});
+
+test('an older backup without portal files retires stale destination state and preserves a snapshot', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'starnest-backup-'));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  const old = await hub(root, 'old'), fresh = await hub(root, 'fresh');
+  await rm(join(old.portal, 'video-security.json'));
+  await writeFile(join(fresh.portal, 'devices.json'), '[{"serial":"prior"}]');
+  await writeFile(join(fresh.portal, 'photo-selection.json'), '{"prior":"fixture"}');
+  const originals = new Map();
+  for (const name of await readdir(fresh.portal)) originals.set(name, await readFile(join(fresh.portal, name)));
+  await writeFile(join(fresh.portal, 'unrelated'), 'untouched');
+  const backup = await openBackup(await pack(root, old), passphrase);
+  assert.deepEqual(backup.portal, {});
+  const previous = await restore(backup, fresh);
+  assert.deepEqual(await readdir(fresh.portal), ['unrelated']);
+  for (const [name, data] of originals)
+    assert(data.equals(await readFile(join(previous, 'portal', name))));
+  const portal = await createVideoSecurity({stateDir:fresh.portal});
+  const status = portal.status({headers:{}});
+  assert.equal(status.passwordFallback, true);
+  assert.equal(status.providers.icloud, false);
+  assert((await readFile(join(old.bridge, 'auth.json'))).equals(await readFile(join(fresh.bridge, 'auth.json'))));
+});
+
+test('a missing or invalid administrator cannot replace the destination owner', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'starnest-backup-'));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  const old = await hub(root, 'old'), fresh = await hub(root, 'fresh');
+  const auth = join(old.bridge, 'auth.json'), current = join(fresh.bridge, 'auth.json');
+  const owner = JSON.stringify([{username:'previous', admin:true, hash:randomBytes(32).toString('hex')}]);
+  await writeFile(current, owner);
+  const backup = await openBackup(await pack(root, old), passphrase);
+  beforeRename(t, () => assert.fail('Admin validation must precede any file swap'));
+  for (const value of [null, 'private malformed data', '{}', '[]', '[{"username":"fixture","admin":false}]',
+    '[{"username":"","admin":true}]', '[{"admin":true}]']) {
+    if (value === null) await rm(auth);
+    else await writeFile(auth, value);
+    const archive = await readFile(await bridgeArchive(root, old));
+    for (const portal of [backup.portal, {}])
+      await assert.rejects(restore({...backup, archive, portal}, fresh),
+        {message:'The backup has missing or invalid Homebridge administrator data.'});
+  }
+  assert.deepEqual(await readdir(fresh.maintenance), []);
+  assert((await readFile(current, 'utf8')) === owner);
+  assert.equal(await readFile(join(fresh.bridge, 'persist/pairing.json'), 'utf8'), 'fresh');
+  assert.equal(await readFile(join(fresh.portal, 'video-security.json'), 'utf8'), JSON.stringify(security('fresh')));
+});
+
+test('invalid explicit portal sign-in state fails before any identity swap', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'starnest-backup-'));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  const old = await hub(root, 'old'), fresh = await hub(root, 'fresh');
+  const backup = await openBackup(await pack(root, old), passphrase);
+  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64');
+  const valid = security('old');
+  const unreadable = Buffer.from(JSON.stringify(valid));
+  unreadable[unreadable.indexOf('old')] = 0xff;
+  beforeRename(t, () => assert.fail('A malformed backup must fail before replacement'));
+  for (const value of [null, '', false, 'invalid', encode(valid) + '!', unreadable.toString('base64'),
+    Buffer.from('private malformed data').toString('base64'), encode(null), encode({label:'old'}),
+    ...[{version:2}, {userId:42}, {credentials:{}}, {providers:{icloud:true}}].map(change => encode({...valid, ...change}))]) {
+    backup.portal['video-security.json'] = value;
+    await assert.rejects(restore(backup, fresh), /^(Error: )?(Invalid|Unreadable) portal (backup file video-security\.json|sign-in data\.)$/);
+  }
+  assert.deepEqual(await readdir(fresh.maintenance), []);
+  assert.equal(await readFile(join(fresh.portal, 'video-security.json'), 'utf8'), JSON.stringify(security('fresh')));
+  assert.equal(await readFile(join(fresh.bridge, 'persist/pairing.json'), 'utf8'), 'fresh');
 });
 
 test('a wrong passphrase, damage or a hostile archive changes nothing', async t => {
@@ -110,7 +200,7 @@ test('missing, empty or malformed pairing storage cannot replace a working ident
     if (kind === 'file') await writeFile(persist, 'wrong type');
     if (kind === 'empty') { await rm(join(persist, 'pairing.json')); await rm(old.identity); }
     if (kind === 'accessories') await writeFile(join(old.bridge, 'accessories'), 'wrong type');
-    if (kind === 'auth') await mkdir(join(old.bridge, 'auth.json'));
+    if (kind === 'auth') { await rm(join(old.bridge, 'auth.json')); await mkdir(join(old.bridge, 'auth.json')); }
     if (kind === 'child') await fs.rename(old.identity, join(persist, 'AccessoryInfo.020000000011.json'));
     if (kind === 'directory') { await rm(old.identity); await mkdir(old.identity); }
     if (kind === 'json') await writeFile(old.identity, 'invalid JSON');
@@ -158,8 +248,8 @@ for (const failRollback of [false, true]) {
     const root = await mkdtemp(join(tmpdir(), 'starnest-backup-'));
     t.after(() => rm(root, {recursive:true, force:true}));
     const old = await hub(root, 'old'), fresh = await hub(root, 'fresh');
-    await writeFile(join(old.bridge, 'auth.json'), '[]');
     await mkdir(join(old.bridge, 'accessories'));
+    await writeFile(join(fresh.portal, 'devices.json'), '[{"serial":"prior"}]');
     const backup = await openBackup(await pack(root, old), passphrase);
     let attempts = 0;
     const cert = join(fresh.tls, 'cert.pem');
@@ -174,7 +264,10 @@ for (const failRollback of [false, true]) {
     assert.deepEqual((await readdir(fresh.bridge)).sort(), ['config.json', 'persist']);
     assert.equal(JSON.parse(await readFile(join(fresh.bridge, 'config.json'))).bridge.username, freshUsername);
     assert.equal(await readFile(join(fresh.bridge, 'persist/pairing.json'), 'utf8'), 'fresh');
-    assert.equal(await readFile(join(fresh.portal, 'video-security.json'), 'utf8'), '{"label":"fresh"}');
+    assert.equal(await readFile(join(fresh.portal, 'video-security.json'), 'utf8'), JSON.stringify(security('fresh')));
+    assert.equal(await readFile(join(fresh.portal, 'devices.json'), 'utf8'), '[{"serial":"prior"}]');
+    assert.equal(await readFile(join(fresh.portal, 'sessions.json'), 'utf8'), 'private-session');
+    assert.equal(await readFile(join(fresh.portal, 'recovery-code.json'), 'utf8'), '{"label":"fresh"}');
     assert.equal(await readFile(join(fresh.tls, 'key.pem'), 'utf8'), 'key fresh');
     const [previous] = await readdir(fresh.maintenance);
     assert.equal(await readFile(join(fresh.maintenance, previous, 'tls/cert.pem'), 'utf8'), 'cert fresh');
