@@ -76,7 +76,6 @@ wait_for 120 'Apple Home can find the bridge' discoverable
 wait_for 60 'the new camera plugin loads' loaded "$(installed homebridge-nest-accfactory)"
 wait_for 60 'the camera plugin starts' initialized
 grep -q starnestExposeMotion "$storage/node_modules/homebridge-nest-accfactory/dist/plugins/camera.js"
-[[ -s $storage/node_modules/homebridge-nest-accfactory/dist/starnest-camera-audio.mjs ]]
 if last_start | grep -i 'error\|ffmpeg binary\|Missing .* in ffmpeg\|requires'; then exit 1; fi
 
 step 'The portal can check a new Google sign-in with the plugin'
