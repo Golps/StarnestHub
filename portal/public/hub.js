@@ -1,6 +1,5 @@
 // Connection problems, certificate trust, updates and backups.
 const day = 24 * 60 * 60 * 1000;
-const code = text => Object.assign(document.createElement('code'), {textContent: text});
 
 const offline = {
   title: 'No internet connection', account: 'Hub offline',
@@ -36,11 +35,25 @@ export function connectionProblem({bridge, accountSaved, provider, health}, now 
     text: provider === 'sdm' && problem.sdm || problem.text, since: health.since};
 }
 
-export function certificateNotice(expires, now = Date.now()) {
-  if (!expires || expires - now > 30 * day) return null;
-  const date = new Date(expires).toLocaleDateString(undefined, {dateStyle: 'long'});
-  return expires > now ? 'This hub’s certificate expires on ' + date + '. After that, browsers will warn before opening the portal.'
-    : 'This hub’s certificate expired on ' + date + '.';
+// The hub renews its certificate two months ahead, so a certificate about to expire means that failed.
+// Devices that trusted the hub before it had its own authority need to trust it once more in time.
+export function certificateNotice({certificateExpires: expires, previousTrustExpires: previous}, now = Date.now()) {
+  const date = time => new Date(time).toLocaleDateString(undefined, {dateStyle: 'long'});
+  if (expires && expires - now < 14 * day) {
+    return 'The hub hasn’t been able to renew its certificate, which ' + (expires > now ? 'expires' : 'expired') + ' on ' + date(expires) +
+      '. Unplug the hub, plug it back in and give it five minutes.';
+  }
+  if (previous && previous > now && previous - now < 30 * day) {
+    return 'If you set up a device to skip the browser warning before Starnest 1.2.5, do it once more before ' + date(previous) +
+      '. The steps are in Settings.';
+  }
+  return null;
+}
+
+// Opens the steps for the device in use. An iPad can say it is a Mac, but only an iPad has a touch screen.
+export function trustSteps({userAgent, maxTouchPoints = 0}) {
+  if (/iPhone|iPad/.test(userAgent) || /Macintosh/.test(userAgent) && maxTouchPoints > 1) return 'trustPhone';
+  return /Macintosh/.test(userAgent) ? 'trustMac' : 'trustOther';
 }
 
 export function createHub({request, notice, ensureOwner}) {
@@ -62,8 +75,8 @@ export function createHub({request, notice, ensureOwner}) {
     version = hub.version;
     $('hubVersion').textContent = $('footerVersion').textContent = 'Starnest ' + hub.version;
     $('hubFingerprint').textContent = hub.certificate.fingerprint.replaceAll(':', ' ');
-    $('hubExpiry').textContent = 'Valid until ' + new Date(hub.certificate.expires).toLocaleDateString(undefined, {dateStyle: 'long'}) + '.';
-    $('phoneRenewal').hidden = hub.certificate.acceptedByApple;
+    $('hubExpiry').textContent = 'Valid until ' + new Date(hub.certificate.trustExpires).toLocaleDateString(undefined, {dateStyle: 'long'}) + '.';
+    $(trustSteps(navigator)).open = true;
     if (hub.update && hub.update.state !== 'current' && !installing) showUpdate(hub.update.message);
   }
   async function check() {
@@ -132,11 +145,10 @@ export function createHub({request, notice, ensureOwner}) {
       $('backupState').textContent = error.message;
     }
   }
-  function certificateWarning(expires) {
-    const text = certificateNotice(expires);
+  function certificateWarning(status) {
+    const text = certificateNotice(status);
     $('certificateNotice').hidden = !text;
-    if (text) $('certificateNotice').replaceChildren(document.createTextNode(text + ' Renew it from the hub’s terminal, then trust the new one on each device.'),
-      code('sudo bash /opt/starnest/scripts/portal-certificate.sh --renew'));
+    $('certificateNotice').textContent = text || '';
   }
   const once = (button, work) => async event => {
     event?.preventDefault?.();

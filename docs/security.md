@@ -44,7 +44,7 @@ The backup is encrypted on the hub with AES-256-GCM and a key derived from your 
 
 ## Portal certificate
 
-The certificate is its own authority because iPhone and iPad offer full trust only to authorities. It is limited to `starnest.local` and the hub’s address, so a stolen hub key can’t vouch for other sites on devices that trust it. The public certificate can be downloaded before sign-in, because a phone needs it before it can open the portal safely. Always compare its fingerprint with a device that is already signed in, with the installer’s output or with the screen of a hub that started from the ready-made card. Hubs installed with 1.0.0 have an unrestricted certificate until you [renew it](installation.md#renew-the-portal-certificate).
+The hub has its own certificate authority, because iPhone and iPad offer full trust only to authorities. Devices trust that authority once. It lasts ten years and signs the portal’s certificate, which the hub replaces every year without help. The authority is limited to `starnest.local` and the hub’s address, so a stolen hub key can’t vouch for other sites on devices that trust it. The public certificate can be downloaded before sign-in, because a phone needs it before it can open the portal safely. To rule out a tampered download, compare its fingerprint with a device that is already signed in, with the installer’s output or with the screen of a hub that started from the ready-made card. Hubs installed with 1.0.0 had an unrestricted certificate. The update to 1.2.5 uses it once to vouch for the new authority on devices that trust it, then deletes its key. Backups made before that update still contain the old key.
 
 ## Encryption boundaries
 

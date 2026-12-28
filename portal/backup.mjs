@@ -1,6 +1,6 @@
 import {createCipheriv, createDecipheriv, createPrivateKey, randomBytes, scrypt, X509Certificate} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {createSecureContext} from 'node:tls';
 import {promisify} from 'node:util';
 
@@ -23,6 +23,9 @@ async function optional(path) {
   catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
 }
 
+// Beside the portal's own certificate. See scripts/portal-certificate.sh.
+export const authorityFiles = {authority:'authority.pem', authorityKey:'authority-key.pem', previous:'previous.pem'};
+
 // Renewal can swap the files between the two reads. Check the exact pair
 // before export and again when restoring an older backup.
 export function checkPortalTLS(tls) {
@@ -35,8 +38,15 @@ export function checkPortalTLS(tls) {
     };
     const key = decode(tls?.key), cert = decode(tls?.cert);
     // A TLS context alone can accept a key and certificate of different types.
-    if (!new X509Certificate(cert).checkPrivateKey(createPrivateKey(key))) throw Error();
+    const portal = new X509Certificate(cert);
+    if (!portal.checkPrivateKey(createPrivateKey(key))) throw Error();
     createSecureContext({key, cert, minVersion:'TLSv1.2'});
+    // Backups made before 1.2.5, and hubs that keep their first certificate, have no authority.
+    if (tls.authority || tls.authorityKey) {
+      const authority = new X509Certificate(decode(tls.authority));
+      if (!authority.checkPrivateKey(createPrivateKey(decode(tls.authorityKey))) || !portal.verify(authority.publicKey)) throw Error();
+    }
+    if (tls.previous) new X509Certificate(decode(tls.previous));
   } catch {
     throw Error('The portal certificate and key are missing, invalid or do not match.');
   }
@@ -46,6 +56,10 @@ export async function* sealBackup({passphrase, version, stateDir, tlsKey, tlsCer
   const files = {};
   for (const name of portalFiles) files[name] = await optional(join(stateDir, name));
   const tls = {key:(await readFile(tlsKey)).toString('base64'), cert:(await readFile(tlsCert)).toString('base64')};
+  for (const [name, file] of Object.entries(authorityFiles)) {
+    const data = await optional(join(dirname(tlsCert), file));
+    if (data) tls[name] = data;
+  }
   checkPortalTLS(tls);
   const header = Buffer.from(JSON.stringify({version, created:new Date(now).toISOString(), portal:files, tls}));
   const length = Buffer.alloc(4);

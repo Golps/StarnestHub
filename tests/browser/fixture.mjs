@@ -104,7 +104,7 @@ async function api(req, res, path) {
           provider === 'sdm' ? devices.map(item => ({...item, managedByGoogle:true})) :
           provider === 'existing' ? accessories : [],
       };
-    case '/api/hub': return {version:'1.1.0', certificate:{expires:certificateExpires, fingerprint:'AA:'.repeat(31) + 'AA', acceptedByApple:true}};
+    case '/api/hub': return {version:'1.1.0', certificate:{expires:certificateExpires, trustExpires:certificateExpires, fingerprint:'AA:'.repeat(31) + 'AA'}};
     case '/api/updates': return {version:'1.1.0', latest:'1.2.0', available:true};
     case '/api/photo-selection': return preferences.save(input, 'synthetic');
     case '/api/logout':

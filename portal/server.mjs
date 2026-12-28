@@ -17,7 +17,7 @@ import {sealBackup, validPassphrase} from './backup.mjs';
 import {access, readFile, readdir, mkdir, rm, writeFile} from 'node:fs/promises';
 import {pipeline} from 'node:stream/promises';
 import {networkInterfaces} from 'node:os';
-import {extname, join} from 'node:path';
+import {dirname, extname, join} from 'node:path';
 import {serveWelcome} from './welcome.mjs';
 import {randomBytes, createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -44,7 +44,12 @@ const tlsPaths = {
   tlsCert: process.env.STARNEST_TLS_CERT || '/etc/starnest/tls/cert.pem',
 };
 const [tlsKey, tlsCert] = await Promise.all([readFile(tlsPaths.tlsKey), readFile(tlsPaths.tlsCert)]);
-const certificate = certificateDetails(tlsCert);
+// Devices trust the authority behind the certificate. Hubs that keep their first certificate have none.
+const trustedCert = await readFile(join(dirname(tlsPaths.tlsCert), 'authority.pem')).catch(error => {
+  if (error.code === 'ENOENT') return tlsCert;
+  throw error;
+});
+const certificate = certificateDetails(tlsCert, trustedCert);
 const sessions = new Map(),
   attempts = new Map();
 const guard = requestGuard();
@@ -429,6 +434,7 @@ async function handler(req, res) {
           isPaired,
           health,
           certificateExpires: certificate.expires,
+          previousTrustExpires: certificate.previousExpires,
         });
       }
       if (path === '/api/devices' && req.method === 'POST') {
@@ -472,10 +478,10 @@ async function handler(req, res) {
       fail(404, 'Not found.');
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') fail(405, 'Method not allowed.');
-    // Every TLS handshake already shows this certificate. A phone needs the file before it can trust the hub.
+    // This is public. A phone needs the file before it can trust the hub.
     if (path === '/starnest-local.crt') {
       res.writeHead(200, {'Content-Type': 'application/x-x509-ca-cert'});
-      return res.end(req.method === 'HEAD' ? undefined : tlsCert);
+      return res.end(req.method === 'HEAD' ? undefined : trustedCert);
     }
     const device = path.startsWith('/devices/') ? path.slice(9) : '';
     if (devicePhotos.has(device)) {

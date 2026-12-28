@@ -163,8 +163,10 @@ def recover(browser, origin, directory):
             expect(page.locator("#hubVersion")).to_contain_text("Starnest ")
             page.locator("#checkUpdates").click()
             expect(page.locator("#installUpdate")).to_be_visible()
-            for summary in page.locator("#settings summary").all():
-                summary.click()
+            # The certificate steps for this device are already open.
+            expect(page.locator("#settings .hubsteps details[open]")).to_have_count(1)
+            for closed in page.locator("#settings details:not([open])").element_handles():
+                closed.query_selector("summary").click()
             rotate(page, "#settings")
 
 

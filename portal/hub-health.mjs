@@ -21,12 +21,14 @@ export async function hubHealth({path = process.env.STARNEST_HEALTH_PATH || defa
   } catch { return null; /* Older hubs and a stopped monitor report nothing. */ }
 }
 
-export function certificateDetails(pem) {
-  const certificate = new X509Certificate(pem);
-  return {expires: certificate.validToDate?.getTime() ?? Date.parse(certificate.validTo),
-    fingerprint: certificate.fingerprint256,
-    // Apple devices require the TLS server purpose, which older hubs left out.
-    acceptedByApple: certificate.keyUsage?.includes('1.3.6.1.5.5.7.3.1') === true};
+// Devices trust the hub's authority, or the certificate itself on hubs that keep their first one.
+// Behind the certificate, some hubs show another that keeps devices connected until it expires,
+// because they trusted the hub before it had an authority.
+export function certificateDetails(portal, trusted = portal) {
+  const expiry = pem => Date.parse(new X509Certificate(pem).validTo);
+  const previous = String(portal).split(/(?=-----BEGIN CERTIFICATE-----)/).filter(Boolean)[1];
+  return {expires: expiry(portal), trustExpires: expiry(trusted), previousExpires: previous ? expiry(previous) : null,
+    fingerprint: new X509Certificate(trusted).fingerprint256};
 }
 
 // Written by scripts/update.py. The portal restarts during an update, so the

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the Starnest portal certificate every day
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1d
+AccuracySec=10min
+
+[Install]
+WantedBy=timers.target

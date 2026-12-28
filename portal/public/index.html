@@ -64,13 +64,13 @@
     <p id="recoverState" class="owner-feedback" role="status"></p>
   </details>
   <details id="trustHub" class="hubsteps">
-    <summary>Trust this hub on iPhone or iPad</summary>
-    <p>Do this once to use passkeys without a browser warning.</p>
+    <summary>Stop the browser warning on iPhone or iPad</summary>
+    <p>Do this once. It also lets you use passkeys.</p>
     <ol>
-          <li>On the phone, open this page in Safari and <a href="/starnest-local.crt">download the certificate</a>. Choose <strong>Allow</strong>.</li>
-          <li>Open <strong>Settings → Profile Downloaded</strong>. Tap <strong>More Details</strong> and compare the SHA-256 fingerprint with the one in the portal’s Settings on a computer you already trust, or in the installer’s output. If it matches, tap <strong>Install</strong>.</li>
-          <li>Open <strong>Settings → General → About → Certificate Trust Settings</strong> and turn on <strong>Starnest local portal</strong>.</li>
-        </ol>
+      <li>In Safari, <a href="/starnest-local.crt">download the certificate</a> and choose <strong>Allow</strong>.</li>
+      <li>Open <strong>Settings → Profile Downloaded</strong> and tap <strong>Install</strong>.</li>
+      <li>Open <strong>Settings → General → About → Certificate Trust Settings</strong> and turn on <strong>Starnest local portal</strong>.</li>
+    </ol>
   </details>
 </section>
 <section id="dashboard" aria-labelledby="bridgeState" hidden>
@@ -162,27 +162,33 @@
       </form>
     </div>
     <div class="card hubsteps">
-      <h2>Trust on your devices</h2>
-      <p class="footnote">Trust this hub’s certificate once on each device to open the portal without a warning and use passkeys.</p>
-      <p id="phoneRenewal" hidden>iPhone and iPad don’t accept this older certificate. Renew it from the hub’s terminal first.<code>sudo bash /opt/starnest/scripts/portal-certificate.sh --renew</code></p>
-      <h3>Fingerprint</h3>
-      <code id="hubFingerprint"></code>
-      <p id="hubExpiry" class="footnote"></p>
-      <details>
+      <h2>Stop the browser warning</h2>
+      <p class="footnote">Set up each device once to open the portal without a warning and use passkeys. The hub looks after its certificate from then on.</p>
+      <details id="trustPhone">
         <summary>iPhone or iPad</summary>
         <ol>
-          <li>On the phone, open this page in Safari and <a href="/starnest-local.crt">download the certificate</a>. Choose <strong>Allow</strong>.</li>
-          <li>Open <strong>Settings → Profile Downloaded</strong>. Tap <strong>More Details</strong> and compare the SHA-256 fingerprint with the one above. If it matches, tap <strong>Install</strong>.</li>
+          <li>In Safari, <a href="/starnest-local.crt">download the certificate</a> and choose <strong>Allow</strong>.</li>
+          <li>Open <strong>Settings → Profile Downloaded</strong> and tap <strong>Install</strong>.</li>
           <li>Open <strong>Settings → General → About → Certificate Trust Settings</strong> and turn on <strong>Starnest local portal</strong>.</li>
         </ol>
       </details>
-      <details>
+      <details id="trustMac">
         <summary>Mac</summary>
         <ol>
           <li><a href="/starnest-local.crt">Download the certificate</a> and open it to add it to your login keychain.</li>
-          <li>In Keychain Access, open <strong>Starnest local portal</strong> and compare the SHA-256 fingerprint.</li>
+          <li>In Keychain Access, open <strong>Starnest local portal</strong>.</li>
           <li>Under <strong>Trust</strong>, set <strong>Secure Sockets Layer (SSL)</strong> to <strong>Always Trust</strong>.</li>
         </ol>
+      </details>
+      <details id="trustOther">
+        <summary>Windows, Android and others</summary>
+        <p><a href="/starnest-local.crt">Download the certificate</a> and add it as a trusted authority in the certificate settings of your device or browser.</p>
+      </details>
+      <details>
+        <summary>Check the certificate (optional)</summary>
+        <p>To make sure the file came from your hub, compare its SHA-256 fingerprint before you install it.</p>
+        <code id="hubFingerprint"></code>
+        <p id="hubExpiry" class="footnote"></p>
       </details>
     </div>
   </div>
