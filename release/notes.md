@@ -5,7 +5,7 @@ Starnest now runs on Nest Accfactory 1.0, the biggest update yet to the plugin b
 ## What changed
 
 - **Steadier cameras.** Live views and recordings recover from lost video and clock changes, and interrupted streams reconnect more reliably.
-- **Google Home sign-in.** Hubs that connect cameras through Accfactory can now sign in without home.nest.com, which Google retires on January 25, 2027. Open **Settings → Nest connection → Reconnect your Google account**. You need a Mac with macOS 14 or later once. The hub checks the new sign-in with Google before it replaces the old one.
+- **Google Home sign-in.** Hubs that connect cameras through Accfactory can now sign in without home.nest.com, which Google retires on January 25, 2027. Open **Settings → Nest connection → Reconnect your Google account**. You need a Mac with macOS 14 or later once. The hub checks the new sign-in with Google before it replaces the old one. The plugin’s developer still calls this sign-in experimental.
 - **Newer foundation.** The update also moves the hub to Homebridge 2.6. Starnest checks this before it changes any plugin.
 - **Your setup stays.** Your account, passkeys, device choices and Apple Home pairing carry over. Apple Home may choose new recording settings for a camera once.
 
