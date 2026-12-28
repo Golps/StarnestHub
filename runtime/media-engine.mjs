@@ -31,6 +31,46 @@ const GB = 1000000000,
 const bufferBudget = 40 * MiB;
 const storageLimit = 'Storage limit reached. Recording is paused.';
 const awaitingRecovery = 'A recording is awaiting recovery. Check storage and restart the recorder.';
+const extras = ['.jpg', '.preview.mp4'];
+
+function validClip(row, id = row?.id) {
+  return (
+    row?.id === id && clipId(id) && cameraId(row.cameraId) &&
+    Number.isSafeInteger(row.bytes) && row.bytes > 0 &&
+    Number.isFinite(row.startedAt) && row.startedAt >= 0 &&
+    Number.isFinite(row.endedAt) && row.endedAt >= row.startedAt && row.endedAt <= 8.64e15
+  );
+}
+
+async function optionalFile(path) {
+  try {
+    const info = await lstat(path);
+    if (!info.isFile()) throw Error('Invalid recording file');
+    return info;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+
+// Only physical media sizes may drive automatic deletion. Old sidecars and
+// replayed markers can have missing, stale or corrupt storage totals.
+async function measureClip(dir, row, names) {
+  const video = await lstat(join(dir, row.id + '.mp4'));
+  if (!video.isFile() || video.size !== row.bytes) throw Error('Incomplete recording');
+  row.storageBytes = video.size;
+  row.previewAvailable = false;
+  for (const suffix of extras) {
+    const name = row.id + suffix;
+    if (names && !names.has(name)) continue;
+    const info = await optionalFile(join(dir, name));
+    if (!info) continue;
+    row.storageBytes += info.size;
+    if (suffix === '.preview.mp4') row.previewAvailable = info.size > 0;
+  }
+  if (!Number.isSafeInteger(row.storageBytes)) throw Error('Invalid recording size');
+  if (!Array.isArray(row.categories)) row.categories = [];
+}
+
 export function segmentTime(name) {
   const match = /^(\d{10,})-(\d{6})\.mp4$/.exec(name);
   return match ? Number(match[1]) * 1000 + Number(match[2]) / 1000 : NaN;
@@ -217,16 +257,25 @@ export class MediaEngine {
     } catch (e) {
       if (e.code !== 'ENOENT') throw e;
     }
-    for (const file of await readdir(this.recordingsDir)) {
-      const id = /^([a-f0-9]{32})\.json$/.exec(file)?.[1];
-      if (!id) continue;
+    const files = await readdir(this.recordingsDir);
+    const names = new Set(files);
+    const indexes = files.filter(file => /^[a-f0-9]{32}\.json$/.test(file));
+    const readIndex = async file => {
+      const id = file.slice(0, 32);
       const video = join(this.recordingsDir, id + '.mp4');
       try {
         const row = JSON.parse(await readFile(join(this.recordingsDir, file), 'utf8'));
-        if (row.id === id && cameraId(row.cameraId) && (await lstat(video)).isFile()) this.clips.set(id, row);
+        if (!validClip(row, id)) return;
+        await measureClip(this.recordingsDir, row, names);
+        return row;
       } catch (error) {
         if (error.code === 'ENOENT' && error.path === video) await this.deleteFiles(id);
       }
+    };
+    // Limit concurrent reads on small hubs and retain directory order for ties.
+    for (let i = 0; i < indexes.length; i += 8) {
+      const batch = await Promise.all(indexes.slice(i, i + 8).map(readIndex));
+      for (const row of batch) if (row) this.clips.set(row.id, row);
     }
     // Replay only fully prepared recordings. Failed publication is recoverable
     // even if the process exited after moving the video but before its index.
@@ -235,14 +284,22 @@ export class MediaEngine {
       const dir = join(this.pendingRoot, id);
       if (!(await lstat(dir)).isDirectory()) continue;
       const marker = join(dir, 'ready.json');
-      if (!this.clips.has(id)) {
+      if (this.clips.has(id)) {
+        // A completed publication moved its original out of the staging area.
+        // A second original with this ID needs manual recovery.
+        if ((await readdir(dir)).includes('output.mp4')) {
+          this.problems.set('recovery', awaitingRecovery);
+          continue;
+        }
+      } else {
         try {
           const row = JSON.parse(await readFile(marker, 'utf8'));
-          if (row.id !== id || !cameraId(row.cameraId) || !Number.isSafeInteger(row.bytes) || row.bytes <= 0)
-            throw Error('Invalid marker');
+          if (!validClip(row, id)) throw Error('Invalid marker');
           await this.publishClip(dir, row);
         } catch (error) {
-          if (error.code !== 'ENOENT' || error.path !== marker) {
+          // An unfinished marker can leave a completed original behind. Keep it
+          // for inspection without publishing an unverified video.
+          if (error.code !== 'ENOENT' || error.path !== marker || (await readdir(dir)).includes('output.mp4')) {
             this.problems.set('recovery', awaitingRecovery);
             continue;
           }
@@ -251,7 +308,7 @@ export class MediaEngine {
       await rm(dir, {recursive: true, force: true});
     }
     // Older orphaned media has no trusted index. Preserve it for manual recovery.
-    for (const name of await readdir(this.recordingsDir)) {
+    for (const name of names) {
       const match = /^([a-f0-9]{32})\.mp4$/.exec(name);
       if (match && !this.clips.has(match[1])) {
         this.problems.set('recovery', 'Unindexed recordings found. Ask the hub administrator to check storage.');
@@ -378,9 +435,11 @@ export class MediaEngine {
   async events(id, events) {
     const camera = this.cameras.get(id);
     if (!camera || !Array.isArray(events) || events.length > 100) throw Error('Invalid event data');
-    const chosen = this.settings.cameras.find(c => c.id === id);
+    const settings = this.settings;
+    const chosen = settings.cameras.find(c => c.id === id);
     const now = Date.now();
     for (const event of events) {
+      if (this.settings !== settings || this.closed) return;
       if (!cameraId(event?.id) || !Number.isFinite(event.start) || !Number.isFinite(event.end)) continue;
       const observed = normalCategories(event.categories);
       for (const type of observed)
@@ -425,8 +484,10 @@ export class MediaEngine {
   }
 
   async createJob(id, {mode, startAt, endAt, categories: labels, eventAt}) {
+    const settings = this.settings;
+    if (!settings.recordingEnabled || !settings.cameras.some(c => c.id === id && c.record && c.mode === mode)) return;
     await this.ensureVault();
-    if (this.jobs.size >= 24 || Date.now() < this.pauseUntil) return;
+    if (this.closed || this.jobs.size >= 24 || Date.now() < this.pauseUntil || this.settings !== settings) return;
     const bytes = this.clipBytes();
     const fs = await statfs(this.recordingsDir);
     if ((!this.settings.autoOverwrite && bytes >= this.settings.maxStorageGB * GB) || fs.bavail * fs.bsize < 5 * GB) {
@@ -447,6 +508,11 @@ export class MediaEngine {
       bytes: 0,
     };
     await mkdir(join(this.pendingRoot, job.id), {mode: 0o700});
+    // Other cameras may have filled the last slot while disk I/O was pending.
+    if (this.closed || this.jobs.size >= 24 || Date.now() < this.pauseUntil || this.storageFull || this.settings !== settings) {
+      await this.discard(job);
+      return;
+    }
     this.jobs.set(job.id, job);
     return job;
   }
@@ -514,21 +580,17 @@ export class MediaEngine {
 
   async publishClip(dir, row) {
     await this.ensureVault();
-    const target = join(this.recordingsDir, row.id + '.mp4');
-    try {
-      await rename(join(dir, 'output.mp4'), target);
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+    if (!validClip(row)) throw Error('Invalid recording');
+    for (const suffix of ['.mp4', ...extras]) {
+      const source = join(dir, 'output' + suffix);
+      const info = await optionalFile(source);
+      if (!info) continue; // Optional, or already moved before an interruption.
+      if (suffix === '.mp4' && info.size !== row.bytes) throw Error('Incomplete recording');
+      const target = join(this.recordingsDir, row.id + suffix);
+      if (await optionalFile(target)) throw Error('Conflicting recording');
+      await rename(source, target);
     }
-    const info = await lstat(target);
-    if (!info.isFile() || info.size !== row.bytes) throw Error('Incomplete recording');
-    for (const suffix of ['.jpg', '.preview.mp4']) {
-      try {
-        await rename(join(dir, 'output' + suffix), join(this.recordingsDir, row.id + suffix));
-      } catch (error) {
-        if (error.code !== 'ENOENT') throw error;
-      }
-    }
+    await measureClip(this.recordingsDir, row);
     await atomicJSON(join(this.recordingsDir, row.id + '.json'), row);
     this.clips.set(row.id, row);
     this.clipsRevision++;
@@ -544,7 +606,7 @@ export class MediaEngine {
     if (job.finalizing || this.remuxing) return;
     job.finalizing = true;
     this.remuxing = true;
-    let ready = false;
+    let complete = false;
     try {
       if (!job.parts.length) {
         this.problems.set('clip', 'An event arrived without buffered video; no empty clip was saved.');
@@ -576,6 +638,7 @@ export class MediaEngine {
       ]);
       const info = await stat(output);
       if (!info.size) throw Error('Empty clip');
+      complete = true;
       const row = {
         id: job.id,
         cameraId: job.cameraId,
@@ -588,6 +651,9 @@ export class MediaEngine {
         partialPreRoll: job.parts[0].at > job.startAt + 2000,
         eventOffsetSeconds: Number.isFinite(job.eventAt) ? Math.max(0, (job.eventAt - job.parts[0].at) / 1000) : 0,
       };
+      // The original is complete. Recovery must not depend on optional FFmpeg
+      // work finishing before a shutdown. Promote only finished derivatives.
+      await atomicJSON(join(dir, 'ready.json'), row);
       try {
         await this.ffmpegRun([
           '-hide_banner',
@@ -604,8 +670,9 @@ export class MediaEngine {
           '-q:v',
           '4',
           '-y',
-          join(dir, 'output.jpg'),
+          join(dir, 'working.jpg'),
         ]);
+        await rename(join(dir, 'working.jpg'), join(dir, 'output.jpg'));
       } catch {}
       const previewStart = Math.max(0, Math.min((row.endedAt - row.startedAt) / 1000 - 1, row.eventOffsetSeconds));
       try {
@@ -631,24 +698,15 @@ export class MediaEngine {
           '-movflags',
           '+faststart',
           '-y',
-          join(dir, 'output.preview.mp4'),
+          join(dir, 'working.preview.mp4'),
         ]);
-        row.previewAvailable = true;
-      } catch {
-        row.previewAvailable = false;
-      }
-      row.storageBytes = row.bytes;
-      for (const suffix of ['.jpg', '.preview.mp4'])
-        try {
-          row.storageBytes += (await stat(join(dir, 'output' + suffix))).size;
-        } catch {}
-      await atomicJSON(join(dir, 'ready.json'), row);
-      ready = true;
+        await rename(join(dir, 'working.preview.mp4'), join(dir, 'output.preview.mp4'));
+      } catch {}
       await this.publishClip(dir, row);
       this.problems.delete('clip');
       await this.discard(job);
     } catch {
-      if (ready) {
+      if (complete) {
         this.jobs.delete(job.id);
         this.problems.set('recovery', awaitingRecovery);
       } else {
@@ -680,17 +738,22 @@ export class MediaEngine {
     if (this.pruning) return;
     this.pruning = true;
     try {
-      if (!this.settings.autoOverwrite) return;
+      if (!this.settings.autoOverwrite || !this.clips.size) return;
+      const fs = await statfs(this.recordingsDir);
+      let free = fs.bavail * fs.bsize;
       const rows = [...this.clips.values()].sort((a, b) => a.startedAt - b.startedAt);
       let total = rows.reduce((n, c) => n + (c.storageBytes || c.bytes), 0) + this.jobBytes();
-      let fs = await statfs(this.recordingsDir);
-      let free = fs.bavail * fs.bsize;
+      if (!Number.isSafeInteger(total) || total < 0 || !Number.isFinite(free) || free < 0)
+        throw Error('Invalid storage accounting');
       for (const row of rows) {
-        if (!this.clips.has(row.id)) continue; // The owner deleted it meanwhile.
+        if (!this.settings.autoOverwrite || this.closed) break;
         const expired =
           this.settings.retentionDays > 0 && row.endedAt <= Date.now() - this.settings.retentionDays * 86400000;
         if (!expired && total < this.settings.maxStorageGB * GB - 256 * MiB && free > 5 * GB + 256 * MiB) break;
+        const revision = this.clipsRevision;
         await this.removeClip(row.id);
+        // A concurrent owner deletion or publication invalidates this snapshot.
+        if (this.clipsRevision !== revision + 1) break;
         total -= row.storageBytes || row.bytes;
         free += row.storageBytes || row.bytes;
       }
@@ -701,7 +764,7 @@ export class MediaEngine {
 
   // The index goes after the video, so an interrupted deletion is finished at the next start.
   async deleteFiles(id) {
-    for (const suffix of ['.mp4', '.json', '.jpg', '.preview.mp4'])
+    for (const suffix of ['.mp4', ...extras, '.json'])
       await rm(join(this.recordingsDir, id + suffix), {force: true});
   }
 

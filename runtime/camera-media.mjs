@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {mediaRequest, normalCategories} from './starnest-media-common.mjs';
 const MESSAGE = 'Streamer.onMessage';
+const EVENT_LIMIT = 100; // MediaEngine's per-request limit
 export class CameraMedia {
   constructor(camera) {
     this.camera = camera;
@@ -15,7 +16,7 @@ export class CameraMedia {
     this.polling = false;
     this.retryAt = 0;
     this.delay = 2000;
-    this.eventSignature = '';
+    this.eventRows = new Map();
     this.timer = setInterval(() => this.tick(), 2000);
     this.timer.unref();
     void this.tick();
@@ -42,23 +43,46 @@ export class CameraMedia {
   }
 
   async events(events) {
-    if (this.eventsPending || this.stopped || !Array.isArray(events) || !events.length) return;
-    const safe = events
-      .slice(0, 100)
-      .filter(e => Number.isFinite(e.start_time) && Number.isFinite(e.end_time))
-      .map(e => ({
-        id: createHash('sha256').update(String(e.id)).digest('hex'),
+    if (this.stopped || !Array.isArray(events) || !events.length) return;
+    // A poll can revise a classification while the prior POST is in flight.
+    // Keep only the latest sanitized revision per ID, including recent acknowledgements.
+    for (const e of events.slice(0, EVENT_LIMIT)) {
+      if (!Number.isFinite(e?.start_time) || !Number.isFinite(e.end_time)) continue;
+      const id = createHash('sha256').update(String(e.id)).digest('hex');
+      const event = {
+        id,
         start: e.start_time,
         end: e.end_time,
-        categories: normalCategories(e.types),
-      }));
-    const signature = JSON.stringify(safe);
-    if (this.eventSignature === signature) return;
+        categories: normalCategories(Array.isArray(e.types) ? e.types.filter(type => typeof type === 'string') : []),
+      };
+      const signature = JSON.stringify(event);
+      if (this.eventRows.get(id)?.signature === signature) continue;
+      this.eventRows.delete(id);
+      this.eventRows.set(id, {event, signature, sent: false});
+      if (this.eventRows.size > EVENT_LIMIT) this.eventRows.delete(this.eventRows.keys().next().value);
+    }
+    if (this.eventsPending) {
+      this.eventsChanged = true;
+      return;
+    }
+    return this.flushEvents();
+  }
+
+  async flushEvents() {
     this.eventsPending = true;
     try {
-      await mediaRequest('/internal/events/' + this.id, 'POST', {events: safe});
-      this.eventSignature = signature;
-    } catch {
+      do {
+        this.eventsChanged = false;
+        const batch = [...this.eventRows.values()].filter(row => !row.sent);
+        if (!batch.length) break;
+        try {
+          await mediaRequest('/internal/events/' + this.id, 'POST', {events: batch.map(row => row.event)});
+          // Replacements have their own row and still need to be sent.
+          for (const row of batch) row.sent = true;
+        } catch {
+          // Retry unsent rows only when another update arrives.
+        }
+      } while (!this.stopped && this.eventsChanged);
     } finally {
       this.eventsPending = false;
     }
@@ -240,6 +264,7 @@ export class CameraMedia {
   async stop() {
     if (this.stopped) return;
     this.stopped = true;
+    this.eventRows.clear();
     clearInterval(this.timer);
     await this.stopSource();
   }
