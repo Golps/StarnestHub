@@ -28,8 +28,8 @@ const calls=[];
 const status={rpID:'starnest.local',passkeyAddress:'https://starnest.local',locked:false,
   expiresAt:Date.now()+900000,passkeyFirst:true,passwordFallback:false,providers:{icloud:false,google:false,'security-key':false},credentials:[]};
 const registered={...status,providers:{...status.providers,icloud:true},credentials:[{id:'sample',label:'Synthetic',provider:'icloud'}]};
-let continued=0,approve=false;
-const ui=createVideoSecurity({onContinue(){continued++;},request:async(path,method,body)=>{
+let continued=0,unlocked=0,approve=false,present=true,touched;
+const ui=createVideoSecurity({onContinue(){continued++;},onUnlock(){unlocked++;},request:async(path,method,body)=>{
   calls.push(path);
   if(path==='video-security/register/options'){
     assert.equal(body.provider,'icloud');
@@ -41,7 +41,6 @@ const ui=createVideoSecurity({onContinue(){continued++;},request:async(path,meth
   }
   if(path==='video-security/status')return {...registered,locked:true,expiresAt:0};
   if(path==='video-security/authenticate/options'){
-    assert.equal(body.provider,'icloud');
     return {challengeId:'auth',options:{challenge:'SmVk',allowCredentials:[{id:'SmVk'}]}};
   }
   if(path==='video-security/authenticate/verify'){
@@ -63,6 +62,8 @@ try{
   assert.equal(get('loginAddress').hidden,true);
   window.PublicKeyCredential=class{};
   Object.defineProperty(navigator,'credentials',{value:{async get({publicKey}){
+    await touched;
+    if(!present)throw new DOMException('Synthetic cancellation','NotAllowedError');
     assert.ok(publicKey.allowCredentials[0].id instanceof Uint8Array);
     return {type:'public-key',id:'sample',rawId:new Uint8Array([1]),getClientExtensionResults:()=>({}),
       response:{clientDataJSON:new Uint8Array([1]),authenticatorData:new Uint8Array([2]),signature:new Uint8Array([1])}};
@@ -105,6 +106,29 @@ try{
   assert.equal(get('videoSecurityPanel').open,false);
   ui.configureLogin(registered,false);
   assert.equal(get('loginPasskey').hidden,false);
+  // The sign-in page asks for the passkey directly, without a second dialog.
+  ui.markLocked();
+  calls.length=unlocked=0;
+  present=false;
+  assert.equal(await ui.signInWithPasskey(),false);
+  assert.match(get('loginState').textContent,/cancelled/);
+  assert.equal(unlocked,0);
+  present=true;
+  assert.equal(await ui.signInWithPasskey(),true);
+  assert.equal(get('loginState').textContent,'');
+  assert.equal(unlocked,1);
+  assert.ok(!get('videoUnlock').open);
+  assert.deepEqual(calls,['options','options','verify'].map(name=>'video-security/authenticate/'+name));
+  // Signing in with the password drops a passkey prompt that is still open.
+  let touch;
+  touched=new Promise(resolve=>{touch=resolve;});
+  const waiting=ui.signInWithPasskey();
+  await new Promise(resolve=>setImmediate(resolve));
+  ui.syncSession(registered);
+  touch();
+  assert.equal(await waiting,false);
+  assert.equal(unlocked,1);
+  touched=undefined;
   ui.markLocked();
   const cancelled=ui.ensureUnlocked();
   await new Promise(resolve=>setImmediate(resolve));
@@ -114,9 +138,9 @@ try{
   const unlock=ui.ensureUnlocked();
   assert.equal(unlock,ui.ensureUnlocked());
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(get('videoUnlockProviders').children.length,1);
+  assert.equal(get('unlockPasskey').hidden,false);
   assert.equal(get('passwordSignIn').hidden,true);
-  await get('videoUnlockProviders').children[0].onclick();
+  await get('unlockPasskey').onclick();
   await unlock;
   assert.equal(get('videoUnlock').open,false);
   ui.configureLogin({...registered,passwordFallback:true},false);

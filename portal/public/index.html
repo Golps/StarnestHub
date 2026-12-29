@@ -43,6 +43,7 @@
   <p id="loginAddress" class="owner-feedback" role="status" hidden></p>
   <form id="loginform">
     <button id="loginPasskey" type="button" hidden>Sign in with passkey</button>
+    <p id="loginState" class="owner-feedback" role="status"></p>
     <fieldset id="localLoginFields" hidden disabled>
       <label>Username<input name="username" required autocomplete="username" maxlength="64" autocapitalize="none" spellcheck="false"></label>
       <label>Password<input name="password" type="password" required autocomplete="current-password" maxlength="512"></label>
@@ -446,8 +447,8 @@
     <h2 id="unlockTitle">Owner sign-in</h2>
     <button id="closeVideoUnlock" type="button" class="subtle" aria-label="Cancel owner sign-in">×</button>
   </div>
-  <p id="unlockIntro">Choose your sign-in method.</p>
-  <div id="videoUnlockProviders"></div>
+  <p id="unlockIntro">Sign in to manage this hub.</p>
+  <button id="unlockPasskey" type="button" hidden>Sign in with passkey</button>
   <details id="passwordSignIn" hidden>
     <summary>Use administrator password</summary>
     <form id="videoUnlockForm">
