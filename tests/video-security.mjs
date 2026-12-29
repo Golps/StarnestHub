@@ -34,6 +34,14 @@ try{
  assert.equal(security.status(stranger).passwordFallback,false);
  await route(stranger,res,'password-fallback',{enabled:true,username:'owner',password:'synthetic-owner-secret'});await route(owner,ownerRes,'unlock',{username:'owner',password:'synthetic-owner-secret'});
  await route(owner,ownerRes,'provider',{provider:'icloud',enabled:false});assert.equal(security.status(stranger).locked,true);await assert.rejects(route(makeReq(),makeRes(),'authenticate/options',{provider:'icloud'}),e=>e.status===403);
+ // One request offers every enabled passkey, and the session belongs to the method that was used.
+ const both=join(root,'both'),publicCredential=(id,provider,key)=>({key,provider,label:'Synthetic',id,publicKey:cose.toString('base64url'),counter:0,created:1});
+ await import('node:fs/promises').then(async fs=>{await fs.mkdir(both);await fs.writeFile(join(both,'video-security.json'),JSON.stringify({version:1,passwordFallback:true,passwordVerified:true,userId:'c3ludGhldGlj',providers:{icloud:true,google:true,'security-key':false},credentials:[publicCredential('b3RoZXI','icloud','1'.repeat(32)),publicCredential(id,'google','2'.repeat(32)),publicCredential('b2Zm','security-key','3'.repeat(32))]}));});
+ const mixed=await createVideoSecurity({stateDir:both,api,now:()=>clock}),mixedReq=makeReq(),mixedRes=makeRes();
+ pending=await mixed.route(mixedReq,mixedRes,'/api/video-security/authenticate/options',{});assert.deepEqual(pending.options.allowCredentials.map(c=>c.id),['b3RoZXI',id]);
+ result=await mixed.route(mixedReq,mixedRes,'/api/video-security/authenticate/verify',{challengeId:pending.challengeId,response:authentication(pending.options.challenge,1)});assert.equal(result.unlockMethod,'google');
+ await mixed.route(mixedReq,mixedRes,'/api/video-security/provider',{provider:'google',enabled:false});assert.equal(mixed.status(mixedReq).locked,true);
+ pending=await mixed.route(makeReq(),makeRes(),'/api/video-security/authenticate/options',{});assert.deepEqual(pending.options.allowCredentials.map(c=>c.id),['b3RoZXI']);
  clock+=5*60*1000+1;await assert.rejects(route(owner,ownerRes,'provider',{provider:'icloud',enabled:true}),e=>e.status===423);clock+=10*60*1000;assert.throws(()=>security.requireOwner(owner),e=>e.status===423);
  const restarted=await createVideoSecurity({stateDir:root,api,now:()=>clock});assert.equal(restarted.status(owner).locked,true);assert.equal(restarted.status(owner).providers.icloud,false);
  const firstRoot=join(root,'new-install');await import('node:fs/promises').then(fs=>fs.mkdir(firstRoot));

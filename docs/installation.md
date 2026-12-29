@@ -125,7 +125,7 @@ Download the same file and import it as a trusted authority in your system’s o
 
 ### Add a passkey
 
-Once a device trusts the certificate, open **https://starnest.local** there, sign in and go to **Settings → Sign-in &amp; recovery**. Choose **iCloud Keychain**, **Google Password Manager** or **Hardware security key**, then **Create passkey**. Test it in another browser session. Enabling a passkey requires sign-in for the whole portal.
+Once a device trusts the certificate, open **https://starnest.local** there, sign in and go to **Settings → Sign-in &amp; recovery**. Choose **iCloud Keychain**, **Google Password Manager** or **Hardware security key**, then **Create passkey**. Test it in another browser session: on the sign-in page, **Sign in with passkey** opens your device’s prompt straight away. Enabling a passkey requires sign-in for the whole portal.
 
 ### Recover access
 

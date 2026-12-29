@@ -337,21 +337,19 @@ export async function createVideoSecurity({
     if (endpoint === '/authenticate/options' && req.method === 'POST') {
       limit(req);
       origin(req);
-      if (!providers.includes(data.provider) || !state.providers[data.provider])
-        fail(403, 'This sign-in option has not been enabled.');
-      const credentials = state.credentials.filter(c => c.provider === data.provider);
-      if (!credentials.length) fail(403, 'No passkey is enrolled for this option.');
+      const credentials = state.credentials.filter(c => state.providers[c.provider]);
+      if (!credentials.length) fail(403, 'No passkey is enrolled on this hub.');
       const options = await generateAuthenticationOptions({
         rpID,
         userVerification: 'required',
         allowCredentials: credentials.map(c => ({id: c.id, transports: c.transports})),
       });
-      return challenge(req, options, 'authenticate', {provider: data.provider});
+      return challenge(req, options, 'authenticate');
     }
     if (endpoint === '/authenticate/verify' && req.method === 'POST') {
       const pending = consume(req, data.challengeId, 'authenticate'),
-        credential = state.credentials.find(c => c.id === data.response?.id && c.provider === pending.provider);
-      if (!credential || !state.providers[pending.provider]) fail(403, 'This passkey is unavailable.');
+        credential = state.credentials.find(c => c.id === data.response?.id);
+      if (!credential || !state.providers[credential.provider]) fail(403, 'This passkey is unavailable.');
       let result;
       try {
         result = await verifyAuthenticationResponse({
@@ -373,13 +371,13 @@ export async function createVideoSecurity({
       if (
         !result.verified ||
         !result.authenticationInfo.userVerified ||
-        !state.providers[pending.provider] ||
+        !state.providers[credential.provider] ||
         !state.credentials.includes(credential)
       )
         fail(403, 'The passkey was not accepted.');
       credential.counter = result.authenticationInfo.newCounter;
       await save();
-      grant(req, res, pending.provider);
+      grant(req, res, credential.provider);
       return status(req);
     }
     if (endpoint === '/password-fallback' && req.method === 'POST') {
