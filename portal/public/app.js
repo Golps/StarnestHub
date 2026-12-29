@@ -226,7 +226,7 @@ const deviceControls=createDeviceControls({
     drawStatus();
   }
 });
-const hub=createHub({request,notice,ensureOwner:()=>videoSecurity.ensureUnlocked()});
+const hub=createHub({request,notice,onUpdating:finishConnection,ensureOwner:()=>videoSecurity.ensureUnlocked()});
 const googleSetup=createGoogleSetup({request,refresh,notice,close:()=>show('dashboard'),onRestart:afterRestart});
 const videoSecurity=createVideoSecurity({
   request,notice,
@@ -320,6 +320,7 @@ async function recheckAccess(){
   checking=true;
   showConnection();
   try{
+    if(await hub.followUpdate())return;
     const bootstrap=await request('bootstrap');
     setup=bootstrap.setup;
     const security=await request('video-security/status');
@@ -375,6 +376,8 @@ setInterval(()=>{
     lastCheck=0;
     $('bridgeState').textContent='Status unavailable';
     $('bridgeHint').textContent='Refresh to check the bridge again.';
+    // Someone may have started an update on another device.
+    void hub.followUpdate().catch(()=>{});
   });
 },30000);
 // Keep the owner signed in while they are here or watching a clip.

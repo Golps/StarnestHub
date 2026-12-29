@@ -25,7 +25,7 @@ const upstream=http.createServer(async(req,res)=>{let text='';for await(const c 
 });await new Promise(r=>upstream.listen(8581,'127.0.0.1',r));
 const ca=await readFile(dir+'/cert.pem');let child;
 function request(path,method='GET',body,cookie,origin=true){return new Promise((resolve,reject)=>{const r=https.request({hostname:'localhost',port:9443,path:'/api/'+path,method,ca,headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(cookie?{Cookie:cookie}:{}),...(origin?{Origin:'https://localhost:9443'}:{})}},res=>{let s='';res.on('data',c=>s+=c);res.on('end',()=>resolve({status:res.statusCode,data:JSON.parse(s),cookies:res.headers['set-cookie']||[]}));});r.on('error',reject);if(body!==undefined)r.write(JSON.stringify(body));r.end();});}
-async function start(){child=spawn(process.execPath,['portal/server.mjs'],{env:{...process.env,PORT:'9443',STARNEST_TLS_KEY:dir+'/key.pem',STARNEST_TLS_CERT:dir+'/cert.pem',STARNEST_STATE_DIR:dir+'/state',STARNEST_PASSKEY_RPID:'localhost',STARNEST_BRIDGE_TOKEN_PATH:dir+'/bridge-token.json',STARNEST_HEALTH_PATH:dir+'/health.json'}});await new Promise((resolve,reject)=>{child.stdout.once('data',resolve);child.once('exit',()=>reject(Error('Portal exited before ready')));child.stderr.on('data',()=>{});});}
+async function start(){child=spawn(process.execPath,['portal/server.mjs'],{env:{...process.env,PORT:'9443',STARNEST_TLS_KEY:dir+'/key.pem',STARNEST_TLS_CERT:dir+'/cert.pem',STARNEST_STATE_DIR:dir+'/state',STARNEST_PASSKEY_RPID:'localhost',STARNEST_BRIDGE_TOKEN_PATH:dir+'/bridge-token.json',STARNEST_HEALTH_PATH:dir+'/health.json',STARNEST_UPDATE_STATUS:dir+'/update.json'}});await new Promise((resolve,reject)=>{child.stdout.once('data',resolve);child.once('exit',()=>reject(Error('Portal exited before ready')));child.stderr.on('data',()=>{});});}
 function download(path,body,cookie){return new Promise((resolve,reject)=>{const r=https.request({hostname:'localhost',port:9443,path,method:body?'POST':'GET',ca,headers:{...(body?{'Content-Type':'application/json',Origin:'https://localhost:9443'}:{}),...(cookie?{Cookie:cookie}:{})}},res=>{const chunks=[];res.on('data',c=>chunks.push(c));res.on('end',()=>resolve({status:res.statusCode,type:res.headers['content-type'],name:res.headers['content-disposition'],data:Buffer.concat(chunks)}));});r.on('error',reject);r.end(body?JSON.stringify(body):undefined);});}
 async function stop(){const p=once(child,'exit');child.kill();await p;}
 const names=[];
@@ -84,6 +84,17 @@ try{
  assert.equal(hub.version,JSON.parse(await readFile('portal/package.json')).version);
  assert.equal(hub.certificate.fingerprint,new X509Certificate(ca).fingerprint256);assert(hub.certificate.expires>Date.now());
  names.push('The hub certificate can be downloaded and checked before a phone trusts it');
+ assert.equal((await request('update-progress')).data,null);
+ const reportUpdate=value=>writeFile(dir+'/update.json',JSON.stringify({state:'working',message:'private /path',started:Date.now()/1000-90,time:Date.now()/1000,...value}));
+ await reportUpdate({version:'99.0.0',step:'download'});
+ let progress=(await request('update-progress')).data;
+ assert.equal(progress.step,'download');assert.equal(progress.version,'99.0.0');assert(progress.elapsed>=90);assert.doesNotMatch(JSON.stringify(progress),/private/);
+ assert.equal((await request('hub','GET',undefined,cookie)).data.update.message,'private /path');
+ assert.equal((await request('updates','POST',{},cookie)).data.started,true);
+ await reportUpdate({version:'99.0.0'});assert.equal((await request('update-progress')).data.step,'install');
+ await reportUpdate({version:hub.version});assert.equal((await request('update-progress')).data.step,'restart');
+ await rm(dir+'/update.json');
+ names.push('Update progress is visible before sign-in without its message, and a running update is not started twice');
  const passphrase='synthetic passphrase';
  assert.equal((await download('/api/backup',{passphrase})).status,401);
  assert.equal((await download('/api/backup',{passphrase:'too short'},cookie)).status,400);

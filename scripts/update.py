@@ -30,6 +30,7 @@ JOURNAL = MAINTENANCE / "update.json"
 RECOVERY = UNITS / "starnest-update-recovery.service"
 STATUS = Path("/run/starnest-update/status.json")
 LOCK = Path("/run/lock/starnest-install.lock")
+STARTED = time.time()
 SERVICES = ("homebridge", "starnest-portal", "avahi-daemon", "starnest-connectivity.timer")
 
 # Present only while an update is running, so a power cut cannot strand the hub
@@ -58,12 +59,15 @@ def run(*args, **kwargs):
     return subprocess.run([str(a) for a in args], check=True, **kwargs)
 
 
-def report(state, message, version=None):
-    """Tell the terminal, and the portal when it asked for this update."""
+def report(state, message, version=None, step=None):
+    """Tell the terminal, and the portal when it asked for this update.
+
+    The portal shows the steps download, install, restart and restore."""
     print(message, flush=True)
     if os.geteuid() == 0 and STATUS.parent.is_dir():
         temp = STATUS.with_suffix(".tmp")
-        temp.write_text(json.dumps({"state": state, "message": message, "version": version, "time": time.time()}))
+        temp.write_text(json.dumps({"state": state, "message": message, "version": version, "step": step,
+                                    "started": STARTED, "time": time.time()}))
         temp.chmod(0o644)
         temp.replace(STATUS)
 
@@ -246,6 +250,9 @@ def install(lock):
     if (UNITS / "starnest-media.service").exists():
         steps.append("install-media.sh")
     for name in steps:
+        if name == "install-portal.sh":  # The portal goes offline from here on.
+            version = installed_version()
+            report("working", f"Restarting with Starnest {version} and checking that it works.", version, "restart")
         run("bash", scripts / name, pass_fds=(lock.fileno(),), stdin=subprocess.DEVNULL)
 
 
@@ -270,7 +277,7 @@ def ready():
 def recover():
     if JOURNAL.exists():
         entry = json.loads(JOURNAL.read_text())
-        report("working", f"The update was interrupted. Putting Starnest {entry['from']} back.")
+        report("working", f"The update was interrupted. Putting Starnest {entry['from']} back.", entry["from"], "restore")
         restore(entry)
         report("failed", f"The update to {entry['to']} was interrupted. Starnest {entry['from']} is running again.", entry["from"])
 
@@ -288,11 +295,12 @@ def update(source, lock):
             for name in FILES:
                 shutil.copyfile(source / name, folder / name)
         else:
+            report("working", "Looking for the latest release.", step="download")
             wanted = latest_version()
             if number(wanted) <= number(current):
                 report("current", f"Starnest {current} is the latest release.", current)
                 return
-            report("working", f"Downloading Starnest {wanted}.", wanted)
+            report("working", f"Downloading Starnest {wanted}.", wanted, "download")
             download(wanted, folder)
         version = unpack(verify(folder), folder / "app")
         if not source and version != wanted:
@@ -302,7 +310,7 @@ def update(source, lock):
         run(sys.executable, "-IB", folder / "app/scripts/check-platform.py", stdout=subprocess.DEVNULL)
         if shutil.disk_usage(APP.parent).free < NEEDED_SPACE:
             raise Stopped("Free at least 1 GB on the hub before updating.")
-        report("working", f"Installing Starnest {version}. Apple Home may be unavailable for a few minutes.", version)
+        report("working", f"Installing Starnest {version}. Apple Home may be unavailable for a few minutes.", version, "install")
         for old in MAINTENANCE.glob("before-update-*"):
             shutil.rmtree(old)
         kept = MAINTENANCE / f"before-update-{version}"
@@ -320,7 +328,7 @@ def update(source, lock):
             ready()
         except (OSError, ValueError, Stopped, subprocess.CalledProcessError) as error:
             print(error, file=sys.stderr)
-            report("working", "The update failed. Putting the previous version back.", version)
+            report("working", "The update failed. Putting the previous version back.", current, "restore")
             restore(entry)
             raise Stopped(f"Starnest {version} could not be installed. Starnest {current} is running again.") from error
         finish()

@@ -271,7 +271,7 @@ The build writes one current bundle, SHA-256 checksum, and manifest under `relea
 
 ## Update a hub
 
-From Starnest 1.1.0, open **Settings → Updates & backup → Check for updates**, then **Install update**. Apple Home and the portal are unavailable for a few minutes. Sign in again when the portal returns. The hub asks GitHub for the latest release only when you select the button.
+From Starnest 1.1.0, open **Settings → Updates & backup → Check for updates**, then **Install update**. The portal shows whether the hub is downloading, installing or restarting, on every device that opens it. Apple Home and the portal are unavailable for a few minutes of that. Select **Continue** when the update ends, and sign in again if asked. The hub asks GitHub for the latest release only when you select the button.
 
 On hubs with local recording or RTSPS installed, the update also restarts the recorder and waits for its local status endpoint. Schedule the update for a quiet time. Live streams disconnect and a recording still in progress can be interrupted. Check playback and reconnect any external viewers after the update.
 
