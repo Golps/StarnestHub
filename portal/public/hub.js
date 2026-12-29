@@ -56,9 +56,39 @@ export function trustSteps({userAgent, maxTouchPoints = 0}) {
   return /Macintosh/.test(userAgent) ? 'trustMac' : 'trustOther';
 }
 
-export function createHub({request, notice, ensureOwner}) {
+// What the update page says. The hub reports the step; "offline" is how long it hasn't answered, in milliseconds.
+export function updateView({progress, reason, offline = null}) {
+  const {state = 'working', step, version, elapsed} = progress || {};
+  const release = version ? 'Starnest ' + version : 'Starnest';
+  const end = (title, text) => ({title, text, step: null, hint: '', button: 'Continue'});
+  if (state === 'done') return end(release + ' is installed', 'The hub is running again. Apple Home can take a minute to reconnect.');
+  if (state === 'current') return end('Starnest is up to date', 'This hub already has the latest release.');
+  if (state === 'failed') return end('The update wasn’t installed', reason || 'Sign in and open Settings to see what happened.');
+  if (state !== 'working') return end('The update stopped reporting', 'The hub is running, but it didn’t say how the update ended. Open Settings to see its version.');
+
+  const away = offline !== null;
+  const minutes = Math.floor(elapsed / 60);
+  const hint = (elapsed === null || elapsed === undefined ? '' : minutes ? 'Started ' + minutes + ' min ago. ' : 'Started just now. ') +
+    'You can close this page. The update continues on the hub.';
+  // Restarting is the step that takes the portal offline, often before the hub can say so.
+  const restarting = step === 'restart' || away && step === 'install';
+  const view = step === 'restore' ? {step: null, title: 'Putting the previous version back',
+      text: 'The update didn’t finish, so the hub is returning to the version it had. Apple Home comes back when that’s done.'} :
+    restarting ? {step: 2, title: 'Restarting with ' + release,
+      text: 'The hub is starting the new version and checking that it works. Apple Home and this page go offline for a few minutes.'} :
+    step === 'install' ? {step: 1, title: 'Installing ' + release,
+      text: 'This is the longest part. Apple Home may show “No Response” until the update is finished.'} :
+    version ? {step: 0, title: 'Downloading ' + release, text: 'Apple Home keeps working during the download.'} :
+    {step: 0, title: 'Starting the update', text: 'The hub is looking for the latest release.'};
+  if (offline > 5 * 60 * 1000) return {...view, hint, button: 'Reload page',
+    text: 'The hub hasn’t answered for ' + Math.floor(offline / 60000) + ' minutes. Check that it has power and that this device is on your home network, then reload this page.'};
+  if (away) view.text = 'The hub isn’t answering right now. That’s expected while it restarts, and this page reconnects by itself.';
+  return {...view, hint, button: null};
+}
+
+export function createHub({request, notice, ensureOwner, onUpdating}) {
   const $ = id => document.getElementById(id);
-  let epoch = 0, installing = false, version;
+  let epoch = 0, installing = false;
 
   function showUpdate(text, latest) {
     $('updateState').textContent = text;
@@ -72,7 +102,6 @@ export function createHub({request, notice, ensureOwner}) {
     if (!installing) showUpdate('');
     const hub = await request('hub');
     if (current !== epoch) return;
-    version = hub.version;
     $('hubVersion').textContent = $('footerVersion').textContent = 'Starnest ' + hub.version;
     $('hubFingerprint').textContent = hub.certificate.fingerprint.replaceAll(':', ' ');
     $('hubExpiry').textContent = 'Valid until ' + new Date(hub.certificate.trustExpires).toLocaleDateString(undefined, {dateStyle: 'long'}) + '.';
@@ -88,35 +117,78 @@ export function createHub({request, notice, ensureOwner}) {
       showUpdate(error.message);
     }
   }
-  // The portal restarts during an update, so ignore requests that fail meanwhile.
-  async function follow(started) {
-    while (installing && Date.now() - started < 30 * 60 * 1000) {
-      await new Promise(done => setTimeout(done, 5000));
-      let hub;
-      try { hub = await request('hub'); }
-      catch (error) {
-        if (error.status === 401) return location.reload();
-        continue;
+  async function progress() {
+    const response = await fetch('/api/update-progress', {signal: AbortSignal.timeout(8000)});
+    // An older portal, still running while its files are replaced, doesn't know this address.
+    return response.ok ? response.json() : null;
+  }
+  async function failureReason() {
+    try {
+      const response = await fetch('/api/hub', {signal: AbortSignal.timeout(8000)});
+      return response.ok ? (await response.json()).update?.message : null;
+    } catch { return null; }
+  }
+  function draw(view) {
+    // Unchanged text stays untouched, so a screen reader doesn't repeat it.
+    for (const [id, text] of [['updateTitle', view.title], ['updateText', view.text], ['updateHint', view.hint]])
+      if ($(id).textContent !== text) $(id).textContent = text;
+    $('updateSteps').hidden = view.step === null;
+    [...$('updateSteps').children].forEach((item, i) => {
+      item.dataset.state = i < view.step ? 'done' : i === view.step ? 'active' : 'waiting';
+      if (i === view.step) item.setAttribute('aria-current', 'step');
+      else item.removeAttribute('aria-current');
+    });
+    $('updateContinue').hidden = !view.button;
+    $('updateContinue').textContent = view.button || '';
+  }
+  // Takes over the page until the update ends. The portal goes offline on the way,
+  // so an unanswered request is part of the update and not an error.
+  async function follow(earlier) {
+    installing = true;
+    document.body.classList.add('updating');
+    $('updateProgress').hidden = false;
+    onUpdating();
+    draw(updateView({}));
+    $('updateTitle').focus();
+    let latest, offlineSince = null, answered = Date.now();
+    for (;;) {
+      let failed = false;
+      try {
+        const current = await progress();
+        offlineSince = null;
+        // The result of an earlier update stays on the hub until this one reports.
+        if (current && current.reported !== earlier) {
+          latest = current;
+          answered = Date.now();
+        } else if (Date.now() - answered > 2 * 60 * 1000) latest = {state: 'lost'};
+      } catch {
+        offlineSince ??= Date.now();
+        answered = Date.now();
+        failed = true;
       }
-      if (hub.version !== version) return location.reload();
-      if (hub.update) showUpdate(hub.update.message);
-      if (hub.update && hub.update.state !== 'working') break;
+      const ended = !failed && latest && latest.state !== 'working';
+      const reason = ended && latest.state === 'failed' ? await failureReason() : null;
+      draw(updateView({progress: latest, reason, offline: offlineSince === null ? null : Date.now() - offlineSince}));
+      if (ended) return;
+      await new Promise(done => setTimeout(done, 2000));
     }
-    installing = false;
-    $('checkUpdates').disabled = false;
+  }
+  // Shows an update that is already running, whoever started it.
+  async function followUpdate() {
+    if (installing) return true;
+    if ((await progress())?.state !== 'working') return false;
+    if (!installing) void follow();
+    return true;
   }
   async function install() {
-    if (!confirm('Install the update now? Apple Home and this portal will be unavailable for a few minutes.')) return;
+    if (!confirm('Install the update now? It takes several minutes, and Apple Home and this portal go offline for part of it.')) return;
     await ensureOwner();
-    installing = true;
-    $('checkUpdates').disabled = true;
+    const earlier = await progress().catch(() => null);
     showUpdate('Starting the update…');
     try {
       await request('updates', 'POST', {});
-      void follow(Date.now());
+      if (!installing) void follow(earlier?.state === 'working' ? undefined : earlier?.reported);
     } catch (error) {
-      installing = false;
-      $('checkUpdates').disabled = false;
       showUpdate(error.message);
     }
   }
@@ -155,10 +227,12 @@ export function createHub({request, notice, ensureOwner}) {
     if ($(button).disabled) return;
     $(button).disabled = true;
     try { await work(); } catch (error) { notice(error.message); }
-    finally { if (!installing) $(button).disabled = false; }
+    finally { $(button).disabled = false; }
   };
   $('checkUpdates').onclick = once('checkUpdates', check);
   $('installUpdate').onclick = once('installUpdate', install);
+  // The new version brings its own page, so always load it again.
+  $('updateContinue').onclick = () => location.reload();
   $('backupForm').onsubmit = once('saveBackup', backup);
-  return {open, certificateWarning, reset() { epoch++; clearBackup(); }};
+  return {open, followUpdate, certificateWarning, reset() { epoch++; clearBackup(); }};
 }

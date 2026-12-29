@@ -291,6 +291,26 @@ curl() {
                     expected.append("starnest-media")
                 self.assertEqual(events, expected)
 
+    def test_progress_names_each_step(self):
+        def steps(install):
+            seen = []
+
+            def report(state, message, version=None, step=None):
+                seen.append((state, step, version))
+            with patch.object(updater, "report", report):
+                try:
+                    self.update(install)
+                except updater.Stopped:
+                    pass
+            return seen
+
+        self.assertEqual(steps(self.break_install), [("working", "install", "1.2.0"), ("working", "restore", "1.1.0")])
+        real = updater.install
+        with (self.root / "lock").open("w") as lock, patch.object(self, "system", lambda *args, **kwargs: (
+                None if args[0] == "bash" else Update.system(self, *args, **kwargs))):
+            self.assertEqual(steps(lambda _: real(lock)), [
+                ("working", "install", "1.2.0"), ("working", "restart", "1.2.0"), ("done", None, "1.2.0")])
+
     def break_install(self, _lock):
         plugin = updater.BRIDGE / "node_modules/plugin.js"
         plugin.unlink()  # npm replaces files instead of writing into them.

@@ -85,6 +85,7 @@ async function api(req, res, path) {
     case '/api/bootstrap':
       if (scenario !== 'fresh') owner.grant(req, res);
       return {setup, passwordRequired: true};
+    case '/api/update-progress': return null;
     case '/api/setup':
       if (!setup) throw Error('Setup already completed');
       setup = false;
@@ -105,7 +106,8 @@ async function api(req, res, path) {
           provider === 'existing' ? accessories : [],
       };
     case '/api/hub': return {version:'1.1.0', certificate:{expires:certificateExpires, trustExpires:certificateExpires, fingerprint:'AA:'.repeat(31) + 'AA'}};
-    case '/api/updates': return {version:'1.1.0', latest:'1.2.0', available:true};
+    case '/api/updates': if (req.method === 'POST') return {started:true};
+      return {version:'1.1.0', latest:'1.2.0', available:true};
     case '/api/photo-selection': return preferences.save(input, 'synthetic');
     case '/api/logout':
       owner.lock(req, res);

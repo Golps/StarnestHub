@@ -33,10 +33,16 @@ export function certificateDetails(portal, trusted = portal) {
 
 // Written by scripts/update.py. The portal restarts during an update, so the
 // outcome has to come from a file.
-export async function updateProgress({path = process.env.STARNEST_UPDATE_STATUS || '/run/starnest-update/status.json', now = Date.now()} = {}) {
+const updateSteps = ['download', 'install', 'restart', 'restore'];
+export async function updateProgress({running, path = process.env.STARNEST_UPDATE_STATUS || '/run/starnest-update/status.json', now = Date.now()} = {}) {
   try {
-    const {state, message, time} = JSON.parse(await readFile(path, 'utf8'));
+    const {state, message, version = null, step, started, time} = JSON.parse(await readFile(path, 'utf8'));
     if (!['working', 'done', 'failed', 'current'].includes(state) || typeof message !== 'string' || now / 1000 - time > 3600) return null;
-    return {state, message: message.slice(0, 400)};
+    return {
+      state, version, reported: time, message: message.slice(0, 400),
+      // Older updaters name no steps. Once this portal is the new version, only the restart is left.
+      step: state !== 'working' ? null : updateSteps.includes(step) ? step : version === running ? 'restart' : 'install',
+      elapsed: Number.isFinite(started) ? Math.max(0, Math.round(now / 1000 - started)) : null,
+    };
   } catch { return null; }
 }
