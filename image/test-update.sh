@@ -128,5 +128,8 @@ kill "$watcher"
 uniq "$work/progress" | tee "$work/steps"
 [[ $(paste -sd' ' "$work/steps") == 'install restart done' ]]
 progress | jq -e '.version == "9999.0.0" and (has("message") | not)'
+# The restarted portal forgets a sign-in that was not remembered.
+rm "$work/cookies"
+[[ $(portal login -d '{"username":"owner","password":"synthetic-password"}' | jq .ok) == true ]]
 wait_for 90 'the bridge runs' bridge_up
 echo 'The update works.'
