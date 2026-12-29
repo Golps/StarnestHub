@@ -270,9 +270,10 @@ $('recoverForm').onsubmit=event=>{
     }catch(error){$('recoverState').textContent=error.message;}
   });
 };
-for(const id of ['ownerSignIn','loginPasskey']){
-  $(id).onclick=()=>action($(id),async()=>{await videoSecurity.ensureUnlocked();await refresh();});
-}
+$('ownerSignIn').onclick=()=>action($('ownerSignIn'),async()=>{await videoSecurity.ensureUnlocked();await refresh();});
+$('loginPasskey').onclick=()=>action($('loginPasskey'),async()=>{
+  if(await videoSecurity.signInWithPasskey())await refresh();
+});
 $('logout').onclick=()=>action($('logout'),async()=>{
   if(!recordingsUI.leave())return;
   await request('logout','POST',{});

@@ -11,7 +11,7 @@ export function createVideoSecurity({request,notice,onLock,onUnlock,onContinue})
  const $=id=>document.getElementById(id);
  const settings=$('videoSecurityPanel'),unlock=$('videoUnlock');
  const feedback=$('videoSecurityState'),unlockFeedback=$('videoUnlockState');
- let state,expiry,pending,resolveUnlock,rejectUnlock,unlockAbort,enrollment,mode='';
+ let state,expiry,pending,resolveUnlock,rejectUnlock,unlockAbort,loginAbort,enrollment,mode='';
  const hasKeys=value=>Object.values(value.providers).some(Boolean);
  const needsKey=value=>value.passkeyFirst&&!hasKeys(value)&&!value.passwordFallback;
  const post=(action,body={})=>request('video-security/'+action,'POST',body);
@@ -83,30 +83,48 @@ export function createVideoSecurity({request,notice,onLock,onUnlock,onContinue})
   onUnlock?.();
   done?.();
  }
- function unlockButtons(){
-  const target=$('videoUnlockProviders');
-  target.replaceChildren();
-  $('unlockIntro').textContent=hasKeys(state)?'Choose your sign-in method.':'Sign in to manage this hub.';
+ // One request covers every enrolled passkey, so the browser finds the right one.
+ async function usePasskey(signal){
+  const challenge=await post('authenticate/options');
+  if(signal.aborted)return;
+  const credential=await navigator.credentials.get({publicKey:assertion(challenge.options),signal});
+  if(signal.aborted)return;
+  if(!credential)throw Error('No passkey was returned.');
+  return post('authenticate/verify',{challengeId:challenge.challengeId,response:responseJSON(credential)});
+ }
+ // Resolves to true once signed in. Problems stay on the sign-in page.
+ async function signInWithPasskey(){
+  if(loginAbort)return false;
+  const controller=new AbortController();
+  loginAbort=controller;
+  $('loginState').textContent='Follow the prompt on your device.';
+  try{
+   const value=await usePasskey(controller.signal);
+   if(controller.signal.aborted)return false;
+   arm(value);
+   onUnlock?.();
+   $('loginState').textContent='';
+   return true;
+  }catch(e){
+   if(!controller.signal.aborted)$('loginState').textContent=message(e);
+   return false;
+  }finally{
+   if(loginAbort===controller)loginAbort=undefined;
+  }
+ }
+ function cancelPasskey(){
+  loginAbort?.abort();
+  loginAbort=undefined;
+  $('loginState').textContent='';
+ }
+ function showUnlockPasskey(){
+  $('unlockPasskey').hidden=true;
+  $('unlockIntro').textContent='Sign in to manage this hub.';
   if(needsKey(state))$('unlockIntro').textContent='Use Recover access on the sign-in page to finish setting up your passkey.';
   if(!hasKeys(state)||!passkeyReady($('unlockIntro'),state))return;
   $('unlockIntro').hidden=false;
-  $('unlockIntro').textContent='Choose where you saved your passkey.';
-  for(const [provider,name] of Object.entries(names)){
-   if(!state.providers[provider])continue;
-   const button=document.createElement('button');
-   button.type='button';
-   button.className='secondary';
-   button.textContent=name;
-   button.onclick=()=>tryUnlock(async signal=>{
-    const challenge=await post('authenticate/options',{provider});
-    if(signal.aborted)return;
-    const credential=await navigator.credentials.get({publicKey:assertion(challenge.options),signal});
-    if(signal.aborted)return;
-    if(!credential)throw Error('No passkey was returned.');
-    return post('authenticate/verify',{challengeId:challenge.challengeId,response:responseJSON(credential)});
-   });
-   target.append(button);
-  }
+  $('unlockIntro').textContent='Sign in to manage this hub.';
+  $('unlockPasskey').hidden=false;
  }
  async function tryUnlock(fn){
   if(unlockAbort)return;
@@ -133,7 +151,7 @@ export function createVideoSecurity({request,notice,onLock,onUnlock,onContinue})
    arm(value);
    if(!force&&!value.locked)return;
    state={...value,locked:true};
-   unlockButtons();
+   showUnlockPasskey();
    $('passwordSignIn').hidden=!state.passwordFallback;
    $('passwordSignIn').open=state.passwordFallback&&!hasKeys(state);
    unlockFeedback.textContent='';
@@ -152,6 +170,7 @@ export function createVideoSecurity({request,notice,onLock,onUnlock,onContinue})
   event.currentTarget.reset();
   return tryUnlock(()=>post('unlock',data));
  };
+ $('unlockPasskey').onclick=()=>tryUnlock(usePasskey);
  $('closeVideoUnlock').onclick=()=>unlock.close();
  unlock.addEventListener('close',()=>{
   unlockAbort?.abort();
@@ -397,17 +416,18 @@ export function createVideoSecurity({request,notice,onLock,onUnlock,onContinue})
   try{await post('lock');markLocked();}catch(e){setFeedback(message(e));}
  };
  return {
-  ensureUnlocked,markLocked,configureLogin,openSecurity,
+  ensureUnlocked,signInWithPasskey,markLocked,configureLogin,openSecurity,
   resumeSetup(value){if(!value.locked&&needsKey(value))return openSecurity('setup');},
-  syncSession:arm,
+  syncSession(value){cancelPasskey();arm(value);},
   async extend(){
    if(state&&!state.locked&&!pending&&!enrollment)arm(await post('extend'));
   },
-  acceptRecovery(value){arm(value);},
+  acceptRecovery(value){cancelPasskey();arm(value);},
   reset(){
    state=undefined;
    mode='';
    clearTimeout(expiry);
+   cancelPasskey();
    cancelEnrollment();
    if(unlock.open)unlock.close();
    if(settings.open)settings.close();

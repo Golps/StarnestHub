@@ -21,14 +21,14 @@
   line-height:1.55;
 }
 #connectionRetry{margin-top:20px}
-:is(#loginform,#localLoginFields,#videoUnlockForm,#verifyBackup,#recoverForm,#ownerApproval,#videoUnlockProviders):not([hidden]){
+:is(#loginform,#localLoginFields,#videoUnlockForm,#verifyBackup,#recoverForm,#ownerApproval):not([hidden]){
   display:grid;
   gap:16px;
   grid-template-columns:minmax(0,1fr);
   min-width:0;
 }
 #localLoginFields{padding:0;border:0;margin:0}
-:is(#loginform,#videoUnlockForm,#verifyBackup,#recoverForm,#ownerApproval,#videoUnlockProviders):not(:empty){margin-top:22px}
+:is(#loginform,#videoUnlockForm,#verifyBackup,#recoverForm,#ownerApproval):not(:empty){margin-top:22px}
 :is(#videoUnlock,#videoSecurityPanel,#login) label{
   margin:0;
   font-weight:540;
@@ -97,6 +97,8 @@
   border-radius:18px;
 }
 #videoUnlock{width:min(452px,calc(100vw - 28px))}
+#unlockPasskey{width:100%;margin-top:22px}
+#login #loginState{margin-top:0}
 .owner-heading,.securitycredential{
   display:flex;
   align-items:center;
