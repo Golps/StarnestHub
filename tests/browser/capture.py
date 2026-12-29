@@ -170,6 +170,41 @@ def recover(browser, origin, directory):
             rotate(page, "#settings")
 
 
+def update(browser, origin, directory):
+    """Follow an update from the button to its end, through the time the hub doesn't answer."""
+    for size, end in [(DESKTOP, "done"), (DUO[0], "failed")]:
+        with page_for(browser, origin, "sdm", size) as page:
+            earlier = {"state": "failed", "step": None, "version": "1.2.0", "elapsed": 9000, "reported": 1}
+            now = {"reply": earlier}
+            page.route("**/api/update-progress", lambda route: route.fulfill(json=now["reply"]) if now["reply"] else route.abort())
+            title, step = page.locator("#updateTitle"), page.locator("#updateSteps [aria-current=step]")
+            page.locator("#settingsButton").click()
+            page.locator("#checkUpdates").click()
+            page.locator("#installUpdate").click()
+            # The result of an earlier update must not end this one.
+            expect(title).to_have_text("Starting the update")
+            page.wait_for_timeout(2500)
+            expect(title).to_have_text("Starting the update")
+            for name, heading in [("download", "Downloading"), ("install", "Installing"), ("restart", "Restarting")]:
+                now["reply"] = {"state": "working", "step": name, "version": "1.2.0", "elapsed": 130, "reported": 2}
+                expect(title).to_contain_text(heading)
+                expect(step).to_have_count(1)
+                expect(page.locator("#navigation")).to_be_hidden()
+                capture(page, directory, f"update-{name}" + ("" if size == DESKTOP else "-mobile"), "#updateProgress")
+            rotate(page, "#updateProgress")
+            now["reply"] = None
+            expect(page.locator("#updateText")).to_contain_text("expected while it restarts")
+            now["reply"] = {"state": end, "step": None, "version": "1.2.0", "elapsed": 200, "reported": 3}
+            expect(title).to_have_text("Starnest 1.2.0 is installed" if end == "done" else "The update wasn’t installed")
+            capture(page, directory, f"update-{end}", "#updateProgress")
+            page.locator("#updateContinue").click()
+            page.locator("#dashboard").wait_for()
+            # A page opened during an update shows it instead of a connection error.
+            now["reply"] = {"state": "working", "step": "install", "version": "1.2.0", "elapsed": 5, "reported": 4}
+            page.reload()
+            expect(title).to_contain_text("Installing")
+
+
 def models(browser, origin, directory):
     with page_for(browser, origin, "models", DUO[0]) as page:
         page.get_by_role("button", name="Choose model for Front entry").click()
@@ -313,7 +348,7 @@ def main(output):
                     args=["--host-resolver-rules=MAP starnest.local 127.0.0.1", "--no-proxy-server"],
                 ) if chrome else playwright.webkit.launch()
                 try:
-                    for test in [overview, recover, connect, manage, models] + ([passkey] if chrome else []):
+                    for test in [overview, recover, update, connect, manage, models] + ([passkey] if chrome else []):
                         print("Running", test.__name__, flush=True)
                         test(browser, origin, output if chrome else None)
                 finally:

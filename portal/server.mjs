@@ -32,10 +32,11 @@ const contentTypes = {
 };
 
 // Only files that exist at startup are served, so a request can never name another path.
+// They stay in memory, because an update replaces them while this version is still running.
 // The welcome page belongs to http://starnest.local and is a template.
-const publicFiles = new Set(
-  (await readdir(root, {recursive: true})).filter(name => contentTypes[extname(name)] && name !== 'welcome.html'),
-);
+const publicFiles = new Map();
+for (const name of await readdir(root, {recursive: true}))
+  if (contentTypes[extname(name)] && name !== 'welcome.html') publicFiles.set(name, await readFile(root + name));
 const upstream = 'http://127.0.0.1:8581/api';
 const {version} = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'));
 const tlsPaths = {
@@ -204,6 +205,7 @@ async function latestRelease() {
 
 // The portal cannot install anything. It leaves a request for starnest-update.path.
 async function startUpdate() {
+  if ((await updateProgress())?.state === 'working') return {started: true};
   const request = join(stateDir, 'update-requested');
   await writeFile(request, '', {mode: 0o600});
   for (let n = 0; n < 20; n++) {
@@ -287,6 +289,13 @@ async function handler(req, res) {
           Object.values(security.providers).some(Boolean) ||
           !(await passwordFreeToken()),
       });
+    }
+    // Everyone at home can see why the hub is busy, even while sign-in and the bridge are down.
+    // The message can name files on the hub, so it stays behind sign-in.
+    if (path === '/api/update-progress' && req.method === 'GET') {
+      const progress = await updateProgress({running: version});
+      if (progress) delete progress.message;
+      return json(progress);
     }
     if ((path === '/api/login' || path === '/api/setup') && req.method === 'POST') {
       rate(req);
@@ -386,7 +395,7 @@ async function handler(req, res) {
         return json({ok: true, passwordRequired: b.passwordRequired});
       }
       if (path === '/api/hub' && req.method === 'GET')
-        return json({version, certificate, update: await updateProgress()});
+        return json({version, certificate, update: await updateProgress({running: version})});
       if (path === '/api/updates' && req.method === 'GET') {
         videoSecurity.requireOwner(req);
         const latest = await latestRelease();
@@ -517,9 +526,8 @@ async function handler(req, res) {
     const file = path === '/' ? 'index.html' : path.slice(1);
     if (!publicFiles.has(file)) fail(404, 'Not found.');
     if (file.startsWith('fonts/')) res.setHeader('Cache-Control', 'private, max-age=86400');
-    const data = await readFile(root + file);
     res.writeHead(200, {'Content-Type': contentTypes[extname(file)]});
-    res.end(req.method === 'HEAD' ? undefined : data);
+    res.end(req.method === 'HEAD' ? undefined : publicFiles.get(file));
   } catch (e) {
     if (!res.headersSent)
       json(

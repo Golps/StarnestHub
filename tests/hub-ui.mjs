@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {certificateNotice, connectionProblem, trustSteps} from '../portal/public/hub.js';
+import {certificateNotice, connectionProblem, trustSteps, updateView} from '../portal/public/hub.js';
 
 const now = Date.now(), minute = 60000;
 const problem = (condition, values={}) => connectionProblem({bridge:'up', accountSaved:true, provider:'sdm',
@@ -47,4 +47,27 @@ test('the steps for the device in use are opened', () => {
   assert.equal(trustSteps({userAgent:mac, maxTouchPoints:5}), 'trustPhone');
   assert.equal(trustSteps({userAgent:mac, maxTouchPoints:0}), 'trustMac');
   assert.equal(trustSteps({userAgent:'Mozilla/5.0 (Windows NT 10.0)'}), 'trustOther');
+});
+
+test('an update names its step and explains why the hub is quiet', () => {
+  const view = (step, offline, version='1.3.0') => updateView({progress:step && {state:'working', step, version, elapsed:190}, offline});
+  assert.equal(view().title, 'Starting the update');
+  assert.equal(view('download', null, null).title, 'Starting the update');
+  assert.deepEqual(['download', 'install', 'restart', 'restore'].map(step => view(step).step), [0, 1, 2, null]);
+  assert.match(view('download').title, /^Downloading Starnest 1\.3\.0/);
+  assert.match(view('install').title, /^Installing/);
+  assert.match(view('install').hint, /3 min ago/);
+  // Losing the portal while it installs means the restart began. Losing it during the download doesn't.
+  assert.equal(view('install', 2000).step, 2);
+  assert.equal(view('download', 2000).step, 0);
+  assert.match(view('restart', 2000).text, /expected while it restarts/);
+  assert.equal(view('restart', 2000).button, null);
+  assert.equal(view('restart', 400000).button, 'Reload page');
+});
+
+test('every way an update can end is explained', () => {
+  const end = (state, reason) => updateView({progress:{state, version:'1.3.0'}, reason});
+  assert.equal(end('done').title, 'Starnest 1.3.0 is installed');
+  assert.equal(end('failed', 'Free at least 1 GB on the hub before updating.').text, 'Free at least 1 GB on the hub before updating.');
+  for (const state of ['done', 'failed', 'current', 'lost']) assert.equal(end(state).button, 'Continue');
 });

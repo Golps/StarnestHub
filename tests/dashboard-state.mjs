@@ -30,7 +30,7 @@ globalThis.fetch=async url=>{
  if(url==='/api/video-security/lock'){owner=false}
  const s={locked:!owner,providers:{icloud:false,google:false,"security-key":false},credentials:[],passwordFallback:true,rpID:"starnest.local",passkeyAddress:"https://starnest.local",expiresAt:Date.now()+900000}
  const routes={
- bootstrap:{setup,passwordRequired:true},"video-security/status":s,setup:s,"video-security/lock":s,
+ "update-progress":null,bootstrap:{setup,passwordRequired:true},"video-security/status":s,setup:s,"video-security/lock":s,
  settings:{passwordRequired:provider!=='existing',ownerAuthenticated:owner,hasPasskeys:false},
  status:{provider,bridge:'up',accountSaved:!!provider,accessories:provider?[{name:"Example doorbell",model:"Fixture",managedByGoogle:provider==="sdm",id:'a'.repeat(64)}]:[]},
  pairing:{pin:'00000000',isPaired:false},
@@ -38,7 +38,7 @@ globalThis.fetch=async url=>{
  "media/clips?":{clips:clips.slice(0,30),nextCursor:clips[29].id},
  ["media/clips?cursor="+clips[29].id]:{clips:clips.slice(30),nextCursor:null}}
  const data=routes[url.slice(5)]
- if(!data)throw Error("missing fixture "+url)
+ if(data===undefined)throw Error("missing fixture "+url)
  return {ok:true,status:200,json:async()=>data}
 }
 await import('../portal/public/app.js');await settle()
