@@ -329,7 +329,6 @@ def passkey(browser, origin, directory):
         capture(page, directory, "connection", "#login")
         rotate(page, "#login")
         page.locator("#loginPasskey").click()
-        page.locator("#videoUnlockProviders button").first.click()
         page.locator("#dashboard").wait_for()
 
 

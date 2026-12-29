@@ -1,12 +1,11 @@
-## Starnest 1.2.6
+## Starnest 1.2.7
 
-The hub does less work while your cameras are idle, which leaves more room for Apple Home recordings.
+Signing in with a passkey now takes one click.
 
 ## What changed
 
-- **Camera sound is decoded only when something uses it.** The hub used to decode the sound of every camera all day if Apple Home recording was on. It now waits for a live view or recording that needs the sound. Small boards with several cameras gain the most. Sound and video quality stay the same.
-
-On a small board, some Apple Home recordings can still time out, because the hub also converts their video. We haven’t measured how many this update prevents on a real hub yet.
+- **Sign in with passkey opens your device’s prompt straight away.** You used to choose where the passkey was saved first. The hub now offers all your passkeys at once and your browser finds the right one. If you cancel, the page says so and you can try again.
+- **Confirming a security change is just as short.** When the hub asks you to sign in again, there is one passkey button instead of a list.
 
 ## Update
 
