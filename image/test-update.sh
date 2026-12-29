@@ -109,4 +109,24 @@ wait_for 90 'the bridge runs' bridge_up
 [[ $(jq -S '.bridge | {username, pin}' "$storage/config.json") == "$pairing" ]]
 [[ $(keys) == "$identity" ]]
 [[ $(owner_settings) == "$settings" ]]
+
+# Above, the published updater did the work. Hubs run this checkout's updater for the release after it.
+step 'This release can update itself, and the portal shows every step'
+mkdir "$work/next"
+(cd "$repo" && xargs cp --parents -t "$work/next" package.json scripts/build-release.py < scripts/release-inputs.txt)
+python3 "$work/next/scripts/build-release.py" 9999.0.0
+cp "$work/next"/release/starnest.{tar.gz,sha256} "$root/root/release/"
+inside install -d -m 755 /run/starnest-update
+progress() {
+  request --silent --max-time 3 --cacert "$tls/authority.pem" --resolve starnest.local:443:127.0.0.1 https://starnest.local/api/update-progress
+}
+(while sleep 0.5; do progress | jq -r 'select(. != null) | .step // .state' 2>/dev/null || true; done) > "$work/progress" &
+watcher=$!
+inside /usr/bin/python3 -I -B /opt/starnest/scripts/update.py --from /root/release
+wait_for 60 'the portal reports the result' grep -qx done "$work/progress"
+kill "$watcher"
+uniq "$work/progress" | tee "$work/steps"
+[[ $(paste -sd' ' "$work/steps") == 'install restart done' ]]
+progress | jq -e '.version == "9999.0.0" and (has("message") | not)'
+wait_for 90 'the bridge runs' bridge_up
 echo 'The update works.'

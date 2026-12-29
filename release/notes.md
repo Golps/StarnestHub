@@ -1,11 +1,14 @@
-## Starnest 1.2.7
+## Starnest 1.2.8
 
-Signing in with a passkey now takes one click.
+Updating from the portal now shows what the hub is doing, and why it’s offline.
 
 ## What changed
 
-- **Sign in with passkey opens your device’s prompt straight away.** You used to choose where the passkey was saved first. The hub now offers all your passkeys at once and your browser finds the right one. If you cancel, the page says so and you can try again.
-- **Confirming a security change is just as short.** When the hub asks you to sign in again, there is one passkey button instead of a list.
+- **Updates have a progress page.** It shows three steps: **Download**, **Install**, then **Restart and check**. While the hub restarts, the page says that being offline is expected, and it reconnects by itself.
+- **Everyone at home can see it.** Opening the portal during an update shows the progress instead of a connection error, even before you sign in.
+- **The result waits for you.** The page stays on the outcome until you select **Continue**. If an update fails, it says that the previous version is being put back.
+
+The version already on your hub starts this update, so it begins on the old page. You’ll see all three steps from the next update on.
 
 ## Update
 
