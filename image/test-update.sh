@@ -113,7 +113,7 @@ wait_for 90 'the bridge runs' bridge_up
 # Above, the published updater did the work. Hubs run this checkout's updater for the release after it.
 step 'This release can update itself, and the portal shows every step'
 mkdir "$work/next"
-(cd "$repo" && xargs cp --parents -t "$work/next" package.json scripts/build-release.py < scripts/release-inputs.txt)
+(cd "$repo" && xargs cp --parents -t "$work/next" package.json scripts/{build-release.py,release-inputs.txt} < scripts/release-inputs.txt)
 python3 "$work/next/scripts/build-release.py" 9999.0.0
 cp "$work/next"/release/starnest.{tar.gz,sha256} "$root/root/release/"
 inside install -d -m 755 /run/starnest-update
