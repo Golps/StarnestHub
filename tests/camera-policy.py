@@ -37,7 +37,7 @@ def published(version, modules):
 class CameraPatches(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.manifest, cls.originals = published("0.4.4", patches.MODULES)
+        cls.manifest, cls.originals = published(patches.VERSION, patches.MODULES)
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -82,7 +82,16 @@ class CameraPatches(unittest.TestCase):
         self.assertIn("outputAudio.write(pcmFor(output, audio))", self.path("streamer").read_text())
         self.assertTrue((self.root / "dist/starnest-camera-audio.mjs").exists())
         for name, source in self.originals.items():
-            self.assertEqual((self.backup / f"{name}.js").read_text(), source)
+            self.assertEqual((self.backup / patches.VERSION / f"{name}.js").read_text(), source)
+
+    def test_originals_of_an_earlier_release_are_kept_and_not_used(self):
+        # Through 1.2.8, those of 0.4.4 were saved directly in the backup directory.
+        self.backup.mkdir()
+        earlier = self.backup / "system.js"
+        earlier.write_text("the 0.4.4 source")
+        self.check("--media")
+        self.assertEqual(earlier.read_text(), "the 0.4.4 source")
+        self.assertEqual((self.backup / patches.VERSION / "system.js").read_text(), self.originals["system"])
 
     def test_recording_can_be_added_and_stays(self):
         self.check()
@@ -104,7 +113,7 @@ class CameraPatches(unittest.TestCase):
         baseline = self.check("--media")
         manifest, beta = published("1.0.0-beta.27", patches.BETA_MODULES)
         (self.root / "package.json").write_bytes(manifest)
-        # A new version label on unchanged 0.4.4 modules is never enough.
+        # A new version label on unchanged 0.4.6 modules is never enough.
         before = self.files()
         self.assertNotEqual(self.apply("--media").returncode, 0)
         self.assertEqual(self.files(), before)
@@ -129,7 +138,7 @@ class CameraPatches(unittest.TestCase):
         self.assertNotEqual(beta["streamer"], self.originals["streamer"])
         streamer.unlink()
         for name, source in self.originals.items():
-            self.assertEqual((self.backup / f"{name}.js").read_text(), source)
+            self.assertEqual((self.backup / patches.VERSION / f"{name}.js").read_text(), source)
             self.path(name).write_text(source)
         (self.root / "package.json").write_bytes(self.manifest)
         self.assertEqual(self.check("--media"), baseline)

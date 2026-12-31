@@ -12,13 +12,13 @@ import os
 from pathlib import Path
 import tempfile
 
-VERSION = "0.4.4"
+VERSION = "0.4.6"
 BETA_VERSION = "1.0.0-beta.27"
 RUNTIME = Path(__file__).resolve().parents[1] / "runtime"
 MODULES = {
     "camera": ("dist/plugins/camera.js", "7ce62123a6229a694ed573f3530832cde4c3659a29f00c067e137bc4890bac8d"),
     "floodlight": ("dist/plugins/floodlight.js", "c001853b07190124dad2fd273db64892055339b68590e9da7a3af6b00231432d"),
-    "system": ("dist/system.js", "90e5c31a0daed2275104b670789c619c1aa174aedeaf59ec3cfa78bc3f3dac3a"),
+    "system": ("dist/system.js", "ec261198b111e5efa5eea0c8772de0eac932dd34c6eff592f2652ebfc2197e39"),
     "streamer": ("dist/plugins/camera/streamer.js", "be1e6de71f701e34cf90dc25833431c916e2db34fb2089e2f64305712a29ff75"),
     "webrtc": ("dist/plugins/camera/webrtc.js", "0c9e89024652c7ed91680b2014d2ba46bd49dd1d2fd4a12440fb31f72e2878bc"),
 }
@@ -273,9 +273,10 @@ def policy(version):
 
 
 def originals_dir(backup, version):
-    """Preserve the original flat 0.4.4 backup across upgrades and downgrades."""
+    """Each version has its own originals. Earlier releases kept those of 0.4.4 directly in
+    the backup directory and read them again after a rollback, so leave them alone."""
     policy(version)
-    return backup if version == VERSION else backup / version
+    return backup / version
 
 
 def edit(source, edits):
@@ -371,8 +372,7 @@ def main():
         raise SystemExit(f"Nothing was changed. Review the camera patches: {error}.")
     args.backup.mkdir(parents=True, exist_ok=True, mode=0o700)
     for path, data in files:
-        # A second reviewed version gets its own private originals directory.
-        if path.parent == args.backup / BETA_VERSION:
+        if path.parent.parent == args.backup:
             path.parent.mkdir(mode=0o700, exist_ok=True)
         replace(path, data)
     print("Camera patches applied" + (" with recording." if args.media else "."))

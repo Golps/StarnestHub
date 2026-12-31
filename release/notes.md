@@ -1,14 +1,13 @@
-## Starnest 1.2.8
+## Starnest 1.2.9
 
-Updating from the portal now shows what the hub is doing, and why it’s offline.
+Nest devices no longer stop updating in Apple Home after the hub renews its Google sign-in.
 
 ## What changed
 
-- **Updates have a progress page.** It shows three steps: **Download**, **Install**, then **Restart and check**. While the hub restarts, the page says that being offline is expected, and it reconnects by itself.
-- **Everyone at home can see it.** Opening the portal during an update shows the progress instead of a connection error, even before you sign in.
-- **The result waits for you.** The page stays on the outcome until you select **Continue**. If an update fails, it says that the previous version is being put back.
+- **Live updates keep working.** On hubs that connect through Accfactory, device updates could stop when the hub renewed its Google access, and only a Homebridge restart brought them back. Accfactory 0.4.6 fixes this.
+- **Safer logs.** Failed sign-ins no longer write raw errors or sign-in responses to debug logs, so they can’t end up in logs you share for support.
 
-The version already on your hub starts this update, so it begins on the old page. You’ll see all three steps from the next update on.
+Hubs that use Google Device Access keep the same connection and don’t need these fixes.
 
 ## Update
 
