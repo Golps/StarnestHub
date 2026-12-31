@@ -16,7 +16,7 @@ Starnest leaves live video and both recording pipelines of Accfactory unchanged.
 
 ## Camera sound
 
-Accfactory 0.4.4 decodes the sound of every WebRTC camera on arrival. A camera with Apple Home recording switched on streams all day, so this work never stops, even when nothing plays or records the sound. `runtime/camera-audio.mjs` keeps the Opus packets instead and decodes them for each live view or recording that uses sound. The format, timing and quality those outputs get are unchanged.
+Accfactory 0.4 decodes the sound of every WebRTC camera on arrival. A camera with Apple Home recording switched on streams all day, so this work never stops, even when nothing plays or records the sound. `runtime/camera-audio.mjs` keeps the Opus packets instead and decodes them for each live view or recording that uses sound. The format, timing and quality those outputs get are unchanged.
 
 On an Orange Pi Zero, decoding one 20 ms packet of synthetic speech took about 2 ms, or up to 40% of a processor core for four cameras. This saves the idle work only. Apple Home recordings are still encoded in software, so a small board can fall behind when several cameras record at once.
 

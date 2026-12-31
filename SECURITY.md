@@ -12,7 +12,7 @@ The 0.6.0 installer resolved 15 npm advisory-affected entries. A clean Linux ARM
 | Google event delivery | `@google-cloud/pubsub@6.5.0`, resolving `protobufjs@7.6.6` |
 | Existing Accfactory integration | Its compatible `protobufjs@8.8.1` |
 | Google WebRTC | `werift@0.29.3` |
-| FFmpeg installer | One `ffmpeg-for-homebridge@2.2.2` with `tar@8.1.7` |
+| FFmpeg installer | One `ffmpeg-for-homebridge@2.2.2` with `tar@8.2.3` |
 
 The installer verifies the complete upstream package archives before applying the Starnest changes. It removes the unused `ip` dependency from the SDM package and includes reviewed npm shrinkwrap files for the two adapted packages. The changes keep existing platform names and account fields.
 
