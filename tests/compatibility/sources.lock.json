@@ -3,8 +3,8 @@
   "sources": {
     "starnest": {
       "ref": "1.2.9",
-      "url": "https://github.com/Golps/StarnestHub/tree/0e8b9a78d7525a23ab0bb3f4ce2df168dc3abaeb",
-      "commit": "0e8b9a78d7525a23ab0bb3f4ce2df168dc3abaeb"
+      "url": "https://github.com/Golps/StarnestHub/tree/b4119a44fc9beb121b6313a617186ba616e05c13",
+      "commit": "b4119a44fc9beb121b6313a617186ba616e05c13"
     },
     "baseline": {
       "ref": "v0.4.6",
@@ -80,7 +80,7 @@
     "starnest/runtime/media-engine.mjs": "a567e219bbaeaeee32e9387225e2fc151bb053bde7c5130034a01b1b45dca07b",
     "starnest/runtime/media-server.mjs": "b1179bb5c40fbca7b515813ade5ebbad6133258f905d6ca3685dce018f53c28a",
     "starnest/scripts/apply-camera-patches.py": "733eec6b9347e40884f99fdb179f296cc83a14e4dc94b20375a3fc7109af93b6",
-    "starnest/scripts/install-plugins.sh": "da814067b879ad14d6eb9f65f553dc93382e4cc551846b22c051371bf82f2856",
+    "starnest/scripts/install-plugins.sh": "b7a7c408f08777985cbe27fb75c2cf8223fe73d34456647723407901a879e176",
     "starnest/scripts/install-streaming-tls.sh": "30a94f3446a43048319d8a4415050f3ba046912d103e66e47b91a987f5da2202",
     "starnest/scripts/restore-backup.mjs": "43f295b899d50ee71fae7a897acf24f2a0f7c6d97f5b056d098fc911dc49f09b"
   }
