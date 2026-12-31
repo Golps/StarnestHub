@@ -39,13 +39,14 @@ jq -n --arg id "$clip" --arg camera "$(printf 'a%.0s' {1..64})" \
 chown --reference="$library" "$library/$clip".*
 
 step 'Configure the camera plugin without an account, and change the bridge name and sign-in timeout'
-jq '.bridge.name = "Family bridge" | (.platforms[] | select(.platform == "config").sessionTimeout) = 86400 | .platforms += [{"platform":"NestAccfactory","name":"Nest","accounts":[]}]' "$storage/config.json" > "$work/config.json"
+jq '.bridge.name = "Family bridge" | (.platforms[] | select(.platform == "config").sessionTimeout) = 86400 | .platforms += [{"platform":"NestAccfactory","name":"Nest","accounts":[],"devices":{"SYNTHETIC1":{"exclude":true}}}]' "$storage/config.json" > "$work/config.json"
 cat "$work/config.json" > "$storage/config.json"
 inside systemctl restart homebridge
 wait_for 120 'the old camera plugin loads' loaded "$(installed homebridge-nest-accfactory)"
-if discoverable; then echo 'The published release can be found by Apple Home.'; else echo 'The published release can NOT be found by Apple Home.'; fi
-jq -c '{advertiser: .bridge.advertiser}' "$storage/config.json"
-grep 'mDNS' "$storage/homebridge.log" || true
+wait_for 60 'Apple Home can find the published release' discoverable
+# Accfactory 1.0 ignores device settings keyed by serial number. 0.4.4 has already rewritten them as a list.
+hidden() { jq -e '.platforms[] | select(.platform == "NestAccfactory").devices | arrays | any(.serialNumber == "SYNTHETIC1" and .exclude)' "$storage/config.json" >/dev/null; }
+hidden
 
 step 'Give the hub the kind of certificate that 1.0.0 made'
 tls=$root/etc/starnest/tls
@@ -75,8 +76,12 @@ wait_for 120 'Apple Home can find the bridge' discoverable
 wait_for 60 'the new camera plugin loads' loaded "$(installed homebridge-nest-accfactory)"
 wait_for 60 'the camera plugin starts' initialized
 grep -q starnestExposeMotion "$storage/node_modules/homebridge-nest-accfactory/dist/plugins/camera.js"
-[[ -s $storage/node_modules/homebridge-nest-accfactory/dist/starnest-camera-audio.mjs ]]
 if last_start | grep -i 'error\|ffmpeg binary\|Missing .* in ffmpeg\|requires'; then exit 1; fi
+
+step 'The portal can check a new Google sign-in with the plugin'
+# An incomplete account is refused before the plugin asks Google.
+check="const {default: session} = await import('/var/lib/homebridge/node_modules/homebridge-nest-accfactory/dist/accounts/accountsession.js'); console.log(await session.testConnection({type: 'googlehome'}))"
+[[ $(inside runuser -u starnest-web -- /opt/homebridge/bin/node --input-type=module -e "$check") == failed ]]
 
 step 'The recorder runs the new version'
 inside systemctl is-active starnest-media
@@ -109,6 +114,7 @@ wait_for 90 'the bridge runs' bridge_up
 [[ $(jq -S '.bridge | {username, pin}' "$storage/config.json") == "$pairing" ]]
 [[ $(keys) == "$identity" ]]
 [[ $(owner_settings) == "$settings" ]]
+hidden
 
 # Above, the published updater did the work. Hubs run this checkout's updater for the release after it.
 step 'This release can update itself, and the portal shows every step'

@@ -225,18 +225,34 @@
         <button type="button" id="sdmOverview">Go to overview</button>
         <details id="renewGoogle">
           <summary>Reconnect your Google account</summary>
-          <p>Use this if Google signed the hub out. You need Safari on a Mac with <strong>Settings → Advanced → Show features for web developers</strong> turned on.</p>
+          <p>Use this if Google signed the hub out, or to stop depending on the Nest website, which Google retires on January 25, 2027. You need a Mac with macOS 14 or later.</p>
           <ol>
-            <li>In a private Safari window, choose <strong>Develop → Show Web Inspector → Network</strong> and turn on <strong>Preserve Log</strong>.</li>
-            <li>Go to <a href="https://home.nest.com" target="_blank" rel="noreferrer">home.nest.com ↗</a> and choose <strong>Sign in with Google</strong>.</li>
-            <li>Filter the requests by <code>issueToken</code> and select <strong>iframerpc</strong>. Copy its full URL and its request cookie.</li>
+            <li>Download the <a href="https://github.com/n0rt0nthec4t/homebridge-nest-accfactory/releases/tag/mac-sign-in-v0.1.1" target="_blank" rel="noreferrer">Nest Accfactory sign-in tool ↗</a> and open the disk image.</li>
+            <li>Open <strong>Terminal</strong>, paste <code>"/Volumes/Nest Accfactory Sign-in/nest-sign-in"</code> and press Return.</li>
+            <li>Sign in with the Google account that manages your Nest home.</li>
+            <li>Copy the <strong>Refresh token</strong> and the <strong>Device ID</strong> it prints.</li>
           </ol>
-          <p>Close the window without signing out. Signing out ends the hub’s access too.</p>
-          <form id="renewForm" method="post" autocomplete="off">
-            <label>Request URL<input name="issueToken" type="password" required spellcheck="false" autocomplete="off" placeholder="https://accounts.google.com/…"></label>
-            <label>Request cookie<input name="cookie" type="password" required spellcheck="false" autocomplete="off" placeholder="Includes SIDCC="></label>
-            <button type="submit" id="renewSave">Save and restart bridge</button>
+          <p>The hub checks both with Google before it replaces your saved connection. Treat the token like a password.</p>
+          <form id="homeForm" method="post" autocomplete="off">
+            <label>Refresh token<input name="refreshToken" type="password" required spellcheck="false" autocomplete="off"></label>
+            <label>Device ID<input name="deviceId" required spellcheck="false" autocomplete="off" placeholder="00000000-0000-0000-0000-000000000000"></label>
+            <button type="submit" id="homeSave">Check and restart bridge</button>
           </form>
+          <details id="renewWebsite">
+            <summary>Use the Nest website instead</summary>
+            <p>This may stop working when Google retires home.nest.com. You need Safari on a Mac with <strong>Settings → Advanced → Show features for web developers</strong> turned on.</p>
+            <ol>
+              <li>In a private Safari window, choose <strong>Develop → Show Web Inspector → Network</strong> and turn on <strong>Preserve Log</strong>.</li>
+              <li>Go to <a href="https://home.nest.com" target="_blank" rel="noreferrer">home.nest.com ↗</a> and choose <strong>Sign in with Google</strong>.</li>
+              <li>Filter the requests by <code>issueToken</code> and select <strong>iframerpc</strong>. Copy its full URL and its request cookie.</li>
+            </ol>
+            <p>Close the window without signing out. Signing out ends the hub’s access too.</p>
+            <form id="renewForm" method="post" autocomplete="off">
+              <label>Request URL<input name="issueToken" type="password" required spellcheck="false" autocomplete="off" placeholder="https://accounts.google.com/…"></label>
+              <label>Request cookie<input name="cookie" type="password" required spellcheck="false" autocomplete="off" placeholder="Includes SIDCC="></label>
+              <button type="submit" id="renewSave">Save and restart bridge</button>
+            </form>
+          </details>
           <p id="renewState" role="status"></p>
         </details>
       </section>

@@ -4,20 +4,6 @@ Starnest is an **open-source, self-hosted alternative to Starling Home Hub**. It
 
 [Install](#install) · [Hardware](#hardware-and-operating-system) · [Supported devices](#supported-devices) · [Set up Google](#google-account-connection) · [Update a hub](docs/installation.md#update-a-hub)
 
-> [!IMPORTANT]
-> **Starnest 2.0.0 is on the way.** It is waiting for the final 1.0.0 release of [Nest Accfactory](https://github.com/n0rt0nthec4t/homebridge-nest-accfactory), the plugin that connects hubs with an existing Nest or Google account sign-in. It’s in [beta](https://github.com/n0rt0nthec4t/homebridge-nest-accfactory/blob/main/PRERELEASE_NOTES.md) now and has no announced date. The plan is to release Starnest 2.0.0 the same day.
->
-> **Expected on hubs that use Accfactory**
-> - Live views and recordings that recover better from lost video, audio gaps and dropped connections
-> - Camera previews taken from recent video when it’s available
-> - Full-height recordings from portrait cameras and doorbells
-> - Fixes for thermostat modes, humidity and hot water
-> - An optional Google Home sign-in that doesn’t use home.nest.com, which Google retires on January 25, 2027. The plugin’s developer calls it experimental
->
-> **Not planned for 2.0.0:** the plugin’s experimental iOS 27 camera mode. It can follow once the developer calls it stable.
->
-> Hubs that use Google Device Access keep their current Google plugin. For everyone, the update will be one button in **Settings**, and accounts, device choices and Apple Home pairing are designed to carry over. You can install Starnest today and update later.
-
 ![Starnest overview showing the Nest account, local bridge, Apple Home pairing and three Nest accessories](docs/assets/dashboard.png)
 
 ## Coming from Starling Home Hub?
@@ -132,7 +118,7 @@ Existing Accfactory hubs can also expose temperature sensors, Protect alarms, He
 
 ### Google’s changes on January 25, 2027
 
-Google [retires the Nest app that day](https://developers.google.com/nest/device-access/release-notes) and moves its older cameras to WebRTC streaming. Still images and sound events stop for the migrated cameras. Check that your devices work in the Google Home app before that date. First and second generation Nest Learning Thermostats and Dropcam have already lost support. Hubs that use the Accfactory integration with a legacy Nest account may stop connecting when Google ends that access. Its developer [tracks the change here](https://github.com/n0rt0nthec4t/homebridge-nest-accfactory/issues/358).
+Google [retires the Nest app that day](https://developers.google.com/nest/device-access/release-notes) and moves its older cameras to WebRTC streaming. Still images and sound events stop for the migrated cameras. Check that your devices work in the Google Home app before that date. First and second generation Nest Learning Thermostats and Dropcam have already lost support. Hubs that use the Accfactory integration sign in through home.nest.com, which retires the same day, and may stop connecting then. Before that date, open **Settings → Nest connection → Reconnect your Google account** and [switch to Google Home sign-in](docs/installation.md#reconnect-an-existing-accfactory-hub). A legacy Nest account must move to a Google account first. The integration’s developer [tracks the change here](https://github.com/n0rt0nthec4t/homebridge-nest-accfactory/issues/358).
 
 ### Device thumbnails
 
@@ -196,7 +182,7 @@ Network repairs have a 15-minute cooldown and a six-per-day limit per type. Brid
 
 ### Camera performance
 
-Accfactory shares simultaneous snapshot requests and can reuse images for up to 500 ms. Its 4 MiB memory cache keeps snapshots off disk. Live video startup limits H.264 probing to 128 KiB and one second. Camera wake time, network conditions and Apple Home requests still affect what you see. See [performance checks](docs/performance.md).
+Accfactory shares simultaneous snapshot requests and cancels the ones nobody waits for. Camera wake time, network conditions and Apple Home requests still affect what you see. See [performance checks](docs/performance.md).
 
 ## Current build
 
@@ -205,7 +191,7 @@ Accfactory shares simultaneous snapshot requests and can reuse images for up to 
 | Starnest | [Latest release](https://github.com/Golps/StarnestHub/releases/latest) |
 | Google Nest SDM for Homebridge | 1.1.25-starnest.2 |
 | Homebridge’s bundled Node.js | ARMv7 supports 22. ARM64 and amd64 support 22, 24 or 26. |
-| Nest Accfactory | 0.4.6 |
+| Nest Accfactory | 1.0.0 |
 | FFmpeg for Homebridge | 2.2.2 |
 | MediaMTX | 1.21.3 |
 | Passkey verifier | 14.0.3 |
@@ -219,6 +205,7 @@ Use Node.js 22 or newer, Python 3 and OpenSSL. The portal uses Node’s built-in
 npm test
 npm run test:policy
 npm run test:runtime
+npm run test:media
 npm run test:system
 npm run build
 ```

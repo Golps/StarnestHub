@@ -7,6 +7,7 @@ import {mediaRoute} from './media.mjs';
 import {readJson} from '../runtime/media-common.mjs';
 import {deviceInventory} from './devices.mjs';
 import {deviceAccessSetup, hasExistingAccount, sdmPlugin} from './device-access.mjs';
+import {nestAccount} from './nest-account.mjs';
 import {pairingDetails} from './pairing.mjs';
 import {photoSelection} from './photo-selection.mjs';
 import {bridgeState, devicePhotos} from './accessories.mjs';
@@ -120,6 +121,7 @@ const knownHost = name =>
     .some(i => i.address === name);
 const plugin = 'homebridge-nest-accfactory';
 const deviceAccess = deviceAccessSetup({api});
+const nestSignIn = nestAccount({api});
 function fail(status, message) {
   throw Object.assign(new Error(message), {status});
 }
@@ -452,30 +454,10 @@ async function handler(req, res) {
         videoSecurity.requireOwner(req);
         return json(pairingDetails(await api('/server/pairing', 'GET', undefined, s.token)));
       }
-      // Renews the session of a hub that still uses a Nest account through Accfactory.
       if (path === '/api/google' && req.method === 'POST') {
-        const input = await readJson(req);
-        const path = '/config-editor/plugin/' + plugin;
-        const configs = await api(path, 'GET', undefined, s.token);
-        const accounts = configs.flatMap(config => config.accounts || []).filter(account => account.type === 'google');
-        if (accounts.length !== 1) fail(409, 'Use Device Access for a new connection.');
-        let url;
-        try {
-          url = new URL(input.issueToken);
-        } catch {
-          fail(400, 'Invalid Google request address.');
-        }
-        if (
-          url.origin !== 'https://accounts.google.com' ||
-          url.username ||
-          url.password ||
-          typeof input.cookie !== 'string' ||
-          !/(?:^|;\s*)SIDCC=/.test(input.cookie)
-        )
-          fail(400, 'Invalid Google session details.');
-        Object.assign(accounts[0], {issueToken: input.issueToken, cookie: input.cookie});
-        await api(path, 'POST', configs, s.token);
-        return json({ok: true, message: 'Connection saved. Restart the bridge to apply it.'});
+        // Google can take longer to answer than the default connection timeout.
+        req.setTimeout(60000);
+        return json(await nestSignIn.renew(await readJson(req), s.token));
       }
       if (path.startsWith('/api/device-access/') && req.method === 'POST') {
         const key = /\b__Host-sn-google=([a-f0-9]{64})\b/.exec(req.headers.cookie || '')?.[1];

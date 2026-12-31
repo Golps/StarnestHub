@@ -23,6 +23,11 @@ jobs:
       - run: npm test
       - run: npm run test:system
       - run: npm run test:policy
+      - name: Send real video through the camera plugin and the recorder
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          npm run test:media
       - run: npm run build
       - name: Look for a version that is not released yet
         id: version
@@ -34,6 +39,10 @@ jobs:
           if grep -qxF "$version" "$RUNNER_TEMP/released"; then
             echo "$version is already released."
             exit 0
+          fi
+          if [[ $GITHUB_EVENT_NAME == push ]] && grep -qE 'homebridge-nest-accfactory@[^ ]*-' scripts/install-plugins.sh; then
+            echo 'Hubs only get final versions of the camera plugin.'
+            exit 1
           fi
           test -s release/notes.md
           grep -qF "$version" release/notes.md || { echo 'release/notes.md is for another version.'; exit 1; }

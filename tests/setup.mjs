@@ -36,6 +36,7 @@ function fixture(request) {
     $('googleform').elements[k]={value:''};
   $('sdmFinish').elements.returnUrl={value:''};
   for (const k of ['issueToken','cookie']) $('renewForm').elements[k]={value:''};
+  for (const k of ['refreshToken','deviceId']) $('homeForm').elements[k]={value:''};
   globalThis.window = {addEventListener(){}};
   globalThis.document = {getElementById:$};
   globalThis.sessionStorage = {
@@ -147,5 +148,30 @@ test('an existing Google session is renewed on the hub and cleared from the page
   await $('renewForm').submit();
   assert.deepEqual(sent,[['google',{issueToken:'https://accounts.google.com/o/oauth2/iframerpc',cookie:'SIDCC=synthetic'}],['restart',{}]]);
   assert.equal(fields.cookie.value,'');
+  assert.deepEqual(calls,['close','restart']);
+});
+
+test('a Google Home sign-in is sent once, and a refused one stays on the page',async()=>{
+  const sent=[];
+  let refuse=true;
+  const {$,setup,calls}=fixture(async(path,method,body)=>{
+    sent.push([path,body]);
+    if(refuse)throw Error('Google did not accept this sign-in.');
+    return {};
+  });
+  setup.sync('existing');
+  setup.open(true);
+  const fields=$('homeForm').elements;
+  fields.refreshToken.value=' synthetic-refresh ';
+  fields.deviceId.value='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  await $('homeForm').submit();
+  assert.match($('renewState').textContent,/did not accept/);
+  assert.equal($('homeSave').disabled,false);
+  assert.deepEqual(calls,[]);
+  refuse=false;
+  await $('homeForm').submit();
+  const session={refreshToken:'synthetic-refresh',deviceId:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'};
+  assert.deepEqual(sent,[['google',session],['google',session],['restart',{}]]);
+  assert.equal(fields.refreshToken.value,'');
   assert.deepEqual(calls,['close','restart']);
 });

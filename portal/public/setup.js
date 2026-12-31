@@ -2,6 +2,8 @@
 // stays in the current form. Google authorization is bound to a server cookie.
 const progressKey = 'starnest.device-access.step';
 const redirect = 'https://www.google.com';
+// The fields each reconnect form sends for an existing Accfactory account.
+const renewals = {homeForm:['refreshToken','deviceId'], renewForm:['issueToken','cookie']};
 const clientPattern = /^[a-zA-Z0-9-]{1,180}\.apps\.googleusercontent\.com$/;
 
 export function parseOAuthFile(text) {
@@ -52,7 +54,7 @@ export function createGoogleSetup({request, refresh, notice, close, onRestart}) 
   function reset() {
     epoch++;
     setBusy(false);
-    $('renewForm').reset();
+    for (const id in renewals) $(id).reset();
     $('renewState').textContent = '';
     details.reset();
     finish.reset();
@@ -236,25 +238,32 @@ export function createGoogleSetup({request, refresh, notice, close, onRestart}) 
       catch { notice('Restart requested. Refresh the overview to check the bridge.'); }
     });
   };
-  $('renewForm').onsubmit = async event => {
-    event.preventDefault();
-    if (busy) return;
-    const current = epoch, form = $('renewForm');
-    const session = {issueToken:form.elements.issueToken.value.trim(), cookie:form.elements.cookie.value.trim()};
-    busy = $('renewSave').disabled = true;
-    $('renewState').textContent = 'Saving…';
-    try {
-      await request('google','POST',session);
-      await request('restart','POST',{});
-      if (current !== epoch) return;
-      leave();
-      await onRestart?.();
-    } catch (error) {
-      if (current === epoch) $('renewState').textContent = error.message;
-    } finally {
-      busy = $('renewSave').disabled = false;
-    }
-  };
+  // Both ways to reconnect replace the same saved account.
+  function renewal(id, button, progress) {
+    const form = $(id);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (busy) return;
+      const current = epoch;
+      const session = {};
+      for (const name of renewals[id]) session[name] = form.elements[name].value.trim();
+      busy = $(button).disabled = true;
+      $('renewState').textContent = progress;
+      try {
+        await request('google','POST',session);
+        await request('restart','POST',{});
+        if (current !== epoch) return;
+        leave();
+        await onRestart?.();
+      } catch (error) {
+        if (current === epoch) $('renewState').textContent = error.message;
+      } finally {
+        busy = $(button).disabled = false;
+      }
+    };
+  }
+  renewal('homeForm','homeSave','Checking with Google…');
+  renewal('renewForm','renewSave','Saving…');
   window.addEventListener('pagehide',reset);
   return {open, reset, sync(value) { provider = value; }};
 }

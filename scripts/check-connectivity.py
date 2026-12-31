@@ -22,6 +22,11 @@ GOOGLE = 'accounts.google.com'
 DEVICE_ACCESS_FAILURES = (b'could not execute device list request', b'google event delivery stopped',
                           b'could not reconnect to google')
 
+# Accfactory names the account type, which is Google or Google Home.
+ACCFACTORY_EVENTS = {b'token refresh failed': 'refresh', b'authorisation failed': 'signin',
+                     b'successfully authorised': 'success', b'successfully performed token refresh': 'success'}
+ACCFACTORY_SIGNIN = re.compile(b'(' + b'|'.join(ACCFACTORY_EVENTS) + b') using google (?:home )?account')
+
 
 def run(*args, timeout=6):
     try:
@@ -56,12 +61,8 @@ def auth_events(path, cursor):
                     events.append('waiting')
             elif b'connected to google device access' in line:  # Also matches "Reconnected".
                 events.append('success')
-            elif b'token refresh failed using google account' in line:
-                events.append('refresh')
-            elif b'authorisation failed using google account' in line:
-                events.append('signin')
-            elif b'successfully authorised using google account' in line or b'successfully performed token refresh using google account' in line:
-                events.append('success')
+            elif match := ACCFACTORY_SIGNIN.search(line):
+                events.append(ACCFACTORY_EVENTS[match[1]])
         return [inode, end - len(data) + complete], events
 
 
