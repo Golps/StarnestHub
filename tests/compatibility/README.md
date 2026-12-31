@@ -1,6 +1,6 @@
 # Starnest camera compatibility lab
 
-Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.6 and 1.0.0-beta.27. It compares **frozen sources**, including [the Starnest camera and restore code](https://github.com/Golps/StarnestHub/tree/b4119a44fc9beb121b6313a617186ba616e05c13) of 1.2.9. The installer still selects 0.4.6. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
+Use this lab to exercise the same Starnest camera policy against Accfactory 0.4.6 and 1.0.0-beta.27. It compares **frozen sources**, including [the Starnest camera and restore code](https://github.com/Golps/StarnestHub/tree/e3a80ea44be1759a09f38d1c65d0df9ee8007703) of 2.0.0. On this branch the installer selects 1.0.0-beta.27. The lab never installs a plugin, boots Homebridge, accepts household data or changes a hub. Use an ordinary account on a disposable Linux development machine.
 
 ## Run
 
