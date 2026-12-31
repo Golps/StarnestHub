@@ -2,14 +2,14 @@
   "description": "Exact UTF-8 source snapshots. HomeKitDevice paths come from the indicated gitlinks.",
   "sources": {
     "starnest": {
-      "ref": "1.2.6",
-      "url": "https://github.com/Golps/StarnestHub/tree/a5d8dd712e1b52cd012476e29cf5a49f22f2178d",
-      "commit": "a5d8dd712e1b52cd012476e29cf5a49f22f2178d"
+      "ref": "1.2.9",
+      "url": "https://github.com/Golps/StarnestHub/tree/0e8b9a78d7525a23ab0bb3f4ce2df168dc3abaeb",
+      "commit": "0e8b9a78d7525a23ab0bb3f4ce2df168dc3abaeb"
     },
     "baseline": {
-      "ref": "v0.4.4",
-      "url": "https://github.com/n0rt0nthec4t/homebridge-nest-accfactory/tree/6ab7fc31f54c02c44d328550d79b4838048e615d",
-      "commit": "6ab7fc31f54c02c44d328550d79b4838048e615d"
+      "ref": "v0.4.6",
+      "url": "https://github.com/n0rt0nthec4t/homebridge-nest-accfactory/tree/06ab512f527950dc7d14b73ff7868ffd2b69b9df",
+      "commit": "06ab512f527950dc7d14b73ff7868ffd2b69b9df"
     },
     "beta": {
       "ref": "v1.0.0-beta.27",
@@ -29,7 +29,7 @@
   },
   "sha256": {
     "baseline/LICENSE": "59899c6091b540582ed617e8eeaac4919dc985ccfc35459ee9752b699be5205b",
-    "baseline/package.json": "2373151dd777651c09362aef6e7b84b37277729299e11cc584ae42ef58f73f9a",
+    "baseline/package.json": "74528d48d8e84a6d0aae7396067720afc676e6b0cd91f800bc39e8741338efba",
     "baseline/src/HomeKitDevice/HomeKitDevice.js": "7b06b03496258e32354c25a7ce4e970c4507a0e38de2f3e4955ba975bde2817c",
     "baseline/src/HomeKitDevice/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "baseline/src/consts.js": "e1170542c6a8574e4d7957c3ac5cc3aac61b956c107a5254ab90f96bd9d3f63a",
@@ -42,7 +42,7 @@
     "baseline/src/plugins/camera/webrtc.js": "0c9e89024652c7ed91680b2014d2ba46bd49dd1d2fd4a12440fb31f72e2878bc",
     "baseline/src/plugins/floodlight.js": "c001853b07190124dad2fd273db64892055339b68590e9da7a3af6b00231432d",
     "baseline/src/ringbuffer.js": "4e96c21b24f123099f2bc34c2d98a4e12b5fc5e67b809f7ef329915f567e26b4",
-    "baseline/src/system.js": "90e5c31a0daed2275104b670789c619c1aa174aedeaf59ec3cfa78bc3f3dac3a",
+    "baseline/src/system.js": "ec261198b111e5efa5eea0c8772de0eac932dd34c6eff592f2652ebfc2197e39",
     "beta/LICENSE": "59899c6091b540582ed617e8eeaac4919dc985ccfc35459ee9752b699be5205b",
     "beta/package.json": "dad3f4c3cc05d9984016213d41c13d761ebb0732b27f835ede1fe06a0579fb27",
     "beta/src/HomeKitDevice/HomeKitDevice.js": "517d1d5f68e41530b4917dd05629cce78c9d73dded4f7e5dafe28c23c0e26218",
@@ -61,7 +61,7 @@
     "beta/src/ringbuffer.js": "0e0dab10bb8a7a57e4419ddd7d6646d54ff57cc51351f105a4cd10a19907ec7c",
     "beta/src/system.js": "7efd8ebc44a109fc5461cfeab53c173b73a3d6a7a3a31d60e5992bfad2d54736",
     "starnest/LICENSE": "ebe88e0a68d58cbc6f1d19c486a3d5925f5d8f67e9ed7e17bb9a19175df95ca2",
-    "starnest/package.json": "bb357f595fcc21999b57153987c3d5c6472ba9361caa89ed33388f77353b62a3",
+    "starnest/package.json": "7fd58447db847331011370313d0d572134db9c70ae294eac4c8ef123b4d5e189",
     "starnest/portal/accessories.mjs": "9a7759d6277666fa5b1051cb74be6407dd18bba65162d388b11af9bb49d873c3",
     "starnest/portal/backup.mjs": "a1ce92c8657b26a1048ed62a57df66c66691ab76e36f989c3dda96ee3755c502",
     "starnest/portal/device-access.mjs": "d083834d9da7ce275f30bcb30132ed799f9545089285abb74bbcef73bde7fdab",
@@ -79,8 +79,8 @@
     "starnest/runtime/media-dependency.json": "7e7b3c00fae1ff07a06f0fb32647a96f8715af7ac2d7d2c5344c23f172abb1a2",
     "starnest/runtime/media-engine.mjs": "a567e219bbaeaeee32e9387225e2fc151bb053bde7c5130034a01b1b45dca07b",
     "starnest/runtime/media-server.mjs": "b1179bb5c40fbca7b515813ade5ebbad6133258f905d6ca3685dce018f53c28a",
-    "starnest/scripts/apply-camera-patches.py": "7950a5ebc870b48d10ce767d6b863b813223594e35aa149cdbe7e323967bc845",
-    "starnest/scripts/install-plugins.sh": "2b94d5c5f0fe4273a832cde509a004cd4a649b31b0026bcf0db3ffa2f60d620b",
+    "starnest/scripts/apply-camera-patches.py": "733eec6b9347e40884f99fdb179f296cc83a14e4dc94b20375a3fc7109af93b6",
+    "starnest/scripts/install-plugins.sh": "da814067b879ad14d6eb9f65f553dc93382e4cc551846b22c051371bf82f2856",
     "starnest/scripts/install-streaming-tls.sh": "30a94f3446a43048319d8a4415050f3ba046912d103e66e47b91a987f5da2202",
     "starnest/scripts/restore-backup.mjs": "43f295b899d50ee71fae7a897acf24f2a0f7c6d97f5b056d098fc911dc49f09b"
   }
