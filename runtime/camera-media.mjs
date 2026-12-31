@@ -140,15 +140,19 @@ export class CameraMedia {
   // Beta.27 owns the RTP receiver and tracks each FFmpeg handle until it
   // finishes. Supply only the local publisher command, never a second login.
   startPublisher({id, input}, destination) {
-    const url = input?.url;
-    if (input?.type !== 'rtp' || !/^rtsp:\/\/127\.0\.0\.1:\d{1,5}\/[a-f0-9]{24}$/.test(url))
+    // Beta.27 serves its media over local RTSP. Later versions pipe NUT into the process.
+    const url = input?.url, piped = url === undefined && Number.isFinite(input?.leadSeconds);
+    if (!piped && (input?.type !== 'rtp' || !/^rtsp:\/\/127\.0\.0\.1:\d{1,5}\/[a-f0-9]{24}$/.test(url)))
       throw Error('Invalid local camera input');
-    const codecs = this.camera.streamer.codecs;
+    const {streamer} = this.camera;
+    // Later versions carry only Opus sound and name just the video codec.
+    const codecs = streamer.codecs ?? {video: streamer.videoCodec, audio: 'opus'};
     // The input's SDP omits the picture size, and copied video cannot be published
     // without it. Audio can arrive first, so allow time for the first keyframe.
     const args = [
       '-hide_banner', '-loglevel', 'error', '-probesize', '1000000', '-analyzeduration', '3000000',
-      '-fflags', '+discardcorrupt+genpts', '-rtsp_transport', 'tcp', '-i', url, '-map', '0:v:0',
+      '-fflags', '+discardcorrupt+genpts', ...(piped ? ['-f', 'nut', '-i', 'pipe:0'] : ['-rtsp_transport', 'tcp', '-i', url]),
+      '-map', '0:v:0',
     ];
     // In modern mode WebRTC can still be negotiating HEVC when the handle arrives.
     if (codecs.video === 'h265' || this.camera.video?.videoCodec === 'hevc')
@@ -160,7 +164,7 @@ export class CameraMedia {
       args.push('-map', '0:a:0?', '-c:a', 'libfdk_aac', '-ar', '16000', '-ac', '1', '-b:a', '32k');
     else args.push('-an');
     args.push('-f', 'rtsp', '-rtsp_transport', 'tcp', destination);
-    return [this.camera.ffmpeg.start({id, args})];
+    return [this.camera.ffmpeg.start({id, args, ...(piped ? {media: input} : {})})];
   }
 
   async start(port) {
