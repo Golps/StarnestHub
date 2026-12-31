@@ -205,7 +205,7 @@ Accfactory shares simultaneous snapshot requests and can reuse images for up to 
 | Starnest | [Latest release](https://github.com/Golps/StarnestHub/releases/latest) |
 | Google Nest SDM for Homebridge | 1.1.25-starnest.2 |
 | Homebridge’s bundled Node.js | ARMv7 supports 22. ARM64 and amd64 support 22, 24 or 26. |
-| Nest Accfactory | 0.4.4 |
+| Nest Accfactory | 0.4.6 |
 | FFmpeg for Homebridge | 2.2.2 |
 | MediaMTX | 1.21.3 |
 | Passkey verifier | 14.0.3 |

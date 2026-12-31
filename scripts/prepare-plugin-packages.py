@@ -17,7 +17,7 @@ import urllib.request
 # replaces the copy that an existing hub already has.
 PACKAGES = {
     "homebridge-google-nest-sdm": ("1.1.25", "ipMBmrep/Y+a7ESdHw5kdXBP/5gjvIb2d48nnmx0Z1sbLA8XLGPCI/n1XH1xnpRAY9saP69wSxgT9A0XQmsDbQ==", 2),
-    "ffmpeg-for-homebridge": ("2.2.2", "A1bmqv9BTrpGZPCQ0XpWk4gmzheBGEv3eFQDKBKA74hwG/tJdt6JqcF+jlmlp5s/OqRdDrEsyveL2T+GvNf/fA==", 1),
+    "ffmpeg-for-homebridge": ("2.2.2", "A1bmqv9BTrpGZPCQ0XpWk4gmzheBGEv3eFQDKBKA74hwG/tJdt6JqcF+jlmlp5s/OqRdDrEsyveL2T+GvNf/fA==", 2),
 }
 
 
@@ -40,7 +40,7 @@ def prepare(name, version, integrity, revision, output):
         raise ValueError("Unexpected upstream package identity")
     if name == "ffmpeg-for-homebridge":
         # The upstream binary downloader uses its npm version to select the release.
-        manifest["dependencies"]["tar"] = "8.1.7"
+        manifest["dependencies"]["tar"] = "8.2.3"
     else:
         manifest["version"] = f"{version}-starnest.{revision}"
         deps = manifest["dependencies"]

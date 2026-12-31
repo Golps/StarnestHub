@@ -22,7 +22,7 @@ A synthetic 320x180 15 fps H.264 test on the target board measured first output 
 
 ## Camera sound
 
-Accfactory 0.4.4 decodes the sound of every WebRTC camera on arrival. A camera with Apple Home recording switched on streams all day, so this work never stops, even when nothing plays or records the sound. `runtime/camera-audio.mjs` keeps the Opus packets instead and decodes them for each live view or recording that uses sound. The format, timing and quality those outputs get are unchanged.
+Accfactory 0.4 decodes the sound of every WebRTC camera on arrival. A camera with Apple Home recording switched on streams all day, so this work never stops, even when nothing plays or records the sound. `runtime/camera-audio.mjs` keeps the Opus packets instead and decodes them for each live view or recording that uses sound. The format, timing and quality those outputs get are unchanged.
 
 On an Orange Pi Zero, decoding one 20 ms packet of synthetic speech took about 2 ms, or up to 40% of a processor core for four cameras. This saves the idle work only. Apple Home recordings are still encoded in software, so a small board can fall behind when several cameras record at once.
 
@@ -30,6 +30,6 @@ On an Orange Pi Zero, decoding one 20 ms packet of synthetic speech took about 2
 
 `npm test` exercises snapshot coalescing, freshness expiry, failure recovery, timeout cancellation, capacity/byte limits and late results. `npm run test:policy` checks the pinned public source, every state an earlier release can have left behind, a reinstalled plugin, syntax, source drift refusal and byte-for-byte unchanged recording code.
 
-Before modifying the installed integration, the policy checks original source hashes against the reviewed 0.4.4 version. Original modules remain in the local plugin backup directory. Unknown source modifications cause a refusal rather than an overwrite. A failed update puts the previous plugins back by itself.
+Before modifying the installed integration, the policy checks original source hashes against the reviewed 0.4.6 version. Original modules remain in the local plugin backup directory. Unknown source modifications cause a refusal rather than an overwrite. A failed update puts the previous plugins back by itself.
 
 Homebridge already has automatic service restart on failure. No arbitrary periodic restart, overclock, forced permanent camera connection or increased event polling is introduced. These would add load or disrupt recording without evidence of benefit.
