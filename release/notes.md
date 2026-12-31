@@ -6,8 +6,9 @@ Nest devices no longer stop updating in Apple Home after the hub renews its Goog
 
 - **Live updates keep working.** On hubs that connect through Accfactory, device updates could stop when the hub renewed its Google access, and only a Homebridge restart brought them back. Accfactory 0.4.6 fixes this.
 - **Safer logs.** Failed sign-ins no longer write raw errors or sign-in responses to debug logs, so they can’t end up in logs you share for support.
+- **Updated installer part.** The tool that unpacks FFmpeg moves to a version without two publicly reported security flaws.
 
-Hubs that use Google Device Access keep the same connection and don’t need these fixes.
+Hubs that use Google Device Access keep the same connection. The first two fixes don’t affect them.
 
 ## Update
 
